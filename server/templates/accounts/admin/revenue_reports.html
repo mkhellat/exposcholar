@@ -1,0 +1,745 @@
+{% extends "base_admin.html" %}
+{% load static %}
+
+{% block title %}Revenue Reports{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <!-- Page Header -->
+    <div class="dashboard-header mb-4">
+        <div class="d-flex justify-content-between align-items-start">
+            <div>
+                <h1 class="dashboard-title">
+                    <i class="bi bi-graph-up me-2"></i>Revenue Reports
+                </h1>
+                <p class="dashboard-subtitle">Comprehensive revenue analytics and financial reporting</p>
+            </div>
+            <div class="dashboard-header-actions">
+                <a href="{% url 'accounts:admin_dashboard' %}" class="btn btn-outline-secondary">
+                    <i class="bi bi-speedometer2"></i> Dashboard
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Date Range Filter -->
+    <div class="dashboard-card mb-4">
+        <div class="dashboard-card-header">
+            <h2 class="dashboard-card-title">
+                <i class="bi bi-calendar-range me-2"></i>Date Range Filter
+            </h2>
+        </div>
+        <div class="dashboard-card-body">
+            <form method="get" class="filter-form">
+                <div class="filter-form-grid">
+                    <div class="filter-form-group">
+                        <label for="date_from" class="filter-label">From Date</label>
+                        <input type="date" class="filter-input" id="date_from" name="date_from" value="{{ date_from }}">
+                    </div>
+                    <div class="filter-form-group">
+                        <label for="date_to" class="filter-label">To Date</label>
+                        <input type="date" class="filter-input" id="date_to" name="date_to" value="{{ date_to }}">
+                    </div>
+                    <div class="filter-form-actions">
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-funnel-fill me-1"></i>Apply Filter
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Key Metrics -->
+    <div class="stats-grid mb-4">
+        <div class="stat-card">
+            <div class="stat-card-header">
+                <div class="stat-card-icon stat-icon-success">
+                    <i class="bi bi-currency-dollar"></i>
+                </div>
+                <div class="stat-card-info">
+                    <div class="stat-card-label">Total Revenue</div>
+                    <div class="stat-card-value">${{ total_revenue|floatformat:0 }}</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-card-header">
+                <div class="stat-card-icon stat-icon-info">
+                    <i class="bi bi-credit-card"></i>
+                </div>
+                <div class="stat-card-info">
+                    <div class="stat-card-label">Total Payments</div>
+                    <div class="stat-card-value">{{ total_payments }}</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-card-header">
+                <div class="stat-card-icon stat-icon-success">
+                    <i class="bi bi-graph-up-arrow"></i>
+                </div>
+                <div class="stat-card-info">
+                    <div class="stat-card-label">Growth Rate</div>
+                    <div class="stat-card-value">{{ growth_rate|floatformat:1 }}%</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-card-header">
+                <div class="stat-card-icon stat-icon-info">
+                    <i class="bi bi-calculator"></i>
+                </div>
+                <div class="stat-card-info">
+                    <div class="stat-card-label">Average Payment</div>
+                    <div class="stat-card-value">${{ average_payment|floatformat:2 }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Charts Section -->
+    <div class="charts-grid mb-4">
+        <div class="dashboard-card">
+            <div class="dashboard-card-header">
+                <h2 class="dashboard-card-title">
+                    <i class="bi bi-graph-up me-2"></i>Monthly Revenue Trends
+                </h2>
+            </div>
+            <div class="dashboard-card-body">
+                <div class="chart-container">
+                    <canvas id="monthlyTrendsChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <div class="dashboard-card">
+            <div class="dashboard-card-header">
+                <h2 class="dashboard-card-title">
+                    <i class="bi bi-pie-chart me-2"></i>Revenue by Subscription Plan
+                </h2>
+            </div>
+            <div class="dashboard-card-body">
+                <div class="chart-container">
+                    <canvas id="planRevenueChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <div class="dashboard-card">
+            <div class="dashboard-card-header">
+                <h2 class="dashboard-card-title">
+                    <i class="bi bi-bar-chart me-2"></i>Daily Revenue Trends
+                </h2>
+            </div>
+            <div class="dashboard-card-body">
+                <div class="chart-container">
+                    <canvas id="dailyTrendsChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <div class="dashboard-card">
+            <div class="dashboard-card-header">
+                <h2 class="dashboard-card-title">
+                    <i class="bi bi-pie-chart-fill me-2"></i>Payment Methods Breakdown
+                </h2>
+            </div>
+            <div class="dashboard-card-body">
+                <div class="chart-container">
+                    <canvas id="paymentMethodsChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Top Customers Table -->
+    <div class="dashboard-card mb-4">
+        <div class="dashboard-card-header">
+            <h2 class="dashboard-card-title">
+                <i class="bi bi-people me-2"></i>Top Performing Customers
+            </h2>
+        </div>
+        <div class="dashboard-card-body">
+            {% if top_customers %}
+            <div class="table-responsive">
+                <table class="dashboard-table">
+                    <thead>
+                        <tr>
+                            <th>Customer</th>
+                            <th>Total Paid</th>
+                            <th>Payment Count</th>
+                            <th>Average Payment</th>
+                            <th>Last Payment</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for customer in top_customers %}
+                        <tr>
+                            <td>
+                                <div class="customer-info">
+                                    <strong class="customer-email">{{ customer.user__email }}</strong>
+                                    <div class="customer-name">
+                                        {{ customer.user__first_name }} {{ customer.user__last_name }}
+                                    </div>
+                                </div>
+                            </td>
+                            <td>
+                                <span class="amount-value">${{ customer.total_paid|floatformat:2 }}</span>
+                            </td>
+                            <td>{{ customer.payment_count }}</td>
+                            <td>${{ customer.average_payment|floatformat:2 }}</td>
+                            <td>{{ customer.last_payment_date|date:"M j, Y" }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="empty-state">
+                <div class="empty-state-icon">
+                    <i class="bi bi-people"></i>
+                </div>
+                <h3 class="empty-state-title">No customer data available</h3>
+                <p class="empty-state-text">There is no customer payment data for the selected period.</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Revenue by Plan Table -->
+    <div class="dashboard-card mb-4">
+        <div class="dashboard-card-header">
+            <h2 class="dashboard-card-title">
+                <i class="bi bi-gem me-2"></i>Revenue by Subscription Plan
+            </h2>
+        </div>
+        <div class="dashboard-card-body">
+            {% if plan_revenue %}
+            <div class="table-responsive">
+                <table class="dashboard-table">
+                    <thead>
+                        <tr>
+                            <th>Plan Name</th>
+                            <th>Total Revenue</th>
+                            <th>Payment Count</th>
+                            <th>Average Revenue per Payment</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for plan in plan_revenue %}
+                        <tr>
+                            <td>
+                                <strong>{{ plan.plan_name|default:"Unknown Plan" }}</strong>
+                            </td>
+                            <td>
+                                <span class="amount-value">${{ plan.total_revenue|floatformat:2 }}</span>
+                            </td>
+                            <td>{{ plan.payment_count }}</td>
+                            <td>${{ plan.average_revenue|floatformat:2 }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="empty-state">
+                <div class="empty-state-icon">
+                    <i class="bi bi-gem"></i>
+                </div>
+                <h3 class="empty-state-title">No plan data available</h3>
+                <p class="empty-state-text">There is no revenue data by plan for the selected period.</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<style>
+    /* Dashboard Header */
+    .dashboard-header {
+        margin-bottom: var(--space-lg, 2rem);
+    }
+    
+    .dashboard-title {
+        font-size: 2rem;
+        font-weight: 700;
+        color: var(--text-heading, #1f2937);
+        margin: 0 0 0.5rem 0;
+        line-height: 1.2;
+        letter-spacing: -0.02em;
+        display: flex;
+        align-items: center;
+    }
+    
+    .dashboard-title i {
+        color: var(--primary, #6366f1);
+    }
+    
+    .dashboard-subtitle {
+        font-size: 0.9375rem;
+        color: var(--text-muted, #6b7280);
+        margin: 0;
+    }
+    
+    .dashboard-header-actions {
+        display: flex;
+        gap: var(--space-xs, 0.5rem);
+        flex-shrink: 0;
+    }
+
+    /* Statistics Grid */
+    .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: var(--space-md, 1.5rem);
+        margin-bottom: var(--space-lg, 2rem);
+    }
+
+    .stat-card {
+        background: #f5f5f5;
+        border-radius: var(--radius, 8px);
+        border: 1px solid var(--gray-200, #e0e0e0);
+        padding: var(--space-md, 1.5rem);
+        box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.05));
+        transition: box-shadow var(--transition, 200ms ease);
+    }
+
+    .stat-card:hover {
+        box-shadow: var(--shadow-md, 0 4px 6px rgba(0, 0, 0, 0.07));
+    }
+
+    .stat-card-header {
+        display: flex;
+        align-items: center;
+        gap: var(--space-md, 1.5rem);
+    }
+
+    .stat-card-icon {
+        width: 3rem;
+        height: 3rem;
+        border-radius: var(--radius, 8px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.5rem;
+        flex-shrink: 0;
+    }
+
+    .stat-icon-success {
+        background: #d1fae5;
+        color: #065f46;
+    }
+
+    .stat-icon-info {
+        background: #dbeafe;
+        color: #1e40af;
+    }
+
+    .stat-card-info {
+        flex: 1;
+    }
+
+    .stat-card-label {
+        font-size: 0.8125rem;
+        font-weight: 600;
+        color: var(--text-muted, #6b7280);
+        text-transform: uppercase;
+        letter-spacing: 0.025em;
+        margin-bottom: 0.25rem;
+    }
+
+    .stat-card-value {
+        font-size: 1.75rem;
+        font-weight: 700;
+        color: var(--text-heading, #1f2937);
+        line-height: 1;
+    }
+
+    /* Dashboard Card */
+    .dashboard-card {
+        background: #f5f5f5;
+        border-radius: var(--radius, 8px);
+        border: 1px solid var(--gray-200, #e0e0e0);
+        overflow: hidden;
+        box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.05));
+        margin-bottom: var(--space-lg, 2rem);
+    }
+
+    .dashboard-card-header {
+        padding: var(--space-md, 1rem) var(--space-md, 1.5rem);
+        border-bottom: 1px solid var(--gray-200, #e0e0e0);
+        background: rgba(0, 0, 0, 0.02);
+    }
+
+    .dashboard-card-title {
+        font-size: 1.125rem;
+        font-weight: 700;
+        color: var(--text-heading, #1f2937);
+        margin: 0;
+        display: flex;
+        align-items: center;
+    }
+
+    .dashboard-card-title i {
+        color: var(--primary, #6366f1);
+    }
+
+    .dashboard-card-body {
+        padding: var(--space-md, 1.5rem);
+    }
+
+    /* Filter Form */
+    .filter-form {
+        width: 100%;
+    }
+
+    .filter-form-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: var(--space-md, 1.5rem);
+        align-items: end;
+    }
+
+    .filter-form-group {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-xs, 0.5rem);
+    }
+
+    .filter-label {
+        font-size: 0.8125rem;
+        font-weight: 600;
+        color: var(--text-muted, #6b7280);
+        text-transform: uppercase;
+        letter-spacing: 0.025em;
+    }
+
+    .filter-input {
+        padding: var(--space-xs, 0.5rem) var(--space-sm, 0.75rem);
+        border: 1px solid var(--gray-200, #e0e0e0);
+        border-radius: var(--radius, 8px);
+        font-size: 0.875rem;
+        color: var(--text-body, #4b5563);
+        background: white;
+        transition: border-color var(--transition, 200ms ease);
+    }
+
+    .filter-input:focus {
+        outline: none;
+        border-color: var(--primary, #6366f1);
+        box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
+    }
+
+    .filter-form-actions {
+        display: flex;
+        gap: var(--space-xs, 0.5rem);
+        grid-column: 1 / -1;
+        justify-content: flex-end;
+    }
+
+    /* Charts Grid */
+    .charts-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(500px, 1fr));
+        gap: var(--space-lg, 2rem);
+    }
+
+    .chart-container {
+        position: relative;
+        height: 300px;
+        width: 100%;
+    }
+
+    /* Dashboard Table */
+    .dashboard-table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+
+    .dashboard-table thead {
+        background: rgba(0, 0, 0, 0.02);
+    }
+
+    .dashboard-table th {
+        padding: var(--space-sm, 0.75rem) var(--space-md, 1rem);
+        text-align: left;
+        font-size: 0.8125rem;
+        font-weight: 600;
+        color: var(--text-muted, #6b7280);
+        text-transform: uppercase;
+        letter-spacing: 0.025em;
+        border-bottom: 1px solid var(--gray-200, #e0e0e0);
+    }
+
+    .dashboard-table td {
+        padding: var(--space-sm, 0.75rem) var(--space-md, 1rem);
+        border-bottom: 1px solid var(--gray-200, #e0e0e0);
+        font-size: 0.875rem;
+        color: var(--text-body, #4b5563);
+    }
+
+    .dashboard-table tbody tr:hover {
+        background: rgba(0, 0, 0, 0.02);
+    }
+
+    .dashboard-table tbody tr:last-child td {
+        border-bottom: none;
+    }
+
+    .amount-value {
+        font-weight: 600;
+        color: var(--text-heading, #1f2937);
+    }
+
+    .customer-info {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+    }
+
+    .customer-email {
+        color: var(--text-heading, #1f2937);
+        font-size: 0.875rem;
+    }
+
+    .customer-name {
+        font-size: 0.8125rem;
+        color: var(--text-muted, #6b7280);
+    }
+
+    /* Empty State */
+    .empty-state {
+        text-align: center;
+        padding: var(--space-xl, 3rem) var(--space-md, 1.5rem);
+    }
+
+    .empty-state-icon {
+        font-size: 3rem;
+        color: var(--text-muted, #6b7280);
+        margin-bottom: var(--space-md, 1.5rem);
+    }
+
+    .empty-state-title {
+        font-size: 1.25rem;
+        font-weight: 700;
+        color: var(--text-heading, #1f2937);
+        margin: 0 0 var(--space-xs, 0.5rem) 0;
+    }
+
+    .empty-state-text {
+        font-size: 0.9375rem;
+        color: var(--text-muted, #6b7280);
+        margin: 0;
+    }
+
+    /* Responsive */
+    @media (max-width: 768px) {
+        .dashboard-header {
+            flex-direction: column;
+            gap: var(--space-md, 1.5rem);
+        }
+
+        .dashboard-header-actions {
+            width: 100%;
+            flex-direction: column;
+        }
+
+        .stats-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .charts-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .filter-form-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .filter-form-actions {
+            grid-column: 1;
+            width: 100%;
+            flex-direction: column;
+        }
+
+        .dashboard-table {
+            font-size: 0.8125rem;
+        }
+
+        .dashboard-table th,
+        .dashboard-table td {
+            padding: var(--space-xs, 0.5rem);
+        }
+
+        .chart-container {
+            height: 250px;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js"></script>
+<script>
+// Monthly Trends Chart
+const monthlyTrendsCtx = document.getElementById('monthlyTrendsChart').getContext('2d');
+const monthlyTrendsData = JSON.parse('{{ monthly_trends|escapejs }}');
+new Chart(monthlyTrendsCtx, {
+    type: 'line',
+    data: {
+        labels: monthlyTrendsData.map(item => item.month),
+        datasets: [{
+            label: 'Monthly Revenue',
+            data: monthlyTrendsData.map(item => item.revenue),
+            borderColor: '#6366f1',
+            backgroundColor: 'rgba(99, 102, 241, 0.1)',
+            fill: true,
+            tension: 0.4
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+            title: {
+                display: true,
+                text: 'Monthly Revenue Trends (Last 12 Months)',
+                font: {
+                    size: 14,
+                    weight: 'bold'
+                }
+            },
+            legend: {
+                display: false
+            }
+        },
+        scales: {
+            y: {
+                beginAtZero: true,
+                ticks: {
+                    callback: function(value) {
+                        return '$' + value.toLocaleString();
+                    }
+                }
+            }
+        }
+    }
+});
+
+// Plan Revenue Chart
+const planRevenueCtx = document.getElementById('planRevenueChart').getContext('2d');
+const planRevenueData = JSON.parse('{{ plan_revenue_json|escapejs }}');
+new Chart(planRevenueCtx, {
+    type: 'doughnut',
+    data: {
+        labels: planRevenueData.map(item => item.plan_name || 'Unknown Plan'),
+        datasets: [{
+            data: planRevenueData.map(item => item.total_revenue),
+            backgroundColor: [
+                '#6366f1', '#8b5cf6', '#ec4899', '#f59e0b', '#10b981'
+            ],
+            hoverOffset: 4
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+            title: {
+                display: true,
+                text: 'Revenue by Subscription Plan',
+                font: {
+                    size: 14,
+                    weight: 'bold'
+                }
+            },
+            legend: {
+                position: 'bottom'
+            }
+        }
+    }
+});
+
+// Daily Trends Chart
+const dailyTrendsCtx = document.getElementById('dailyTrendsChart').getContext('2d');
+const dailyTrendsData = JSON.parse('{{ daily_trends|escapejs }}');
+new Chart(dailyTrendsCtx, {
+    type: 'bar',
+    data: {
+        labels: dailyTrendsData.map(item => item.day),
+        datasets: [{
+            label: 'Daily Revenue',
+            data: dailyTrendsData.map(item => item.total_amount),
+            backgroundColor: '#6366f1',
+            borderColor: '#4f46e5',
+            borderWidth: 1
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+            title: {
+                display: true,
+                text: 'Daily Revenue Trends',
+                font: {
+                    size: 14,
+                    weight: 'bold'
+                }
+            },
+            legend: {
+                display: false
+            }
+        },
+        scales: {
+            y: {
+                beginAtZero: true,
+                ticks: {
+                    callback: function(value) {
+                        return '$' + value.toLocaleString();
+                    }
+                }
+            }
+        }
+    }
+});
+
+// Payment Methods Chart
+const paymentMethodsCtx = document.getElementById('paymentMethodsChart').getContext('2d');
+const paymentMethodsData = JSON.parse('{{ payment_methods|escapejs }}');
+new Chart(paymentMethodsCtx, {
+    type: 'pie',
+    data: {
+        labels: paymentMethodsData.map(item => item.payment_method),
+        datasets: [{
+            data: paymentMethodsData.map(item => item.count),
+            backgroundColor: [
+                '#6366f1', '#8b5cf6', '#ec4899', '#f59e0b', '#10b981'
+            ],
+            hoverOffset: 4
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+            title: {
+                display: true,
+                text: 'Payment Methods Distribution',
+                font: {
+                    size: 14,
+                    weight: 'bold'
+                }
+            },
+            legend: {
+                position: 'bottom'
+            }
+        }
+    }
+});
+</script>
+{% endblock %}

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}{{ meta.title }}{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-md-8">
+            <div class="card shadow">
+                <div class="card-header bg-success text-white">
+                    <h3 class="mb-0">Payment Submitted Successfully</h3>
+                </div>
+                <div class="card-body text-center">
+                    <div class="mb-4">
+                        <i class="fas fa-check-circle text-success" style="font-size: 5rem;"></i>
+                    </div>
+                    
+                    <h4 class="mb-4">Thank You for Your Payment</h4>
+                    
+                    <div class="alert alert-info">
+                        <p>Your payment information has been received and is pending verification.</p>
+                        <p>Our team will verify your payment and activate your subscription as soon as possible, typically within 1-2 business days.</p>
+                    </div>
+                    
+                    <div class="alert alert-warning">
+                        <h5 class="alert-heading">Next Steps</h5>
+                        <p>Your subscription will be activated once our team verifies your payment. You will receive an email notification when your subscription is activated.</p>
+                    </div>
+                    
+                    <div class="mt-4">
+                        <a href="{% url 'accounts:subscription' %}" class="btn btn-primary">Back to Subscription Dashboard</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %} 

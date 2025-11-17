@@ -1,0 +1,38 @@
+🚨 FRAUD ALERT - {{ site_name }}
+
+URGENT: A high-risk payment has been detected and requires immediate attention.
+
+PAYMENT DETAILS:
+- User: {{ user.email }} (ID: {{ user.id }})
+- Amount: ${{ amount }} {{ currency }}
+- Payment Method: {{ payment_method|title }}
+- Transaction ID: {{ payment.transaction_id }}
+- Date: {{ date|date:"F j, Y \a\t g:i A" }}
+- Subscription: {{ subscription.plan.name }} Plan
+
+RISK ANALYSIS:
+- Risk Score: {{ risk_score }}/100
+- Risk Level: {{ risk_level }}
+
+{% if risk_factors %}
+RISK FACTORS:
+{% for factor in risk_factors %}
+- {{ factor }}
+{% endfor %}
+{% endif %}
+
+RECOMMENDED ACTIONS:
+- Review the payment details and risk factors
+- Verify the user's identity and payment method
+- Check for any suspicious patterns or activities
+- Consider blocking the payment if necessary
+- Contact the user for additional verification if needed
+
+This is an automated alert. Please review this payment immediately.
+
+Best regards,
+{{ site_name }} Security System
+
+---
+This is an automated security alert
+© {{ "now"|date:"Y" }} {{ site_name }}. All rights reserved.

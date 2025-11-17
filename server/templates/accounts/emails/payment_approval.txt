@@ -1,0 +1,32 @@
+{{ site_name }} - Payment Approved - Subscription Activated!
+
+Dear {{ user.get_full_name }},
+
+Great news! Your payment has been approved and your subscription is now active.
+
+SUBSCRIPTION DETAILS:
+- Payment ID: #{{ payment.id }}
+- Amount: ${{ payment.amount }}
+- Plan: {{ subscription.plan.name }}
+- Billing Cycle: {{ subscription.get_payment_frequency_display }}
+- Start Date: {{ subscription.start_date|date:"F j, Y" }}
+- End Date: {{ subscription.end_date|date:"F j, Y" }}
+- Status: Active
+
+Your subscription is now active and you have access to all the features included in your plan:
+- Maximum Booths: {{ subscription.plan.max_booths }}
+- Maximum Items: {{ subscription.plan.max_items }}
+
+You can now enjoy the full benefits of your {{ subscription.plan.name }} plan!
+
+If you have any questions about your subscription, please don't hesitate to contact our support team.
+
+Thank you for choosing {{ site_name }}!
+
+Best regards,
+The {{ site_name }} Team
+
+---
+This email was sent to {{ user.email }}
+If you have any questions, please contact us at {{ support_email }}
+© {{ approval_date|date:"Y" }} {{ site_name }}. All rights reserved.

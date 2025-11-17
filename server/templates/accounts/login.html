@@ -1,0 +1,163 @@
+{% extends 'base.html' %}
+
+{% block title %}
+  Log In - ExpoScholar
+{% endblock %}
+
+{% block extra_css %}
+  {{ block.super }}
+  <style>
+    .auth-container {
+      min-height: calc(100vh - 200px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: var(--space-xl) var(--space-md);
+    }
+    
+    .auth-card {
+      max-width: 600px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    
+    .auth-card .card-header {
+      background: var(--primary);
+      color: white;
+      padding: var(--space-lg);
+      border-bottom: none;
+      text-align: center;
+    }
+    
+    .auth-card .card-header h1 {
+      color: white;
+      font-weight: 700;
+      margin: 0;
+      font-size: 1.5rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: var(--space-sm);
+    }
+    
+    .auth-card .card-body {
+      padding: var(--space-xl);
+    }
+    
+    .auth-footer {
+      text-align: center;
+      margin-top: var(--space-lg);
+      padding-top: var(--space-lg);
+      border-top: 1px solid var(--gray-200);
+    }
+    
+    .auth-footer p {
+      color: var(--text-body);
+      margin: 0;
+      font-size: 0.9375rem;
+    }
+    
+    .auth-footer a {
+      color: var(--primary);
+      font-weight: 600;
+      text-decoration: none;
+    }
+    
+    .auth-footer a:hover {
+      color: var(--primary-dark);
+      text-decoration: underline;
+    }
+    
+    .forgot-password-link {
+      color: var(--primary);
+      font-weight: 500;
+      text-decoration: none;
+      font-size: 0.875rem;
+    }
+    
+    .forgot-password-link:hover {
+      color: var(--primary-dark);
+      text-decoration: underline;
+    }
+    
+    @media (max-width: 768px) {
+      .auth-container {
+        padding: var(--space-lg) var(--space-sm);
+      }
+      
+      .auth-card .card-body {
+        padding: var(--space-lg);
+      }
+    }
+  </style>
+{% endblock %}
+
+{% block content %}
+  <div class="auth-container">
+    <div class="auth-card">
+      <div class="card">
+        <div class="card-header">
+          <h1>
+            <i class="bi bi-box-arrow-in-right"></i>
+            Welcome Back
+          </h1>
+        </div>
+        <div class="card-body">
+          <form method="post" novalidate>
+            {% csrf_token %}
+
+            {% if form.non_field_errors %}
+              <div class="alert alert-danger">
+                {% for error in form.non_field_errors %}
+                  {{ error }}
+                {% endfor %}
+              </div>
+            {% endif %}
+
+            <div class="mb-3">
+              <label for="{{ form.username.id_for_label }}" class="form-label">Email Address</label>
+              {{ form.username }}
+              {% if form.username.errors %}
+                <div class="text-danger mt-2">
+                  {% for error in form.username.errors %}
+                    <small>{{ error }}</small>
+                  {% endfor %}
+                </div>
+              {% endif %}
+            </div>
+
+            <div class="mb-3">
+              <label for="{{ form.password.id_for_label }}" class="form-label">Password</label>
+              {{ form.password }}
+              {% if form.password.errors %}
+                <div class="text-danger mt-2">
+                  {% for error in form.password.errors %}
+                    <small>{{ error }}</small>
+                  {% endfor %}
+                </div>
+              {% endif %}
+              <div class="form-text mt-2 text-end">
+                <a href="{% url 'accounts:password_reset' %}" class="forgot-password-link">Forgot password?</a>
+              </div>
+            </div>
+
+            <div class="d-grid gap-2 mb-3">
+              <button type="submit" class="btn btn-primary">
+                <i class="bi bi-box-arrow-in-right me-2"></i>Log In
+              </button>
+            </div>
+
+            <input type="hidden" name="next" value="{{ next }}" />
+          </form>
+
+          <div class="auth-footer">
+            <p>
+              Don't have an account? 
+              <a href="{% url 'accounts:signup' %}">Sign up</a>
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+{% endblock %}

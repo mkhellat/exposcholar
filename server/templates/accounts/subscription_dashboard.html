@@ -1,0 +1,211 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}{{ meta.title }}{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="row mb-4">
+        <div class="col-md-12">
+            <div class="card shadow">
+                <div class="card-header bg-primary text-white">
+                    <h3 class="mb-0">Subscription Dashboard</h3>
+                </div>
+                <div class="card-body">
+                    <div class="row mb-4">
+                        <div class="col-md-6">
+                            <h4>Current Plan: <span class="badge bg-primary">{{ current_plan.name }}</span></h4>
+                            <p>{{ current_plan.description }}</p>
+                            
+                            {% if subscription %}
+                                {% if subscription.status == 'pending' %}
+                                <div class="alert alert-warning">
+                                    <h5 class="alert-heading">Pending Upgrade</h5>
+                                    <p>Your subscription upgrade to <strong>{{ subscription.plan.name }}</strong> is pending payment verification.</p>
+                                    <p>Once your payment is verified, your subscription will be activated.</p>
+                                    <div class="mt-3">
+                                        <a href="{% url 'accounts:cancel_pending_upgrade' %}" class="btn btn-outline-danger btn-sm">
+                                            <i class="fas fa-times me-1"></i>Cancel Upgrade Request
+                                        </a>
+                                    </div>
+                                </div>
+                                {% elif subscription.status == 'cancelled_pending' %}
+                                <div class="alert alert-info">
+                                    <h5 class="alert-heading">Upgrade Request Cancelled</h5>
+                                    <p>Your subscription upgrade request has been cancelled. Your current plan remains unchanged.</p>
+                                </div>
+                                {% elif subscription.status == 'active' %}
+                                <div class="alert alert-info">
+                                    <i class="fas fa-info-circle me-2"></i>
+                                    Your subscription will {% if subscription.auto_renew %}automatically renew{% else %}expire{% endif %} 
+                                    on {{ subscription.end_date|date:"F j, Y" }} ({{ remaining_days }} days remaining).
+                                </div>
+                                {% endif %}
+                            {% endif %}
+                        </div>
+                        <div class="col-md-6 text-end">
+                            {% if subscription and subscription.status == 'pending' %}
+                                <button class="btn btn-secondary" disabled>Upgrade in Progress</button>
+                                <a href="{% url 'accounts:cancel_pending_upgrade' %}" class="btn btn-outline-danger ms-2">
+                                    <i class="fas fa-times me-1"></i>Cancel Request
+                                </a>
+                            {% elif subscription and subscription.status == 'cancelled_pending' %}
+                                <a href="{% url 'accounts:subscription_plans' %}" class="btn btn-primary">View Plans</a>
+                                <a href="{% url 'accounts:subscription_upgrade' %}" class="btn btn-outline-primary ms-2">Upgrade</a>
+                            {% elif pending_payments %}
+                                <button class="btn btn-secondary" disabled>Pending Payment Verification</button>
+                            {% else %}
+                                <a href="{% url 'accounts:subscription_plans' %}" class="btn btn-primary">View Plans</a>
+                                <a href="{% url 'accounts:subscription_upgrade' %}" class="btn btn-outline-primary ms-2">Upgrade</a>
+                                {% if subscription and subscription.status == 'active' %}
+                                <a href="{% url 'accounts:subscription_cancel' %}" class="btn btn-outline-danger ms-2">Cancel</a>
+                                {% endif %}
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    {% if pending_payments %}
+                    <div class="row mb-4">
+                        <div class="col-12">
+                            <div class="card bg-light">
+                                <div class="card-header">
+                                    <h5 class="mb-0">Pending Payments</h5>
+                                </div>
+                                <div class="card-body">
+                                    {% if pending_payments.exists %}
+                                    <div class="table-responsive">
+                                        <table class="table table-striped">
+                                            <thead>
+                                                <tr>
+                                                    <th>Date</th>
+                                                    <th>Amount</th>
+                                                    <th>Reference</th>
+                                                    <th>Status</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {% for payment in pending_payments %}
+                                                <tr>
+                                                    <td>{{ payment.payment_date|date:"M d, Y"|default:"Not recorded" }}</td>
+                                                    <td>${{ payment.amount|default:"0.00" }}</td>
+                                                    <td>{{ payment.reference_number|default:"N/A" }}</td>
+                                                    <td><span class="badge bg-warning text-dark">Pending</span></td>
+                                                </tr>
+                                                {% endfor %}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                    {% else %}
+                                    <div class="alert alert-info mb-0">
+                                        <p class="mb-0">Your payment is being processed. Please check back later for updates.</p>
+                                    </div>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    <div class="row">
+                        <div class="col-md-6 mb-4">
+                            <div class="card h-100">
+                                <div class="card-header">
+                                    <h5 class="mb-0">Booth Usage</h5>
+                                </div>
+                                <div class="card-body">
+                                    <div class="d-flex justify-content-between mb-2">
+                                        <span>Used:</span>
+                                        <strong>{{ booth_count }} / {{ booth_limit }}</strong>
+                                    </div>
+                                    <div class="progress mb-3">
+                                        <div class="progress-bar {% if booth_percentage >= 90 %}bg-danger{% elif booth_percentage >= 70 %}bg-warning{% else %}bg-success{% endif %}" 
+                                             role="progressbar" 
+                                             style="width: {{ booth_percentage }}%" 
+                                             aria-valuenow="{{ booth_percentage }}" 
+                                             aria-valuemin="0" 
+                                             aria-valuemax="100">
+                                            {{ booth_percentage|floatformat:0 }}%
+                                        </div>
+                                    </div>
+                                    {% if booth_count < booth_limit %}
+                                    <a href="{% url 'exposcholar:booth_create' %}" class="btn btn-sm btn-outline-primary">Create Booth</a>
+                                    {% else %}
+                                    <a href="{% url 'accounts:subscription_upgrade' %}" class="btn btn-sm btn-outline-warning">Upgrade for More</a>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-6 mb-4">
+                            <div class="card h-100">
+                                <div class="card-header">
+                                    <h5 class="mb-0">Item Usage</h5>
+                                </div>
+                                <div class="card-body">
+                                    <div class="d-flex justify-content-between mb-2">
+                                        <span>Used:</span>
+                                        <strong>{{ item_count }} / {{ item_limit }}</strong>
+                                    </div>
+                                    <div class="progress mb-3">
+                                        <div class="progress-bar {% if item_percentage >= 90 %}bg-danger{% elif item_percentage >= 70 %}bg-warning{% else %}bg-success{% endif %}" 
+                                             role="progressbar" 
+                                             style="width: {{ item_percentage }}%" 
+                                             aria-valuenow="{{ item_percentage }}" 
+                                             aria-valuemin="0" 
+                                             aria-valuemax="100">
+                                            {{ item_percentage|floatformat:0 }}%
+                                        </div>
+                                    </div>
+                                    {% if booth_count > 0 and item_count < item_limit %}
+                                    <a href="{% url 'exposcholar:booth_list' %}" class="btn btn-sm btn-outline-primary">Add Items</a>
+                                    {% elif item_count >= item_limit %}
+                                    <a href="{% url 'accounts:subscription_upgrade' %}" class="btn btn-sm btn-outline-warning">Upgrade for More</a>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="row">
+        <div class="col-md-12">
+            <div class="card shadow">
+                <div class="card-header bg-light">
+                    <h4 class="mb-0">Plan Comparison</h4>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th>Plan</th>
+                                    <th>Price (Monthly)</th>
+                                    <th>Price (Yearly)</th>
+                                    <th>Max Booths</th>
+                                    <th>Max Items</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for plan in subscription_plans %}
+                                <tr {% if plan.id == current_plan.id %}class="table-primary"{% endif %}>
+                                    <td>
+                                        <strong>{{ plan.name }}</strong>
+                                        {% if plan.id == current_plan.id %}<span class="badge bg-primary ms-2">Current</span>{% endif %}
+                                    </td>
+                                    <td>${{ plan.price_monthly }}</td>
+                                    <td>${{ plan.price_yearly }}</td>
+                                    <td>{{ plan.max_booths }}</td>
+                                    <td>{{ plan.max_items }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

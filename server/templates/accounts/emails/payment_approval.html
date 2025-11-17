@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Payment Approved - {{ site_name }}</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        .header {
+            background-color: #d4edda;
+            padding: 20px;
+            text-align: center;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+        .content {
+            background-color: #ffffff;
+            padding: 20px;
+            border: 1px solid #e9ecef;
+            border-radius: 8px;
+        }
+        .success-info {
+            background-color: #d4edda;
+            border: 1px solid #c3e6cb;
+            padding: 15px;
+            border-radius: 5px;
+            margin: 20px 0;
+        }
+        .footer {
+            text-align: center;
+            margin-top: 20px;
+            padding: 20px;
+            background-color: #f8f9fa;
+            border-radius: 8px;
+            font-size: 14px;
+            color: #6c757d;
+        }
+        .btn {
+            display: inline-block;
+            padding: 10px 20px;
+            background-color: #28a745;
+            color: white;
+            text-decoration: none;
+            border-radius: 5px;
+            margin: 10px 0;
+        }
+        .btn:hover {
+            background-color: #218838;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>{{ site_name }}</h1>
+        <h2>Payment Approved - Subscription Activated!</h2>
+    </div>
+
+    <div class="content">
+        <p>Dear {{ user.get_full_name }},</p>
+
+        <p>Great news! Your payment has been approved and your subscription is now active.</p>
+
+        <div class="success-info">
+            <h3>Subscription Details</h3>
+            <p><strong>Payment ID:</strong> #{{ payment.id }}</p>
+            <p><strong>Amount:</strong> ${{ payment.amount }}</p>
+            <p><strong>Plan:</strong> {{ subscription.plan.name }}</p>
+            <p><strong>Billing Cycle:</strong> {{ subscription.get_payment_frequency_display }}</p>
+            <p><strong>Start Date:</strong> {{ subscription.start_date|date:"F j, Y" }}</p>
+            <p><strong>End Date:</strong> {{ subscription.end_date|date:"F j, Y" }}</p>
+            <p><strong>Status:</strong> Active</p>
+        </div>
+
+        <p>Your subscription is now active and you have access to all the features included in your plan:</p>
+        <ul>
+            <li>Maximum Booths: {{ subscription.plan.max_booths }}</li>
+            <li>Maximum Items: {{ subscription.plan.max_items }}</li>
+        </ul>
+
+        <p>You can now enjoy the full benefits of your {{ subscription.plan.name }} plan!</p>
+
+        <p>If you have any questions about your subscription, please don't hesitate to contact our support team.</p>
+
+        <p>Thank you for choosing {{ site_name }}!</p>
+
+        <p>Best regards,<br>
+        The {{ site_name }} Team</p>
+    </div>
+
+    <div class="footer">
+        <p>This email was sent to {{ user.email }}</p>
+        <p>If you have any questions, please contact us at <a href="mailto:{{ support_email }}">{{ support_email }}</a></p>
+        <p>&copy; {{ approval_date|date:"Y" }} {{ site_name }}. All rights reserved.</p>
+    </div>
+</body>
+</html>

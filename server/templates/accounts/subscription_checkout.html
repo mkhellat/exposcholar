@@ -1,0 +1,95 @@
+{% extends 'base.html' %}
+{% load static %}
+{% load accounts_extras %}
+
+{% block title %}
+  Checkout - {{ plan.name }}
+{% endblock %}
+
+{% block content %}
+  <div class="container py-5">
+    <div class="row justify-content-center">
+      <div class="col-lg-8">
+        <h1 class="mb-4">Subscribe to {{ plan.name }} Plan</h1>
+
+        <div class="card mb-4">
+          <div class="card-header bg-primary text-white">
+            <h5 class="mb-0">Plan Details</h5>
+          </div>
+          <div class="card-body">
+            <h4 class="mb-3">{{ plan.name }} Plan</h4>
+            <p>{{ plan.description }}</p>
+
+            <ul class="list-group mb-4">
+              <li class="list-group-item d-flex justify-content-between">
+                <span>Booths limit</span>
+                <strong>{{ plan.max_booths }}</strong>
+              </li>
+              <li class="list-group-item d-flex justify-content-between">
+                <span>Items limit</span>
+                <strong>{{ plan.max_items }}</strong>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header bg-primary text-white">
+            <h5 class="mb-0">Payment Details</h5>
+          </div>
+          <div class="card-body">
+            <form method="post">
+              {% csrf_token %}
+
+              <div class="mb-4">
+                <h5>Billing Frequency</h5>
+                <div class="form-check mb-2">
+                  <input class="form-check-input" type="radio" name="frequency" id="monthly" value="monthly" />
+                  <label class="form-check-label" for="monthly">Monthly - ${{ plan.price_monthly }}/month</label>
+                </div>
+                <div class="form-check">
+                  <input class="form-check-input" type="radio" name="frequency" id="yearly" value="yearly" checked />
+                  <label class="form-check-label" for="yearly">
+                    Yearly - ${{ plan.price_yearly }}/year{% with monthly_yearly_diff=plan.price_monthly|mul:12|subtract:plan.price_yearly %}
+                      (Save ${{ monthly_yearly_diff|floatformat:0 }} per year)
+                    {% endwith %}
+                  </label>
+                </div>
+              </div>
+
+              <div class="mb-4">
+                <h5>Payment Method</h5>
+                <p class="text-muted">This is a demo application. No actual payment will be processed.</p>
+
+                <div class="border p-3 rounded mb-3">
+                  <div class="form-check">
+                    <input class="form-check-input" type="radio" name="payment_method" id="credit_card" checked />
+                    <label class="form-check-label" for="credit_card">Credit Card</label>
+                  </div>
+                </div>
+              </div>
+
+              <div class="d-grid gap-2">
+                <button type="submit" class="btn btn-primary btn-lg">Subscribe Now</button>
+                <a href="{% url 'accounts:subscription_plans' %}" class="btn btn-outline-secondary">Cancel</a>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+{% endblock %}
+
+{% block extra_js %}
+  <script>
+    // This is just for demonstration purposes
+    // In a real app, you'd integrate with a payment processor like Stripe
+    document.addEventListener('DOMContentLoaded', function () {
+      const monthlyRadio = document.getElementById('monthly')
+      const yearlyRadio = document.getElementById('yearly')
+    
+      // Add event listeners to update UI if needed
+    })
+  </script>
+{% endblock %}

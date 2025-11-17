@@ -1,0 +1,84 @@
+{% extends "base_admin.html" %}
+{% load static %}
+
+{% block title %}{{ meta.title }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-4">
+    <h2 class="mb-4">
+        <i class="fas fa-times-circle me-2 text-danger"></i>
+        Reject Payment #{{ payment.id }}
+    </h2>
+
+    <div class="row mb-4">
+        <div class="col-md-12">
+            <div class="card shadow">
+                <div class="card-header bg-danger text-white d-flex justify-content-between align-items-center">
+                    <h4 class="mb-0">Confirm Payment Rejection</h4>
+                    <div>
+                        <a href="{% url 'accounts:admin_payment_detail' payment.id %}" class="btn btn-light">
+                            <i class="fas fa-arrow-left me-1"></i> Back to Payment
+                        </a>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="alert alert-warning">
+                        <h5 class="alert-heading">Warning!</h5>
+                        <p>You are about to reject payment #{{ payment.id }} from {{ payment.subscription.user.get_full_name }} for the {{ payment.subscription.plan.name }} plan.</p>
+                        <p>The user will be notified of this rejection and the subscription will remain in pending status.</p>
+                    </div>
+
+                    <div class="row mb-4">
+                        <div class="col-md-6">
+                            <h5 class="border-bottom pb-2">Payment Details</h5>
+                            <div class="mb-3">
+                                <strong>Amount:</strong> ${{ payment.amount }}
+                            </div>
+                            <div class="mb-3">
+                                <strong>Date:</strong> {{ payment.payment_date|date:"F j, Y" }}
+                            </div>
+                            <div class="mb-3">
+                                <strong>Reference Number:</strong> {{ payment.reference_number|default:"Not provided" }}
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <h5 class="border-bottom pb-2">User Details</h5>
+                            <div class="mb-3">
+                                <strong>Name:</strong> {{ payment.subscription.user.get_full_name }}
+                            </div>
+                            <div class="mb-3">
+                                <strong>Email:</strong> {{ payment.subscription.user.email }}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row mb-4">
+                        <div class="col-12">
+                            <h5 class="border-bottom pb-2">Transaction Details (from User)</h5>
+                            <div class="card">
+                                <div class="card-body bg-light">
+                                    <p class="mb-0">{{ payment.transaction_details|linebreaks }}</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <form method="post">
+                        {% csrf_token %}
+                        <div class="mb-3">
+                            <label for="rejection_notes" class="form-label">Rejection Notes</label>
+                            <textarea name="rejection_notes" id="rejection_notes" rows="4" class="form-control" placeholder="Please provide a reason for rejecting this payment. This information will be stored for admin reference."></textarea>
+                            <div class="form-text">These notes will be stored for admin purposes only and won't be sent to the user directly.</div>
+                        </div>
+
+                        <div class="d-grid gap-2 d-md-flex justify-content-md-end">
+                            <a href="{% url 'accounts:admin_payment_detail' payment.id %}" class="btn btn-outline-secondary me-md-2">Cancel</a>
+                            <button type="submit" class="btn btn-danger">Confirm Rejection</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %} 

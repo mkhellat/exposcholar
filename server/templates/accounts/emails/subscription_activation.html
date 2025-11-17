@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Subscription Activated - {{ site_name }}</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        .header {
+            background-color: #28a745;
+            color: white;
+            padding: 20px;
+            text-align: center;
+            border-radius: 8px 8px 0 0;
+        }
+        .content {
+            background-color: #f8f9fa;
+            padding: 30px;
+            border-radius: 0 0 8px 8px;
+        }
+        .subscription-details {
+            background-color: white;
+            padding: 20px;
+            border-radius: 8px;
+            margin: 20px 0;
+            border-left: 4px solid #28a745;
+        }
+        .plan-name {
+            font-size: 24px;
+            font-weight: bold;
+            color: #28a745;
+        }
+        .footer {
+            text-align: center;
+            margin-top: 30px;
+            padding-top: 20px;
+            border-top: 1px solid #dee2e6;
+            color: #6c757d;
+            font-size: 14px;
+        }
+        .button {
+            display: inline-block;
+            background-color: #007bff;
+            color: white;
+            padding: 12px 24px;
+            text-decoration: none;
+            border-radius: 5px;
+            margin: 20px 0;
+        }
+        .features {
+            background-color: #e9ecef;
+            padding: 15px;
+            border-radius: 5px;
+            margin: 20px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Subscription Activated!</h1>
+        <p>Welcome to {{ plan.name }} Plan</p>
+    </div>
+    
+    <div class="content">
+        <p>Hello {{ user.first_name|default:user.username }},</p>
+        
+        <p>Congratulations! Your subscription has been successfully activated.</p>
+        
+        <div class="subscription-details">
+            <h3>Subscription Details</h3>
+            <p><strong>Plan:</strong> <span class="plan-name">{{ plan.name }}</span></p>
+            <p><strong>Billing Frequency:</strong> {{ payment_frequency|title }}</p>
+            <p><strong>Start Date:</strong> {{ start_date|date:"F j, Y" }}</p>
+            <p><strong>End Date:</strong> {{ end_date|date:"F j, Y" }}</p>
+            <p><strong>Status:</strong> Active</p>
+        </div>
+        
+        <div class="features">
+            <h4>What's Included:</h4>
+            <ul>
+                <li>Full access to all {{ plan.name }} features</li>
+                <li>Priority customer support</li>
+                <li>Regular updates and new features</li>
+                <li>Secure data storage and backup</li>
+            </ul>
+        </div>
+        
+        <p>You now have access to all the features included in your {{ plan.name }} plan. You can start using these features immediately.</p>
+        
+        <p>If you have any questions or need assistance getting started, please don't hesitate to contact our support team.</p>
+        
+        <div style="text-align: center;">
+            <a href="#" class="button">Access Your Account</a>
+        </div>
+        
+        <p>Thank you for choosing {{ site_name }}!</p>
+        
+        <p>Best regards,<br>
+        The {{ site_name }} Team</p>
+    </div>
+    
+    <div class="footer">
+        <p>This email was sent to {{ user.email }}</p>
+        <p>If you have any questions, please contact us at {{ support_email }}</p>
+        <p>&copy; {{ "now"|date:"Y" }} {{ site_name }}. All rights reserved.</p>
+    </div>
+</body>
+</html>

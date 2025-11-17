@@ -1,0 +1,439 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}{{ meta.title }}{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha512-iecdLmaskl7CVkqkXNQ/ZH/XLlvWZOJyj7Yy7tcenmpD1ypASozpmT/E0iPtmFIB46ZmdtAc9eNBvH0H/ZpiBw==" crossorigin="anonymous" referrerpolicy="no-referrer">
+<style>
+    .payment-method-card {
+        border: 2px solid #e9ecef;
+        border-radius: 8px;
+        padding: 20px;
+        margin-bottom: 15px;
+        cursor: pointer;
+        transition: all 0.3s ease;
+    }
+    .payment-method-card:hover {
+        border-color: #007bff;
+        box-shadow: 0 4px 8px rgba(0,123,255,0.1);
+    }
+    .payment-method-card.selected {
+        border-color: #007bff;
+        background-color: #f8f9fa;
+    }
+    .payment-method-card input[type="radio"] {
+        display: none;
+    }
+    .payment-icon {
+        font-size: 2rem;
+        margin-bottom: 10px;
+    }
+    .stripe-icon { color: #635bff; }
+    .paypal-icon { color: #0070ba; }
+    .wire-icon { color: #6c757d; }
+    .payment-form {
+        display: none;
+    }
+    .payment-form.active {
+        display: block;
+    }
+    .loading {
+        display: none;
+    }
+    .loading.show {
+        display: inline-block;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-md-10">
+            <div class="card shadow">
+                <div class="card-header bg-primary text-white">
+                    <h3 class="mb-0"><i class="fas fa-credit-card me-2"></i>Payment Details</h3>
+                </div>
+                <div class="card-body">
+                    <!-- Order Summary -->
+                    <div class="row mb-4">
+                        <div class="col-md-6">
+                            <h4><i class="fas fa-receipt me-2"></i>Order Summary</h4>
+                            <div class="card bg-light">
+                                <div class="card-body">
+                            <p><strong>Plan:</strong> {{ plan.name }}</p>
+                            <p><strong>Billing:</strong> {{ frequency|title }}</p>
+                            <p><strong>Amount:</strong> ${{ amount }}</p>
+                                    <hr>
+                                    <p class="h5"><strong>Total: ${{ amount }}</strong></p>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <h4><i class="fas fa-info-circle me-2"></i>Plan Features</h4>
+                            <div class="card bg-light">
+                                <div class="card-body">
+                                    <p><i class="fas fa-check text-success me-2"></i>Max Booths: {{ plan.max_booths }}</p>
+                                    <p><i class="fas fa-check text-success me-2"></i>Max Items: {{ plan.max_items }}</p>
+                                    <p><i class="fas fa-check text-success me-2"></i>Priority Support</p>
+                                    <p><i class="fas fa-check text-success me-2"></i>Advanced Analytics</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Payment Method Selection -->
+                    <div class="mb-4">
+                        <h4><i class="fas fa-credit-card me-2"></i>Select Payment Method</h4>
+                        <div class="row">
+                            {% for method in available_methods %}
+                            <div class="col-md-4">
+                                <div class="payment-method-card" data-method="{{ method }}">
+                                    <input type="radio" name="payment_method" value="{{ method }}" id="method_{{ method }}" 
+                                           {% if method == 'stripe' %}checked{% endif %}>
+                                    <div class="text-center">
+                                        {% if method == 'stripe' %}
+                                            <div class="payment-icon stripe-icon">
+                                                <i class="fab fa-stripe"></i>
+                                            </div>
+                                            <h5>Credit Card</h5>
+                                            <p class="text-muted">Pay securely with your credit card</p>
+                                        {% elif method == 'paypal' %}
+                                            <div class="payment-icon paypal-icon">
+                                                <i class="fab fa-paypal"></i>
+                                            </div>
+                                            <h5>PayPal</h5>
+                                            <p class="text-muted">Pay with your PayPal account</p>
+                                        {% elif method == 'wire_transfer' %}
+                                            <div class="payment-icon wire-icon">
+                                                <i class="fas fa-university"></i>
+                                            </div>
+                                            <h5>Wire Transfer</h5>
+                                            <p class="text-muted">Bank transfer for enterprise</p>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <!-- Stripe Payment Form -->
+                    <div id="stripe-form" class="payment-form active">
+                        <div class="card">
+                            <div class="card-header">
+                                <h5><i class="fab fa-stripe me-2"></i>Credit Card Payment</h5>
+                            </div>
+                            <div class="card-body">
+                                <div id="stripe-payment-element">
+                                    <!-- Stripe Elements will be inserted here -->
+                                </div>
+                                <div class="mt-3">
+                                    <button id="stripe-submit" class="btn btn-primary w-100">
+                                        <span class="loading spinner-border spinner-border-sm me-2" role="status"></span>
+                                        Pay ${{ amount }}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- PayPal Payment Form -->
+                    <div id="paypal-form" class="payment-form">
+                        <div class="card">
+                            <div class="card-header">
+                                <h5><i class="fab fa-paypal me-2"></i>PayPal Payment</h5>
+                            </div>
+                            <div class="card-body">
+                                <div id="paypal-button-container">
+                                    <!-- PayPal button will be inserted here -->
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Wire Transfer Form -->
+                    <div id="wire_transfer-form" class="payment-form">
+                        <div class="card">
+                            <div class="card-header">
+                                <h5><i class="fas fa-university me-2"></i>Wire Transfer Payment</h5>
+                            </div>
+                            <div class="card-body">
+                                <div class="row mb-4">
+                                    <div class="col-md-6">
+                                        <h6>Bank Details</h6>
+                                        <div class="card bg-light">
+                                            <div class="card-body">
+                            <p><strong>Bank:</strong> {{ bank_details.bank_name }}</p>
+                            <p><strong>Account:</strong> {{ bank_details.account_name }}</p>
+                            <p><strong>Account #:</strong> {{ bank_details.account_number }}</p>
+                            <p><strong>Routing #:</strong> {{ bank_details.routing_number }}</p>
+                            <p><strong>SWIFT Code:</strong> {{ bank_details.swift_code }}</p>
+                            <p><strong>Reference:</strong> {{ bank_details.reference }}</p>
+                        </div>
+                    </div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <h6>Payment Instructions</h6>
+                                        <div class="alert alert-info">
+                                            <p>Please make a wire transfer to the bank account above for the amount of <strong>${{ amount }}</strong>.</p>
+                                            <p>Use the reference code <strong>{{ bank_details.reference }}</strong> when making your payment.</p>
+                        <p>After completing your wire transfer, please fill out the form below with the details of your transaction.</p>
+                                        </div>
+                                    </div>
+                    </div>
+
+                                <form method="post" id="wire-transfer-form">
+                        {% csrf_token %}
+                                    <input type="hidden" name="payment_method" value="wire_transfer">
+                                    
+                        <div class="mb-3">
+                                        <label for="transaction_details" class="form-label">
+                                            <i class="fas fa-file-text me-2"></i>Payment Details
+                            </label>
+                                        <textarea class="form-control" id="transaction_details" name="transaction_details" 
+                                                  rows="4" placeholder="Please provide details about your wire transfer..."></textarea>
+                                        <div class="form-text">Include bank name, transfer date, and any other relevant information.</div>
+                        </div>
+
+                        <div class="mb-3">
+                                        <label for="reference_number" class="form-label">
+                                            <i class="fas fa-hashtag me-2"></i>Reference/Transaction Number
+                            </label>
+                                        <input type="text" class="form-control" id="reference_number" name="reference_number" 
+                                               placeholder="Enter your bank's transaction reference number">
+                                        <div class="form-text">This is the reference number provided by your bank.</div>
+                        </div>
+
+                        <div class="d-grid gap-2 d-md-flex justify-content-md-end">
+                                        <a href="{% url 'accounts:subscription_upgrade' %}" class="btn btn-outline-secondary me-md-2">
+                                            <i class="fas fa-arrow-left me-2"></i>Back
+                                        </a>
+                                        <button type="submit" class="btn btn-primary">
+                                            <i class="fas fa-paper-plane me-2"></i>Submit Payment Information
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://js.stripe.com/v3/"></script>
+{% if paypal_client_id and not paypal_client_id|stringformat:"s"|slice:":20" == "your_paypal_client_id" %}
+<script src="https://www.paypal.com/sdk/js?client-id={{ paypal_client_id }}&currency=USD"></script>
+{% endif %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Payment method selection
+    const paymentCards = document.querySelectorAll('.payment-method-card');
+    const paymentForms = document.querySelectorAll('.payment-form');
+    
+    paymentCards.forEach(card => {
+        card.addEventListener('click', function() {
+            const method = this.dataset.method;
+            console.log('Payment method selected:', method);
+            
+            // Update card selection
+            paymentCards.forEach(c => c.classList.remove('selected'));
+            this.classList.add('selected');
+            
+            // Update radio button
+            document.getElementById('method_' + method).checked = true;
+            
+            // Show corresponding form
+            paymentForms.forEach(form => form.classList.remove('active'));
+            const targetForm = document.getElementById(method + '-form');
+            if (targetForm) {
+                targetForm.classList.add('active');
+                console.log('Form activated:', method + '-form');
+                console.log('Target form classes after activation:', targetForm.className);
+                console.log('Target form display style after activation:', window.getComputedStyle(targetForm).display);
+                
+                // Initialize payment method if needed
+                if (method === 'paypal') {
+                    console.log('Initializing PayPal...');
+                    initializePayPal();
+                }
+            } else {
+                console.error('Form not found:', method + '-form');
+                console.log('Available forms:', Array.from(paymentForms).map(f => f.id));
+            }
+        });
+    });
+
+    // Initialize Stripe
+    const stripe = Stripe('{{ stripe_publishable_key }}');
+    let elements;
+    let paymentElement;
+
+    // Initialize Stripe Elements
+    async function initializeStripe() {
+        try {
+            // Check if Stripe key is valid
+            if (!'{{ stripe_publishable_key }}' || '{{ stripe_publishable_key }}'.includes('your_publishable_key_here')) {
+                document.getElementById('stripe-payment-element').innerHTML = 
+                    '<div class="alert alert-warning">Stripe is not configured. Please contact support.</div>';
+                return;
+            }
+            
+            const response = await fetch('{% url "accounts:stripe_create_payment_intent" %}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                    'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
+                },
+                body: `plan_id={{ plan.id }}&frequency={{ frequency }}`
+            });
+            
+            const data = await response.json();
+            
+            if (data.success) {
+                elements = stripe.elements({ clientSecret: data.client_secret });
+                paymentElement = elements.create('payment');
+                paymentElement.mount('#stripe-payment-element');
+            } else {
+                console.error('Error creating payment intent:', data.error);
+                document.getElementById('stripe-payment-element').innerHTML = 
+                    '<div class="alert alert-danger">Payment initialization failed. Please try again or contact support.</div>';
+            }
+        } catch (error) {
+            console.error('Error initializing Stripe:', error);
+            document.getElementById('stripe-payment-element').innerHTML = 
+                '<div class="alert alert-danger">Payment system temporarily unavailable. Please try again later.</div>';
+        }
+    }
+
+    // Handle Stripe payment
+    document.getElementById('stripe-submit').addEventListener('click', async function() {
+        const submitButton = this;
+        const loading = submitButton.querySelector('.loading');
+        
+        submitButton.disabled = true;
+        loading.classList.add('show');
+        
+        try {
+            const { error } = await stripe.confirmPayment({
+                elements,
+                confirmParams: {
+                    return_url: window.location.origin + '{% url "accounts:subscription" %}',
+                },
+            });
+            
+                if (error) {
+                    console.error('Payment failed:', error);
+                    document.getElementById('stripe-payment-element').innerHTML = 
+                        '<div class="alert alert-danger">Payment failed. Please try again or contact support.</div>';
+                }
+        } catch (error) {
+            console.error('Error processing payment:', error);
+            document.getElementById('stripe-payment-element').innerHTML = 
+                '<div class="alert alert-danger">Payment system temporarily unavailable. Please try again later.</div>';
+        } finally {
+            submitButton.disabled = false;
+            loading.classList.remove('show');
+        }
+    });
+
+    // Initialize PayPal
+    function initializePayPal() {
+        console.log('Initializing PayPal...');
+        console.log('PayPal client ID:', '{{ paypal_client_id }}');
+        
+        if (typeof paypal === 'undefined') {
+            console.error('PayPal SDK not loaded');
+            document.getElementById('paypal-button-container').innerHTML = 
+                '<div class="alert alert-danger">PayPal payment system is temporarily unavailable. Please try again later.</div>';
+            return;
+        }
+        
+        if (!'{{ paypal_client_id }}' || '{{ paypal_client_id }}'.includes('your_paypal_client_id_here')) {
+            console.error('PayPal client ID not set');
+            document.getElementById('paypal-button-container').innerHTML = 
+                '<div class="alert alert-warning">PayPal is not configured. Please contact support.</div>';
+            return;
+        }
+        
+        paypal.Buttons({
+            createOrder: function(data, actions) {
+                console.log('Creating PayPal order...');
+                return fetch('{% url "accounts:paypal_create_payment" %}', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
+                    },
+                    body: `plan_id={{ plan.id }}&frequency={{ frequency }}`
+                }).then(function(response) {
+                    return response.json();
+                }).then(function(data) {
+                    console.log('PayPal order response:', data);
+                    if (data.success) {
+                        return data.order_id;
+                    } else {
+                        throw new Error(data.error);
+                    }
+                });
+            },
+            onApprove: function(data, actions) {
+                console.log('PayPal payment approved:', data);
+                // Redirect to success page
+                window.location.href = '{% url "accounts:paypal_payment_success" %}?paymentId=' + data.orderID + '&PayerID=' + data.payerID;
+            },
+            onError: function(err) {
+                console.error('PayPal error:', err);
+                document.getElementById('paypal-button-container').innerHTML = 
+                    '<div class="alert alert-danger">Payment failed. Please try again or contact support.</div>';
+            }
+        }).render('#paypal-button-container').then(function() {
+            console.log('PayPal button rendered successfully');
+        }).catch(function(err) {
+            console.error('Failed to render PayPal button:', err);
+            document.getElementById('paypal-button-container').innerHTML = 
+                '<div class="alert alert-danger">Payment system temporarily unavailable. Please try again later.</div>';
+        });
+    }
+
+    // Initialize payment methods
+    console.log('Available payment forms:', paymentForms.length);
+    paymentForms.forEach(form => {
+        console.log('Form ID:', form.id, 'Active:', form.classList.contains('active'));
+    });
+    
+    if (document.getElementById('stripe-form').classList.contains('active')) {
+        initializeStripe();
+    }
+    
+    // Debug: Check if forms exist
+    console.log('Stripe form exists:', !!document.getElementById('stripe-form'));
+    console.log('PayPal form exists:', !!document.getElementById('paypal-form'));
+    console.log('Wire form exists:', !!document.getElementById('wire-form'));
+    
+    // Debug: Check payment method cards
+    console.log('Payment method cards found:', paymentCards.length);
+    paymentCards.forEach((card, index) => {
+        console.log(`Card ${index}:`, card.dataset.method, 'Selected:', card.classList.contains('selected'));
+    });
+    
+    // Debug: Check available methods from template
+    console.log('Available methods from template:', '{{ available_methods|join:", " }}');
+    
+    // Debug: Check wire form specifically
+    const wireForm = document.getElementById('wire_transfer-form');
+    if (wireForm) {
+        console.log('Wire form found:', wireForm);
+        console.log('Wire form classes:', wireForm.className);
+        console.log('Wire form display style:', window.getComputedStyle(wireForm).display);
+    } else {
+        console.error('Wire form NOT found!');
+    }
+});
+</script>
+{% endblock %} 

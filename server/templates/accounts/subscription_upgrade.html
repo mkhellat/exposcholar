@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% load static %}
+{% load subscription_tags %}
+
+{% block title %}{{ meta.title }}{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-md-8">
+            <div class="card shadow">
+                <div class="card-header bg-primary text-white">
+                    <h3 class="mb-0">Upgrade Your Subscription</h3>
+                </div>
+                <div class="card-body">
+                    <div class="alert alert-info">
+                        <h5 class="alert-heading">Payment Methods</h5>
+                        <p>We accept multiple payment methods for your convenience:</p>
+                        <ul class="mb-0">
+                            <li><strong>Credit/Debit Cards</strong> - Instant processing via Stripe</li>
+                            <li><strong>PayPal</strong> - Secure payments through your PayPal account</li>
+                            <li><strong>Wire Transfer</strong> - For enterprise customers or high-value transactions</li>
+                        </ul>
+                    </div>
+
+                    <form method="post">
+                        {% csrf_token %}
+                        
+                        <h4 class="mb-3">Select a Plan</h4>
+                        <div class="mb-4">
+                            {{ form.plan.errors }}
+                            <div class="plan-options">
+                                {% for radio in form.plan %}
+                                <div class="form-check mb-3 p-3 border rounded{% if forloop.first %} border-primary{% endif %}">
+                                    <div class="d-flex align-items-center">
+                                        {{ radio.tag }}
+                                        <label class="form-check-label ms-2 fw-bold" for="{{ radio.id_for_label }}">
+                                            {{ radio.choice_label }}
+                                        </label>
+                                    </div>
+                                    
+                                    <div class="mt-2 ms-4">
+                                        {% for plan in form.fields.plan.queryset %}
+                                            {% if plan.name == radio.choice_label %}
+                                                <p>{{ plan.description }}</p>
+                                                <div class="d-flex justify-content-between mb-2">
+                                                    <strong class="text-primary">Monthly: ${{ plan.price_monthly }}</strong>
+                                                    <strong class="text-primary">Yearly: ${{ plan.price_yearly }}</strong>
+                                                </div>
+                                                <ul class="small">
+                                                    <li>Up to <strong>{{ plan.max_booths }}</strong> booths</li>
+                                                    <li>Up to <strong>{{ plan.max_items }}</strong> items</li>
+                                                </ul>
+                                            {% endif %}
+                                        {% endfor %}
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+
+                        <h4 class="mb-3">Billing Frequency</h4>
+                        <div class="mb-4">
+                            {{ form.payment_frequency.errors }}
+                            <div class="row">
+                                {% for radio in form.payment_frequency %}
+                                <div class="col-md-6 mb-3">
+                                    <div class="form-check p-3 border rounded{% if radio.data.selected %} border-primary{% endif %}">
+                                        {{ radio.tag }}
+                                        <label class="form-check-label ms-2" for="{{ radio.id_for_label }}">
+                                            {{ radio.choice_label }}
+                                        </label>
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+
+                        <div class="d-grid gap-2 d-md-flex justify-content-md-end">
+                            <a href="{% url 'accounts:subscription' %}" class="btn btn-outline-secondary me-md-2">Cancel</a>
+                            <button type="submit" class="btn btn-primary">Continue to Payment</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %} 

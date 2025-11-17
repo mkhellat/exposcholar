@@ -1,0 +1,33 @@
+Payment Failed - {{ site_name }}
+
+Hello {{ user.first_name|default:user.username }},
+
+We're sorry to inform you that your payment could not be processed at this time.
+
+PAYMENT DETAILS:
+- Amount: ${{ amount }} {{ currency }}
+- Payment Method: {{ payment_method|title }}
+- Date: {{ date|date:"F j, Y \a\t g:i A" }}
+- Subscription: {{ subscription.plan.name }} Plan
+
+{% if error_message %}
+ERROR: {{ error_message }}
+{% endif %}
+
+Please check the following:
+- Your payment method information is correct
+- You have sufficient funds available
+- Your payment method is not expired
+- Your bank or card issuer is not blocking the transaction
+
+You can try again with a different payment method or contact your bank for assistance.
+
+If you continue to experience issues, please contact our support team for assistance.
+
+Best regards,
+The {{ site_name }} Team
+
+---
+This email was sent to {{ user.email }}
+If you have any questions, please contact us at {{ support_email }}
+© {{ "now"|date:"Y" }} {{ site_name }}. All rights reserved.

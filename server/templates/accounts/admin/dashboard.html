@@ -1,0 +1,653 @@
+{% extends "base_admin.html" %}
+{% load static %}
+
+{% block title %}Admin Dashboard{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <!-- Dashboard Header -->
+    <div class="dashboard-header mb-4">
+        <div class="d-flex justify-content-between align-items-start">
+            <div>
+                <h1 class="dashboard-title">
+                    <i class="bi bi-speedometer2 me-2"></i>Admin Dashboard
+                </h1>
+                <p class="dashboard-subtitle">Manage subscriptions, payments, and platform analytics</p>
+            </div>
+            <div class="dashboard-header-actions">
+                <a href="{% url 'accounts:admin_payment_list' %}" class="btn btn-outline-primary">
+                    <i class="bi bi-credit-card"></i> Payments
+                </a>
+                <a href="{% url 'accounts:admin_subscription_list' %}" class="btn btn-outline-secondary">
+                    <i class="bi bi-gem"></i> Subscriptions
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Statistics Cards -->
+    <div class="stats-grid mb-4">
+        <!-- Subscription Stats -->
+        <div class="stat-card">
+            <div class="stat-card-header">
+                <div class="stat-card-icon stat-icon-success">
+                    <i class="bi bi-check-circle-fill"></i>
+                </div>
+                <div class="stat-card-info">
+                    <div class="stat-card-label">Active Subscriptions</div>
+                    <div class="stat-card-value">{{ subscription_stats.active }}</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-card-header">
+                <div class="stat-card-icon stat-icon-warning">
+                    <i class="bi bi-clock-history"></i>
+                </div>
+                <div class="stat-card-info">
+                    <div class="stat-card-label">Pending Subscriptions</div>
+                    <div class="stat-card-value">{{ subscription_stats.pending }}</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-card-header">
+                <div class="stat-card-icon stat-icon-danger">
+                    <i class="bi bi-x-circle-fill"></i>
+                </div>
+                <div class="stat-card-info">
+                    <div class="stat-card-label">Cancelled</div>
+                    <div class="stat-card-value">{{ subscription_stats.cancelled }}</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-card-header">
+                <div class="stat-card-icon stat-icon-secondary">
+                    <i class="bi bi-hourglass-split"></i>
+                </div>
+                <div class="stat-card-info">
+                    <div class="stat-card-label">Expired</div>
+                    <div class="stat-card-value">{{ subscription_stats.expired }}</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Payment Stats -->
+        <div class="stat-card">
+            <div class="stat-card-header">
+                <div class="stat-card-icon stat-icon-info">
+                    <i class="bi bi-receipt"></i>
+                </div>
+                <div class="stat-card-info">
+                    <div class="stat-card-label">Total Payments</div>
+                    <div class="stat-card-value">{{ payment_stats.total }}</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-card-header">
+                <div class="stat-card-icon stat-icon-warning">
+                    <i class="bi bi-clock-history"></i>
+                </div>
+                <div class="stat-card-info">
+                    <div class="stat-card-label">Pending Payments</div>
+                    <div class="stat-card-value">{{ payment_stats.pending }}</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-card-header">
+                <div class="stat-card-icon stat-icon-success">
+                    <i class="bi bi-check-circle-fill"></i>
+                </div>
+                <div class="stat-card-info">
+                    <div class="stat-card-label">Approved</div>
+                    <div class="stat-card-value">{{ payment_stats.approved }}</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-card-header">
+                <div class="stat-card-icon stat-icon-danger">
+                    <i class="bi bi-x-circle-fill"></i>
+                </div>
+                <div class="stat-card-info">
+                    <div class="stat-card-label">Rejected</div>
+                    <div class="stat-card-value">{{ payment_stats.rejected }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Quick Actions -->
+    <div class="dashboard-card mb-4">
+        <div class="dashboard-card-header">
+            <h2 class="dashboard-card-title">
+                <i class="bi bi-lightning-charge me-2"></i>Quick Actions
+            </h2>
+        </div>
+        <div class="dashboard-card-body">
+            <div class="quick-actions-grid">
+                <a href="{% url 'accounts:admin_subscription_list' %}" class="quick-action-btn">
+                    <i class="bi bi-card-list"></i>
+                    <span>View All Subscriptions</span>
+                </a>
+                <a href="{% url 'accounts:admin_payment_list' %}" class="quick-action-btn">
+                    <i class="bi bi-credit-card"></i>
+                    <span>View All Payments</span>
+                </a>
+                <a href="{% url 'accounts:admin_payment_list' %}?status=pending" class="quick-action-btn">
+                    <i class="bi bi-clock-history"></i>
+                    <span>Pending Payments</span>
+                </a>
+                <a href="{% url 'accounts:admin_audit_logs' %}" class="quick-action-btn">
+                    <i class="bi bi-file-text"></i>
+                    <span>Audit Logs</span>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Pending Payments Section -->
+    {% if pending_payments %}
+    <div class="dashboard-card mb-4">
+        <div class="dashboard-card-header">
+            <div class="d-flex justify-content-between align-items-center">
+                <h2 class="dashboard-card-title">
+                    <i class="bi bi-exclamation-triangle me-2"></i>Pending Payments
+                </h2>
+                <a href="{% url 'accounts:admin_payment_list' %}?status=pending" class="btn btn-sm btn-outline-primary">
+                    View All
+                </a>
+            </div>
+        </div>
+        <div class="dashboard-card-body">
+            <div class="table-responsive">
+                <table class="dashboard-table">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>User</th>
+                            <th>Plan</th>
+                            <th>Amount</th>
+                            <th>Date</th>
+                            <th>Reference</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for payment in pending_payments|slice:":10" %}
+                        <tr>
+                            <td>{{ payment.id }}</td>
+                            <td>
+                                <a href="mailto:{{ payment.subscription.user.email }}" class="table-link">
+                                    {{ payment.subscription.user.get_full_name|default:payment.subscription.user.email }}
+                                </a>
+                            </td>
+                            <td>{{ payment.subscription.plan.name }}</td>
+                            <td>${{ payment.amount }}</td>
+                            <td>{{ payment.payment_date|date:"M d, Y" }}</td>
+                            <td>
+                                <span class="text-muted">{{ payment.reference_number|default:"N/A" }}</span>
+                            </td>
+                            <td>
+                                <div class="table-actions">
+                                    <a href="{% url 'accounts:admin_payment_detail' payment.id %}" class="btn btn-sm btn-outline-secondary" title="View Details">
+                                        <i class="bi bi-eye"></i>
+                                    </a>
+                                    <a href="{% url 'accounts:admin_payment_approve' payment.id %}" class="btn btn-sm btn-outline-success" title="Approve">
+                                        <i class="bi bi-check-lg"></i>
+                                    </a>
+                                    <a href="{% url 'accounts:admin_payment_reject' payment.id %}" class="btn btn-sm btn-outline-danger" title="Reject">
+                                        <i class="bi bi-x-lg"></i>
+                                    </a>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Recent Subscriptions Section -->
+    {% if subscriptions %}
+    <div class="dashboard-card mb-4">
+        <div class="dashboard-card-header">
+            <div class="d-flex justify-content-between align-items-center">
+                <h2 class="dashboard-card-title">
+                    <i class="bi bi-gem me-2"></i>Recent Subscriptions
+                </h2>
+                <a href="{% url 'accounts:admin_subscription_list' %}" class="btn btn-sm btn-outline-primary">
+                    View All
+                </a>
+            </div>
+        </div>
+        <div class="dashboard-card-body">
+            <div class="table-responsive">
+                <table class="dashboard-table">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>User</th>
+                            <th>Plan</th>
+                            <th>Status</th>
+                            <th>Frequency</th>
+                            <th>Start Date</th>
+                            <th>End Date</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for subscription in subscriptions|slice:":10" %}
+                        <tr>
+                            <td>{{ subscription.id }}</td>
+                            <td>
+                                <a href="mailto:{{ subscription.user.email }}" class="table-link">
+                                    {{ subscription.user.get_full_name|default:subscription.user.email }}
+                                </a>
+                            </td>
+                            <td>{{ subscription.plan.name }}</td>
+                            <td>
+                                {% if subscription.status == 'active' %}
+                                    <span class="status-badge status-success">Active</span>
+                                {% elif subscription.status == 'pending' %}
+                                    <span class="status-badge status-warning">Pending</span>
+                                {% elif subscription.status == 'cancelled' %}
+                                    <span class="status-badge status-danger">Cancelled</span>
+                                {% elif subscription.status == 'expired' %}
+                                    <span class="status-badge status-secondary">Expired</span>
+                                {% else %}
+                                    <span class="status-badge status-info">{{ subscription.status|title }}</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ subscription.payment_frequency|title }}</td>
+                            <td>{{ subscription.start_date|date:"M d, Y" }}</td>
+                            <td>{{ subscription.end_date|date:"M d, Y" }}</td>
+                            <td>
+                                <a href="{% url 'accounts:admin_subscription_detail' subscription.id %}" class="btn btn-sm btn-outline-secondary" title="View Details">
+                                    <i class="bi bi-eye"></i>
+                                </a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Recent Payments Section -->
+    {% if recent_payments %}
+    <div class="dashboard-card mb-4">
+        <div class="dashboard-card-header">
+            <div class="d-flex justify-content-between align-items-center">
+                <h2 class="dashboard-card-title">
+                    <i class="bi bi-credit-card me-2"></i>Recent Payments
+                </h2>
+                <a href="{% url 'accounts:admin_payment_list' %}" class="btn btn-sm btn-outline-primary">
+                    View All
+                </a>
+            </div>
+        </div>
+        <div class="dashboard-card-body">
+            <div class="table-responsive">
+                <table class="dashboard-table">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>User</th>
+                            <th>Plan</th>
+                            <th>Amount</th>
+                            <th>Date</th>
+                            <th>Status</th>
+                            <th>Reference</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for payment in recent_payments|slice:":10" %}
+                        <tr>
+                            <td>{{ payment.id }}</td>
+                            <td>
+                                <a href="mailto:{{ payment.subscription.user.email }}" class="table-link">
+                                    {{ payment.subscription.user.get_full_name|default:payment.subscription.user.email }}
+                                </a>
+                            </td>
+                            <td>{{ payment.subscription.plan.name }}</td>
+                            <td>${{ payment.amount }}</td>
+                            <td>{{ payment.payment_date|date:"M d, Y" }}</td>
+                            <td>
+                                {% if payment.status == 'approved' %}
+                                    <span class="status-badge status-success">Approved</span>
+                                {% elif payment.status == 'pending' %}
+                                    <span class="status-badge status-warning">Pending</span>
+                                {% elif payment.status == 'rejected' %}
+                                    <span class="status-badge status-danger">Rejected</span>
+                                {% else %}
+                                    <span class="status-badge status-info">{{ payment.status|title }}</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <span class="text-muted">{{ payment.reference_number|default:"N/A" }}</span>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+<style>
+    /* Dashboard Header */
+    .dashboard-header {
+        margin-bottom: var(--space-lg, 2rem);
+    }
+    
+    .dashboard-title {
+        font-size: 2rem;
+        font-weight: 700;
+        color: var(--text-heading, #1f2937);
+        margin: 0 0 0.5rem 0;
+        line-height: 1.2;
+        letter-spacing: -0.02em;
+        display: flex;
+        align-items: center;
+    }
+    
+    .dashboard-title i {
+        color: var(--primary, #6366f1);
+    }
+    
+    .dashboard-subtitle {
+        font-size: 0.9375rem;
+        color: var(--text-muted, #6b7280);
+        margin: 0;
+    }
+    
+    .dashboard-header-actions {
+        display: flex;
+        gap: var(--space-xs, 0.5rem);
+        flex-shrink: 0;
+    }
+
+    /* Statistics Grid */
+    .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: var(--space-md, 1.5rem);
+        margin-bottom: var(--space-lg, 2rem);
+    }
+
+    .stat-card {
+        background: #f5f5f5;
+        border-radius: var(--radius, 8px);
+        border: 1px solid var(--gray-200, #e0e0e0);
+        padding: var(--space-md, 1.5rem);
+        box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.05));
+        transition: box-shadow var(--transition, 200ms ease);
+    }
+
+    .stat-card:hover {
+        box-shadow: var(--shadow-md, 0 4px 6px rgba(0, 0, 0, 0.07));
+    }
+
+    .stat-card-header {
+        display: flex;
+        align-items: center;
+        gap: var(--space-md, 1.5rem);
+    }
+
+    .stat-card-icon {
+        width: 3rem;
+        height: 3rem;
+        border-radius: var(--radius, 8px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.5rem;
+        flex-shrink: 0;
+    }
+
+    .stat-icon-success {
+        background: #d1fae5;
+        color: #065f46;
+    }
+
+    .stat-icon-warning {
+        background: #fef3c7;
+        color: #92400e;
+    }
+
+    .stat-icon-danger {
+        background: #fee2e2;
+        color: #991b1b;
+    }
+
+    .stat-icon-secondary {
+        background: #e5e7eb;
+        color: #374151;
+    }
+
+    .stat-icon-info {
+        background: #dbeafe;
+        color: #1e40af;
+    }
+
+    .stat-card-info {
+        flex: 1;
+    }
+
+    .stat-card-label {
+        font-size: 0.8125rem;
+        font-weight: 600;
+        color: var(--text-muted, #6b7280);
+        text-transform: uppercase;
+        letter-spacing: 0.025em;
+        margin-bottom: 0.25rem;
+    }
+
+    .stat-card-value {
+        font-size: 1.75rem;
+        font-weight: 700;
+        color: var(--text-heading, #1f2937);
+        line-height: 1;
+    }
+
+    /* Dashboard Card */
+    .dashboard-card {
+        background: #f5f5f5;
+        border-radius: var(--radius, 8px);
+        border: 1px solid var(--gray-200, #e0e0e0);
+        overflow: hidden;
+        box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.05));
+        margin-bottom: var(--space-lg, 2rem);
+    }
+
+    .dashboard-card-header {
+        padding: var(--space-md, 1rem) var(--space-md, 1.5rem);
+        border-bottom: 1px solid var(--gray-200, #e0e0e0);
+        background: rgba(0, 0, 0, 0.02);
+    }
+
+    .dashboard-card-title {
+        font-size: 1.125rem;
+        font-weight: 700;
+        color: var(--text-heading, #1f2937);
+        margin: 0;
+        display: flex;
+        align-items: center;
+    }
+
+    .dashboard-card-title i {
+        color: var(--primary, #6366f1);
+    }
+
+    .dashboard-card-body {
+        padding: var(--space-md, 1.5rem);
+    }
+
+    /* Quick Actions */
+    .quick-actions-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: var(--space-sm, 0.75rem);
+    }
+
+    .quick-action-btn {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: var(--space-xs, 0.5rem);
+        padding: var(--space-md, 1.5rem);
+        background: white;
+        border: 1px solid var(--gray-200, #e0e0e0);
+        border-radius: var(--radius, 8px);
+        text-decoration: none;
+        color: var(--text-body, #4b5563);
+        transition: all var(--transition, 200ms ease);
+        font-weight: 500;
+    }
+
+    .quick-action-btn:hover {
+        background: var(--primary, #6366f1);
+        color: white;
+        border-color: var(--primary, #6366f1);
+        transform: translateY(-2px);
+        box-shadow: var(--shadow-md, 0 4px 6px rgba(0, 0, 0, 0.07));
+    }
+
+    .quick-action-btn i {
+        font-size: 1.5rem;
+    }
+
+    /* Dashboard Table */
+    .dashboard-table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+
+    .dashboard-table thead {
+        background: rgba(0, 0, 0, 0.02);
+    }
+
+    .dashboard-table th {
+        padding: var(--space-sm, 0.75rem) var(--space-md, 1rem);
+        text-align: left;
+        font-size: 0.8125rem;
+        font-weight: 600;
+        color: var(--text-muted, #6b7280);
+        text-transform: uppercase;
+        letter-spacing: 0.025em;
+        border-bottom: 1px solid var(--gray-200, #e0e0e0);
+    }
+
+    .dashboard-table td {
+        padding: var(--space-sm, 0.75rem) var(--space-md, 1rem);
+        border-bottom: 1px solid var(--gray-200, #e0e0e0);
+        font-size: 0.875rem;
+        color: var(--text-body, #4b5563);
+    }
+
+    .dashboard-table tbody tr:hover {
+        background: rgba(0, 0, 0, 0.02);
+    }
+
+    .dashboard-table tbody tr:last-child td {
+        border-bottom: none;
+    }
+
+    .table-link {
+        color: var(--primary, #6366f1);
+        text-decoration: none;
+        font-weight: 500;
+    }
+
+    .table-link:hover {
+        text-decoration: underline;
+    }
+
+    .table-actions {
+        display: flex;
+        gap: var(--space-xs, 0.5rem);
+    }
+
+    /* Status Badges */
+    .status-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.25rem 0.625rem;
+        border-radius: calc(var(--radius, 8px) * 0.5);
+        font-size: 0.75rem;
+        font-weight: 600;
+    }
+
+    .status-success {
+        background: #d1fae5;
+        color: #065f46;
+    }
+
+    .status-warning {
+        background: #fef3c7;
+        color: #92400e;
+    }
+
+    .status-danger {
+        background: #fee2e2;
+        color: #991b1b;
+    }
+
+    .status-secondary {
+        background: #e5e7eb;
+        color: #374151;
+    }
+
+    .status-info {
+        background: #dbeafe;
+        color: #1e40af;
+    }
+
+    /* Responsive */
+    @media (max-width: 768px) {
+        .dashboard-header {
+            flex-direction: column;
+            gap: var(--space-md, 1.5rem);
+        }
+
+        .dashboard-header-actions {
+            width: 100%;
+            flex-direction: column;
+        }
+
+        .stats-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .quick-actions-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .dashboard-table {
+            font-size: 0.8125rem;
+        }
+
+        .dashboard-table th,
+        .dashboard-table td {
+            padding: var(--space-xs, 0.5rem);
+        }
+    }
+</style>
+{% endblock %}

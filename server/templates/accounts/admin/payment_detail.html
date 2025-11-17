@@ -1,0 +1,218 @@
+{% extends "base_admin.html" %}
+{% load static %}
+
+{% block title %}{{ meta.title }}{% endblock %}
+
+{% block content %}
+<div class="container">
+    <!-- Page Header -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="admin-card">
+                <div class="card-header">
+                    <h2 class="mb-0">
+                        <i class="bi bi-credit-card me-2"></i>
+                        Payment Details #{{ payment.id }}
+                    </h2>
+                </div>
+                <div class="card-body">
+                    <p class="text-muted mb-0">
+                        Detailed information for payment transaction
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row mb-4">
+        <div class="col-md-12">
+            <div class="admin-card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">Payment Information</h5>
+                    <div>
+                        <a href="{% url 'accounts:admin_payment_list' %}" class="btn-admin-outline">
+                            <i class="bi bi-arrow-left me-1"></i> Back to Payments
+                        </a>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="row mb-4">
+                        <div class="col-md-6">
+                            <h5 class="border-bottom pb-2 mb-3">Payment Details</h5>
+                            <div class="mb-3">
+                                <strong>ID:</strong> {{ payment.id }}
+                            </div>
+                            <div class="mb-3">
+                                <strong>Amount:</strong> ${{ payment.amount }}
+                            </div>
+                            <div class="mb-3">
+                                <strong>Date:</strong> {{ payment.payment_date|date:"F j, Y, g:i a" }}
+                            </div>
+                            <div class="mb-3">
+                                <strong>Status:</strong>
+                                {% if payment.status == 'approved' %}
+                                <span class="badge bg-success">Approved</span>
+                                {% elif payment.status == 'pending' %}
+                                <span class="badge bg-warning text-dark">Pending</span>
+                                {% elif payment.status == 'rejected' %}
+                                <span class="badge bg-danger">Rejected</span>
+                                {% else %}
+                                <span class="badge bg-info">{{ payment.status|title }}</span>
+                                {% endif %}
+                            </div>
+                            <div class="mb-3">
+                                <strong>Reference Number:</strong> {{ payment.reference_number|default:"Not provided" }}
+                            </div>
+                            {% if payment.verification_date %}
+                            <div class="mb-3">
+                                <strong>Verification Date:</strong> {{ payment.verification_date|date:"F j, Y, g:i a" }}
+                            </div>
+                            {% endif %}
+                            {% if payment.verified_by %}
+                            <div class="mb-3">
+                                <strong>Verified By:</strong> {{ payment.verified_by.get_full_name }}
+                            </div>
+                            {% endif %}
+                        </div>
+                        <div class="col-md-6">
+                            <h5 class="border-bottom pb-2 mb-3">Subscription Information</h5>
+                            <div class="mb-3">
+                                <strong>User:</strong> 
+                                <a href="mailto:{{ payment.subscription.user.email }}">
+                                    {{ payment.subscription.user.get_full_name }} ({{ payment.subscription.user.email }})
+                                </a>
+                            </div>
+                            <div class="mb-3">
+                                <strong>Plan:</strong> {{ payment.subscription.plan.name }}
+                            </div>
+                            <div class="mb-3">
+                                <strong>Billing Cycle:</strong> {{ payment.subscription.payment_frequency|title }}
+                            </div>
+                            <div class="mb-3">
+                                <strong>Subscription Status:</strong> 
+                                {% if payment.subscription.status == 'active' %}
+                                <span class="badge bg-success">Active</span>
+                                {% elif payment.subscription.status == 'pending' %}
+                                <span class="badge bg-warning text-dark">Pending</span>
+                                {% elif payment.subscription.status == 'cancelled' %}
+                                <span class="badge bg-danger">Cancelled</span>
+                                {% elif payment.subscription.status == 'expired' %}
+                                <span class="badge bg-secondary">Expired</span>
+                                {% else %}
+                                <span class="badge bg-info">{{ payment.subscription.status|title }}</span>
+                                {% endif %}
+                            </div>
+                            <div class="mb-3">
+                                <strong>Start Date:</strong> {{ payment.subscription.start_date|date:"F j, Y" }}
+                            </div>
+                            <div class="mb-3">
+                                <strong>End Date:</strong> {{ payment.subscription.end_date|date:"F j, Y" }}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row mb-4">
+                        <div class="col-12">
+                            <h5 class="border-bottom pb-2">Transaction Details (from User)</h5>
+                            <div class="card">
+                                <div class="card-body bg-light">
+                                    <p class="mb-0">{{ payment.transaction_details|linebreaks }}</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {% if payment.admin_notes %}
+                    <div class="row mb-4">
+                        <div class="col-12">
+                            <h5 class="border-bottom pb-2">Admin Notes</h5>
+                            <div class="card">
+                                <div class="card-body bg-light">
+                                    <p class="mb-0">{{ payment.admin_notes|linebreaks }}</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    {% if payment.status == 'pending' %}
+                    <div class="row mt-4">
+                        <div class="col-12 d-flex">
+                            <a href="{% url 'accounts:admin_payment_approve' payment.id %}" class="btn btn-success me-2">
+                                <i class="fas fa-check me-1"></i> Approve Payment
+                            </a>
+                            <a href="{% url 'accounts:admin_payment_reject' payment.id %}" class="btn btn-danger">
+                                <i class="fas fa-times me-1"></i> Reject Payment
+                            </a>
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    {% if payment.can_be_refunded %}
+                    <div class="row mt-4">
+                        <div class="col-12">
+                            <div class="alert alert-warning">
+                                <h6 class="alert-heading">Refund Information</h6>
+                                <p class="mb-2">This payment can be refunded.</p>
+                                {% if payment.refund_amount %}
+                                <p class="mb-2"><strong>Previously Refunded:</strong> ${{ payment.refund_amount }}</p>
+                                {% endif %}
+                                <p class="mb-0"><strong>Refundable Amount:</strong> ${{ payment.get_remaining_refundable_amount }}</p>
+                            </div>
+                            <a href="{% url 'accounts:admin_payment_refund' payment.id %}" class="btn btn-warning">
+                                <i class="fas fa-undo me-1"></i> Process Refund
+                            </a>
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    {% if payment.is_refunded %}
+                    <div class="row mt-4">
+                        <div class="col-12">
+                            <div class="alert alert-info">
+                                <h6 class="alert-heading">Refund Information</h6>
+                                <p class="mb-2"><strong>Refund Amount:</strong> ${{ payment.refund_amount }}</p>
+                                <p class="mb-2"><strong>Refund Date:</strong> {{ payment.refund_date|date:"F j, Y" }}</p>
+                                <p class="mb-2"><strong>Refund Reason:</strong> {{ payment.refund_reason }}</p>
+                                {% if payment.refund_processed_by %}
+                                <p class="mb-2"><strong>Processed By:</strong> {{ payment.refund_processed_by.get_full_name }}</p>
+                                {% endif %}
+                                {% if payment.refund_gateway_id %}
+                                <p class="mb-0"><strong>Gateway Refund ID:</strong> {{ payment.refund_gateway_id }}</p>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+  .badge {
+    font-size: 0.75rem;
+    padding: 0.5rem 1rem;
+    border-radius: 20px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  
+  .border-bottom {
+    border-color: #e9ecef !important;
+  }
+  
+  h5 {
+    color: var(--admin-dark);
+    font-weight: 600;
+  }
+  
+  strong {
+    color: var(--admin-primary);
+  }
+</style>
+{% endblock %} 

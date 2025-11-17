@@ -1,0 +1,440 @@
+{% extends "base_admin.html" %}
+{% load static %}
+
+{% block title %}{{ meta.title }}{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha512-iecdLmaskl7CVkqkXNQ/ZH/XLlvWZOJyj7Yy7tcenmpD1ypASozpmT/E0iPtmFIB46ZmdtAc9eNBvH0H/ZpiBw==" crossorigin="anonymous" referrerpolicy="no-referrer">
+<style>
+    .analytics-card {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        border-radius: 15px;
+        padding: 20px;
+        margin-bottom: 20px;
+    }
+    
+    .metric-card {
+        background: white;
+        border-radius: 10px;
+        padding: 20px;
+        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        margin-bottom: 20px;
+    }
+    
+    .metric-value {
+        font-size: 2rem;
+        font-weight: bold;
+        color: #2c3e50;
+    }
+    
+    .metric-label {
+        color: #7f8c8d;
+        font-size: 0.9rem;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+    }
+    
+    .chart-container {
+        position: relative;
+        height: 400px;
+        margin-bottom: 30px;
+    }
+    
+    .filter-section {
+        background: #f8f9fa;
+        border-radius: 10px;
+        padding: 20px;
+        margin-bottom: 30px;
+    }
+    
+    .table-responsive {
+        border-radius: 10px;
+        overflow: hidden;
+        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+    }
+    
+    .status-badge {
+        padding: 5px 10px;
+        border-radius: 20px;
+        font-size: 0.8rem;
+        font-weight: bold;
+    }
+    
+    .status-completed { background-color: #d4edda; color: #155724; }
+    .status-failed { background-color: #f8d7da; color: #721c24; }
+    .status-pending { background-color: #fff3cd; color: #856404; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-4">
+    <!-- Header -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="analytics-card">
+                <div class="row align-items-center">
+                    <div class="col-md-8">
+                        <h1 class="mb-2"><i class="fas fa-chart-line me-3"></i>Payment Analytics</h1>
+                        <p class="mb-0">Comprehensive payment analytics and reporting dashboard</p>
+                    </div>
+                    <div class="col-md-4 text-end">
+                        <button class="btn btn-light" onclick="exportReport()">
+                            <i class="fas fa-download me-2"></i>Export Report
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Filters -->
+    <div class="filter-section">
+        <div class="row">
+            <div class="col-md-3">
+                <label for="start_date" class="form-label">Start Date</label>
+                <input type="date" class="form-control" id="start_date" value="{{ analytics.period.start_date|date:'Y-m-d' }}">
+            </div>
+            <div class="col-md-3">
+                <label for="end_date" class="form-label">End Date</label>
+                <input type="date" class="form-control" id="end_date" value="{{ analytics.period.end_date|date:'Y-m-d' }}">
+            </div>
+            <div class="col-md-3">
+                <label for="analytics_type" class="form-label">Report Type</label>
+                <select class="form-control" id="analytics_type">
+                    <option value="summary">Summary</option>
+                    <option value="methods">Payment Methods</option>
+                    <option value="plans">Subscription Plans</option>
+                    <option value="trends">Daily Trends</option>
+                    <option value="success_rates">Success Rates</option>
+                    <option value="revenue">Revenue Metrics</option>
+                    <option value="subscriptions">Subscription Metrics</option>
+                    <option value="customers">Top Customers</option>
+                    <option value="failures">Failure Analysis</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">&nbsp;</label>
+                <button class="btn btn-primary w-100" onclick="updateAnalytics()">
+                    <i class="fas fa-sync me-2"></i>Update Report
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Summary Metrics -->
+    <div class="row mb-4">
+        <div class="col-md-3">
+            <div class="metric-card text-center">
+                <div class="metric-value">{{ analytics.payment_summary.total_payments }}</div>
+                <div class="metric-label">Total Payments</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="metric-card text-center">
+                <div class="metric-value">${{ analytics.payment_summary.total_amount|floatformat:2 }}</div>
+                <div class="metric-label">Total Revenue</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="metric-card text-center">
+                <div class="metric-value">${{ analytics.payment_summary.average_amount|floatformat:2 }}</div>
+                <div class="metric-label">Average Payment</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="metric-card text-center">
+                <div class="metric-value">{{ analytics.payment_summary.successful_payments }}</div>
+                <div class="metric-label">Successful Payments</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Charts -->
+    <div class="row mb-4">
+        <div class="col-md-6">
+            <div class="metric-card">
+                <h5><i class="fas fa-pie-chart me-2"></i>Payment Methods</h5>
+                <div class="chart-container">
+                    <canvas id="paymentMethodsChart"></canvas>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="metric-card">
+                <h5><i class="fas fa-bar-chart me-2"></i>Subscription Plans</h5>
+                <div class="chart-container">
+                    <canvas id="subscriptionPlansChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Daily Trends -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="metric-card">
+                <h5><i class="fas fa-line-chart me-2"></i>Daily Payment Trends</h5>
+                <div class="chart-container">
+                    <canvas id="dailyTrendsChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Success Rates -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="metric-card">
+                <h5><i class="fas fa-check-circle me-2"></i>Payment Success Rates</h5>
+                <div class="table-responsive">
+                    <table class="table table-striped">
+                        <thead>
+                            <tr>
+                                <th>Payment Method</th>
+                                <th>Total Payments</th>
+                                <th>Successful</th>
+                                <th>Success Rate</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for rate in analytics.success_rates %}
+                            <tr>
+                                <td>{{ rate.payment_method|title }}</td>
+                                <td>{{ rate.total_payments }}</td>
+                                <td>{{ rate.successful_payments }}</td>
+                                <td>{{ rate.success_rate }}%</td>
+                                <td>
+                                    {% if rate.success_rate >= 90 %}
+                                        <span class="status-badge status-completed">Excellent</span>
+                                    {% elif rate.success_rate >= 80 %}
+                                        <span class="status-badge status-pending">Good</span>
+                                    {% else %}
+                                        <span class="status-badge status-failed">Needs Attention</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Top Customers -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="metric-card">
+                <h5><i class="fas fa-users me-2"></i>Top Customers</h5>
+                <div class="table-responsive">
+                    <table class="table table-striped">
+                        <thead>
+                            <tr>
+                                <th>Customer</th>
+                                <th>Total Paid</th>
+                                <th>Payment Count</th>
+                                <th>Average Payment</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for customer in analytics.top_customers %}
+                            <tr>
+                                <td>
+                                    {{ customer.subscription__user__first_name }} {{ customer.subscription__user__last_name }}
+                                    <br><small class="text-muted">{{ customer.subscription__user__email }}</small>
+                                </td>
+                                <td>${{ customer.total_paid|floatformat:2 }}</td>
+                                <td>{{ customer.payment_count }}</td>
+                                <td>${{ customer.average_payment|floatformat:2 }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Revenue Metrics -->
+    <div class="row mb-4">
+        <div class="col-md-4">
+            <div class="metric-card text-center">
+                <div class="metric-value">${{ analytics.revenue_metrics.monthly_recurring_revenue|floatformat:2 }}</div>
+                <div class="metric-label">Monthly Recurring Revenue</div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="metric-card text-center">
+                <div class="metric-value">${{ analytics.revenue_metrics.annual_recurring_revenue|floatformat:2 }}</div>
+                <div class="metric-label">Annual Recurring Revenue</div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="metric-card text-center">
+                <div class="metric-value">${{ analytics.revenue_metrics.average_revenue_per_payment|floatformat:2 }}</div>
+                <div class="metric-label">Average Revenue per Payment</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Subscription Metrics -->
+    <div class="row mb-4">
+        <div class="col-md-3">
+            <div class="metric-card text-center">
+                <div class="metric-value">{{ analytics.subscription_metrics.active_subscriptions }}</div>
+                <div class="metric-label">Active Subscriptions</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="metric-card text-center">
+                <div class="metric-value">{{ analytics.subscription_metrics.expired_subscriptions }}</div>
+                <div class="metric-label">Expired Subscriptions</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="metric-card text-center">
+                <div class="metric-value">{{ analytics.subscription_metrics.pending_subscriptions }}</div>
+                <div class="metric-label">Pending Subscriptions</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="metric-card text-center">
+                <div class="metric-value">{{ analytics.subscription_metrics.churn_rate }}%</div>
+                <div class="metric-label">Churn Rate</div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js"></script>
+<script>
+// Payment Methods Chart
+const paymentMethodsCtx = document.getElementById('paymentMethodsChart').getContext('2d');
+const paymentMethodsData = JSON.parse('{{ analytics_json|escapejs }}').payment_method_breakdown;
+new Chart(paymentMethodsCtx, {
+    type: 'doughnut',
+    data: {
+        labels: paymentMethodsData.map(item => item.payment_method),
+        datasets: [{
+            data: paymentMethodsData.map(item => item.count),
+            backgroundColor: ['#FF6384', '#36A2EB', '#FFCE56', '#4BC0C0']
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+            legend: {
+                position: 'bottom'
+            }
+        }
+    }
+});
+
+// Subscription Plans Chart
+const subscriptionPlansCtx = document.getElementById('subscriptionPlansChart').getContext('2d');
+const subscriptionPlansData = JSON.parse('{{ analytics_json|escapejs }}').subscription_plan_breakdown;
+new Chart(subscriptionPlansCtx, {
+    type: 'bar',
+    data: {
+        labels: subscriptionPlansData.map(item => item.subscription__plan__name),
+        datasets: [{
+            label: 'Count',
+            data: subscriptionPlansData.map(item => item.count),
+            backgroundColor: '#36A2EB'
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+            legend: {
+                display: false
+            }
+        }
+    }
+});
+
+// Daily Trends Chart
+const dailyTrendsCtx = document.getElementById('dailyTrendsChart').getContext('2d');
+const dailyTrendsData = JSON.parse('{{ analytics_json|escapejs }}').daily_trends;
+new Chart(dailyTrendsCtx, {
+    type: 'line',
+    data: {
+        labels: dailyTrendsData.map(item => item.day),
+        datasets: [{
+            label: 'Payments',
+            data: dailyTrendsData.map(item => item.count),
+            borderColor: '#36A2EB',
+            backgroundColor: 'rgba(54, 162, 235, 0.1)',
+            fill: true
+        }, {
+            label: 'Revenue',
+            data: dailyTrendsData.map(item => item.total_amount),
+            borderColor: '#FF6384',
+            backgroundColor: 'rgba(255, 99, 132, 0.1)',
+            fill: true,
+            yAxisID: 'y1'
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+            y: {
+                type: 'linear',
+                display: true,
+                position: 'left',
+            },
+            y1: {
+                type: 'linear',
+                display: true,
+                position: 'right',
+                grid: {
+                    drawOnChartArea: false,
+                },
+            }
+        }
+    }
+});
+
+// Update analytics function
+function updateAnalytics() {
+    const startDate = document.getElementById('start_date').value;
+    const endDate = document.getElementById('end_date').value;
+    const analyticsType = document.getElementById('analytics_type').value;
+    
+    // Update URL with new parameters
+    const url = new URL(window.location);
+    url.searchParams.set('start_date', startDate);
+    url.searchParams.set('end_date', endDate);
+    url.searchParams.set('type', analyticsType);
+    
+    // Reload page with new parameters
+    window.location.href = url.toString();
+}
+
+// Export report function
+function exportReport() {
+    const startDate = document.getElementById('start_date').value;
+    const endDate = document.getElementById('end_date').value;
+    const analyticsType = document.getElementById('analytics_type').value;
+    
+    // Create export URL
+    const exportUrl = `{% url 'accounts:admin_payment_analytics_api' %}?start_date=${startDate}&end_date=${endDate}&type=${analyticsType}&format=csv`;
+    
+    // Download the report
+    window.open(exportUrl, '_blank');
+}
+
+// Auto-refresh every 5 minutes
+setInterval(function() {
+    // Optionally auto-refresh the page
+    // window.location.reload();
+}, 300000);
+</script>
+{% endblock %}

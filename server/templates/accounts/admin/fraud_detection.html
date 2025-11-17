@@ -1,0 +1,415 @@
+{% extends "base_admin.html" %}
+{% load static %}
+
+{% block title %}{{ meta.title }}{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha512-iecdLmaskl7CVkqkXNQ/ZH/XLlvWZOJyj7Yy7tcenmpD1ypASozpmT/E0iPtmFIB46ZmdtAc9eNBvH0H/ZpiBw==" crossorigin="anonymous" referrerpolicy="no-referrer">
+<style>
+    .fraud-card {
+        background: linear-gradient(135deg, #ff6b6b 0%, #ee5a24 100%);
+        color: white;
+        border-radius: 15px;
+        padding: 20px;
+        margin-bottom: 20px;
+    }
+    
+    .metric-card {
+        background: white;
+        border-radius: 10px;
+        padding: 20px;
+        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        margin-bottom: 20px;
+    }
+    
+    .metric-value {
+        font-size: 2rem;
+        font-weight: bold;
+        color: #2c3e50;
+    }
+    
+    .metric-label {
+        color: #7f8c8d;
+        font-size: 0.9rem;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+    }
+    
+    .risk-indicator {
+        padding: 5px 10px;
+        border-radius: 20px;
+        font-size: 0.8rem;
+        font-weight: bold;
+        margin-right: 10px;
+    }
+    
+    .risk-high { background-color: #f8d7da; color: #721c24; }
+    .risk-medium { background-color: #fff3cd; color: #856404; }
+    .risk-low { background-color: #d4edda; color: #155724; }
+    .risk-minimal { background-color: #d1ecf1; color: #0c5460; }
+    
+    .fraud-alert {
+        background: #f8d7da;
+        border: 1px solid #f5c6cb;
+        border-radius: 10px;
+        padding: 15px;
+        margin-bottom: 20px;
+    }
+    
+    .analysis-section {
+        background: #f8f9fa;
+        border-radius: 10px;
+        padding: 20px;
+        margin-bottom: 20px;
+    }
+    
+    .table-responsive {
+        border-radius: 10px;
+        overflow: hidden;
+        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-4">
+    <!-- Header -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="fraud-card">
+                <div class="row align-items-center">
+                    <div class="col-md-8">
+                        <h1 class="mb-2"><i class="fas fa-shield-alt me-3"></i>Fraud Detection</h1>
+                        <p class="mb-0">Monitor and prevent fraudulent payment activities</p>
+                    </div>
+                    <div class="col-md-4 text-end">
+                        <button class="btn btn-light" onclick="refreshFraudData()">
+                            <i class="fas fa-sync me-2"></i>Refresh Data
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Fraud Statistics -->
+    <div class="row mb-4">
+        <div class="col-md-3">
+            <div class="metric-card text-center">
+                <div class="metric-value">{{ fraud_stats.total_payments_analyzed|default:0 }}</div>
+                <div class="metric-label">Payments Analyzed</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="metric-card text-center">
+                <div class="metric-value text-danger">{{ fraud_stats.high_risk_payments|default:0 }}</div>
+                <div class="metric-label">High Risk</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="metric-card text-center">
+                <div class="metric-value text-warning">{{ fraud_stats.medium_risk_payments|default:0 }}</div>
+                <div class="metric-label">Medium Risk</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="metric-card text-center">
+                <div class="metric-value text-success">{{ fraud_stats.blocked_payments|default:0 }}</div>
+                <div class="metric-label">Blocked Payments</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Fraud Rate -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="metric-card text-center">
+                <div class="metric-value text-info">{{ fraud_stats.fraud_rate|default:0 }}%</div>
+                <div class="metric-label">Fraud Rate (30 days)</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- User Analysis -->
+    <div class="analysis-section">
+        <h4><i class="fas fa-user-shield me-2"></i>User Payment Analysis</h4>
+        <div class="row">
+            <div class="col-md-8">
+                <input type="email" class="form-control" id="user_email" placeholder="Enter user email for analysis">
+            </div>
+            <div class="col-md-4">
+                <button class="btn btn-primary w-100" onclick="analyzeUser()">
+                    <i class="fas fa-search me-2"></i>Analyze User
+                </button>
+            </div>
+        </div>
+        <div id="user_analysis_results" class="mt-3" style="display: none;">
+            <!-- Analysis results will be displayed here -->
+        </div>
+    </div>
+
+    <!-- Risk Indicators -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="metric-card">
+                <h5><i class="fas fa-exclamation-triangle me-2"></i>Common Risk Indicators</h5>
+                <div class="row">
+                    <div class="col-md-6">
+                        <ul class="list-group list-group-flush">
+                            <li class="list-group-item d-flex justify-content-between align-items-center">
+                                <span><i class="fas fa-copy text-warning me-2"></i>Duplicate Payments</span>
+                                <span class="risk-indicator risk-high">High Risk</span>
+                            </li>
+                            <li class="list-group-item d-flex justify-content-between align-items-center">
+                                <span><i class="fas fa-bolt text-warning me-2"></i>Rapid Successive Payments</span>
+                                <span class="risk-indicator risk-high">High Risk</span>
+                            </li>
+                            <li class="list-group-item d-flex justify-content-between align-items-center">
+                                <span><i class="fas fa-globe text-warning me-2"></i>Suspicious IP Address</span>
+                                <span class="risk-indicator risk-medium">Medium Risk</span>
+                            </li>
+                        </ul>
+                    </div>
+                    <div class="col-md-6">
+                        <ul class="list-group list-group-flush">
+                            <li class="list-group-item d-flex justify-content-between align-items-center">
+                                <span><i class="fas fa-dollar-sign text-warning me-2"></i>Unusual Amounts</span>
+                                <span class="risk-indicator risk-medium">Medium Risk</span>
+                            </li>
+                            <li class="list-group-item d-flex justify-content-between align-items-center">
+                                <span><i class="fas fa-user-plus text-warning me-2"></i>New User High Value</span>
+                                <span class="risk-indicator risk-medium">Medium Risk</span>
+                            </li>
+                            <li class="list-group-item d-flex justify-content-between align-items-center">
+                                <span><i class="fas fa-credit-card text-warning me-2"></i>High Value Transactions</span>
+                                <span class="risk-indicator risk-low">Low Risk</span>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Recent Risky Payments -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="metric-card">
+                <h5><i class="fas fa-history me-2"></i>Recent Risky Payments</h5>
+                <div class="table-responsive">
+                    <table class="table table-striped">
+                        <thead>
+                            <tr>
+                                <th>User</th>
+                                <th>Amount</th>
+                                <th>Method</th>
+                                <th>Risk Level</th>
+                                <th>Risk Factors</th>
+                                <th>Date</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for payment in recent_risky_payments %}
+                            <tr>
+                                <td>{{ payment.user_email }}</td>
+                                <td>${{ payment.amount }}</td>
+                                <td>{{ payment.payment_method|title }}</td>
+                                <td>
+                                    <span class="risk-indicator risk-{{ payment.risk_level|lower }}">
+                                        {{ payment.risk_level }}
+                                    </span>
+                                </td>
+                                <td>
+                                    {% for factor in payment.risk_factors %}
+                                        <span class="badge bg-warning me-1">{{ factor }}</span>
+                                    {% endfor %}
+                                </td>
+                                <td>{{ payment.date|date:"M d, Y H:i" }}</td>
+                                <td>
+                                    <button class="btn btn-sm btn-outline-primary" onclick="viewPaymentDetails('{{ payment.id }}')">
+                                        <i class="fas fa-eye"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="7" class="text-center text-muted">No risky payments found</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Fraud Prevention Tips -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="metric-card">
+                <h5><i class="fas fa-lightbulb me-2"></i>Fraud Prevention Tips</h5>
+                <div class="row">
+                    <div class="col-md-4">
+                        <div class="card border-primary">
+                            <div class="card-body">
+                                <h6 class="card-title text-primary">
+                                    <i class="fas fa-shield-alt me-2"></i>Payment Validation
+                                </h6>
+                                <p class="card-text">Always validate payment amounts against subscription plan prices.</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="card border-warning">
+                            <div class="card-body">
+                                <h6 class="card-title text-warning">
+                                    <i class="fas fa-clock me-2"></i>Rate Limiting
+                                </h6>
+                                <p class="card-text">Implement rate limiting to prevent rapid successive payments.</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="card border-info">
+                            <div class="card-body">
+                                <h6 class="card-title text-info">
+                                    <i class="fas fa-user-check me-2"></i>User Verification
+                                </h6>
+                                <p class="card-text">Verify new users with high-value transactions.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Fraud Detection Rules -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="metric-card">
+                <h5><i class="fas fa-cogs me-2"></i>Fraud Detection Rules</h5>
+                <div class="table-responsive">
+                    <table class="table table-striped">
+                        <thead>
+                            <tr>
+                                <th>Rule</th>
+                                <th>Description</th>
+                                <th>Risk Score</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>Duplicate Payment Detection</td>
+                                <td>Detects payments with same amount within 5 minutes</td>
+                                <td>+30</td>
+                                <td><span class="badge bg-success">Active</span></td>
+                            </tr>
+                            <tr>
+                                <td>Rapid Payment Detection</td>
+                                <td>Detects more than 3 payments within 1 hour</td>
+                                <td>+25</td>
+                                <td><span class="badge bg-success">Active</span></td>
+                            </tr>
+                            <tr>
+                                <td>Unusual Amount Detection</td>
+                                <td>Detects payments significantly different from plan prices</td>
+                                <td>+20</td>
+                                <td><span class="badge bg-success">Active</span></td>
+                            </tr>
+                            <tr>
+                                <td>Suspicious IP Detection</td>
+                                <td>Detects payments from known VPN/proxy IP ranges</td>
+                                <td>+15</td>
+                                <td><span class="badge bg-success">Active</span></td>
+                            </tr>
+                            <tr>
+                                <td>High Value Transaction</td>
+                                <td>Flags transactions over $500</td>
+                                <td>+10</td>
+                                <td><span class="badge bg-success">Active</span></td>
+                            </tr>
+                            <tr>
+                                <td>New User High Value</td>
+                                <td>Flags high-value payments from new users</td>
+                                <td>+15</td>
+                                <td><span class="badge bg-success">Active</span></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Analyze user payment patterns
+function analyzeUser() {
+    const userEmail = document.getElementById('user_email').value;
+    if (!userEmail) {
+        alert('Please enter a user email');
+        return;
+    }
+    
+    const resultsDiv = document.getElementById('user_analysis_results');
+    resultsDiv.style.display = 'block';
+    resultsDiv.innerHTML = '<div class="text-center"><i class="fas fa-spinner fa-spin"></i> Analyzing...</div>';
+    
+    fetch(`{% url 'accounts:admin_fraud_analysis' %}?user_email=${encodeURIComponent(userEmail)}`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.error) {
+                resultsDiv.innerHTML = `<div class="alert alert-danger">${data.error}</div>`;
+                return;
+            }
+            
+            let html = '<div class="card">';
+            html += '<div class="card-header"><h6>Analysis Results</h6></div>';
+            html += '<div class="card-body">';
+            html += `<p><strong>Total Payments:</strong> ${data.total_payments || 0}</p>`;
+            html += `<p><strong>Average Amount:</strong> $${(data.average_amount || 0).toFixed(2)}</p>`;
+            html += `<p><strong>Payment Frequency:</strong> ${(data.payment_frequency || 0).toFixed(2)} payments/week</p>`;
+            
+            if (data.risk_indicators && data.risk_indicators.length > 0) {
+                html += '<p><strong>Risk Indicators:</strong></p>';
+                html += '<ul>';
+                data.risk_indicators.forEach(indicator => {
+                    html += `<li class="text-warning">${indicator}</li>`;
+                });
+                html += '</ul>';
+            } else {
+                html += '<p class="text-success"><strong>No risk indicators found</strong></p>';
+            }
+            
+            html += '</div></div>';
+            resultsDiv.innerHTML = html;
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            resultsDiv.innerHTML = '<div class="alert alert-danger">Error analyzing user</div>';
+        });
+}
+
+// Refresh fraud data
+function refreshFraudData() {
+    location.reload();
+}
+
+// View payment details
+function viewPaymentDetails(paymentId) {
+    // Implement payment details view
+    alert(`Viewing payment details for ID: ${paymentId}`);
+}
+
+// Auto-refresh every 5 minutes
+setInterval(function() {
+    // Optionally auto-refresh the page
+    // location.reload();
+}, 300000);
+</script>
+{% endblock %}

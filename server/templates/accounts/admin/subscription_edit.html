@@ -1,0 +1,254 @@
+{% extends "base_admin.html" %}
+{% load static %}
+
+{% block title %}{{ meta.title }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-4">
+    <h2 class="mb-4">
+        <i class="bi bi-pencil-square me-2"></i>
+        Edit Subscription #{{ subscription.id }}
+    </h2>
+
+    <div class="row mb-4">
+        <div class="col-md-12">
+            <div class="d-flex justify-content-between mb-3">
+                <div>
+                    <a href="{% url 'accounts:admin_subscription_detail' subscription.id %}" class="btn btn-outline-primary">
+                        <i class="bi bi-arrow-left me-1"></i> Back to Details
+                    </a>
+                    <a href="{% url 'accounts:admin_subscription_list' %}" class="btn btn-outline-secondary ms-2">
+                        <i class="bi bi-list me-1"></i> All Subscriptions
+                    </a>
+                </div>
+                <div>
+                    <a href="{% url 'accounts:admin_dashboard' %}" class="btn btn-outline-info">
+                        <i class="bi bi-speedometer2 me-1"></i> Dashboard
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-8">
+            <div class="card shadow">
+                <div class="card-header bg-primary text-white">
+                    <h5 class="mb-0">
+                        <i class="bi bi-gear me-2"></i>
+                        Subscription Settings
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <form method="post">
+                        {% csrf_token %}
+                        
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="{{ form.plan.id_for_label }}" class="form-label">
+                                    {{ form.plan.label }}
+                                </label>
+                                {{ form.plan }}
+                                {% if form.plan.help_text %}
+                                    <div class="form-text">{{ form.plan.help_text }}</div>
+                                {% endif %}
+                                {% if form.plan.errors %}
+                                    <div class="text-danger">{{ form.plan.errors }}</div>
+                                {% endif %}
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="{{ form.status.id_for_label }}" class="form-label">
+                                    {{ form.status.label }}
+                                </label>
+                                {{ form.status }}
+                                {% if form.status.help_text %}
+                                    <div class="form-text">{{ form.status.help_text }}</div>
+                                {% endif %}
+                                {% if form.status.errors %}
+                                    <div class="text-danger">{{ form.status.errors }}</div>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="{{ form.payment_frequency.id_for_label }}" class="form-label">
+                                    {{ form.payment_frequency.label }}
+                                </label>
+                                {{ form.payment_frequency }}
+                                {% if form.payment_frequency.help_text %}
+                                    <div class="form-text">{{ form.payment_frequency.help_text }}</div>
+                                {% endif %}
+                                {% if form.payment_frequency.errors %}
+                                    <div class="text-danger">{{ form.payment_frequency.errors }}</div>
+                                {% endif %}
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <div class="form-check mt-4">
+                                    {{ form.auto_renew }}
+                                    <label class="form-check-label" for="{{ form.auto_renew.id_for_label }}">
+                                        {{ form.auto_renew.label }}
+                                    </label>
+                                </div>
+                                {% if form.auto_renew.help_text %}
+                                    <div class="form-text">{{ form.auto_renew.help_text }}</div>
+                                {% endif %}
+                                {% if form.auto_renew.errors %}
+                                    <div class="text-danger">{{ form.auto_renew.errors }}</div>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="{{ form.start_date.id_for_label }}" class="form-label">
+                                    {{ form.start_date.label }}
+                                </label>
+                                {{ form.start_date }}
+                                {% if form.start_date.help_text %}
+                                    <div class="form-text">{{ form.start_date.help_text }}</div>
+                                {% endif %}
+                                {% if form.start_date.errors %}
+                                    <div class="text-danger">{{ form.start_date.errors }}</div>
+                                {% endif %}
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="{{ form.end_date.id_for_label }}" class="form-label">
+                                    {{ form.end_date.label }}
+                                </label>
+                                {{ form.end_date }}
+                                {% if form.end_date.help_text %}
+                                    <div class="form-text">{{ form.end_date.help_text }}</div>
+                                {% endif %}
+                                {% if form.end_date.errors %}
+                                    <div class="text-danger">{{ form.end_date.errors }}</div>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        {% if form.non_field_errors %}
+                            <div class="alert alert-danger">
+                                {{ form.non_field_errors }}
+                            </div>
+                        {% endif %}
+
+                        <div class="d-flex justify-content-between">
+                            <a href="{% url 'accounts:admin_subscription_detail' subscription.id %}" class="btn btn-outline-secondary">
+                                <i class="bi bi-x-circle me-1"></i> Cancel
+                            </a>
+                            <button type="submit" class="btn btn-primary">
+                                <i class="bi bi-check-circle me-1"></i> Save Changes
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card shadow">
+                <div class="card-header bg-info text-white">
+                    <h6 class="mb-0">
+                        <i class="bi bi-info-circle me-2"></i>
+                        Subscription Information
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <strong>User:</strong><br>
+                        <a href="mailto:{{ subscription.user.email }}">{{ subscription.user.email }}</a>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <strong>Current Plan:</strong><br>
+                        <span class="badge bg-primary">{{ subscription.plan.name }}</span>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <strong>Current Status:</strong><br>
+                        <span class="badge 
+                            {% if subscription.status == 'active' %}bg-success
+                            {% elif subscription.status == 'pending' %}bg-warning
+                            {% elif subscription.status == 'cancelled' %}bg-danger
+                            {% else %}bg-secondary{% endif %}">
+                            {{ subscription.get_status_display }}
+                        </span>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <strong>Payment Frequency:</strong><br>
+                        {{ subscription.get_payment_frequency_display }}
+                    </div>
+                    
+                    <div class="mb-3">
+                        <strong>Auto Renew:</strong><br>
+                        {% if subscription.auto_renew %}
+                            <span class="badge bg-success">Yes</span>
+                        {% else %}
+                            <span class="badge bg-danger">No</span>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <div class="card shadow mt-3">
+                <div class="card-header bg-warning text-dark">
+                    <h6 class="mb-0">
+                        <i class="bi bi-exclamation-triangle me-2"></i>
+                        Important Notes
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <ul class="list-unstyled mb-0">
+                        <li class="mb-2">
+                            <i class="bi bi-info-circle text-info me-1"></i>
+                            Plan changes should be done through the upgrade process
+                        </li>
+                        <li class="mb-2">
+                            <i class="bi bi-calendar text-warning me-1"></i>
+                            End date must be after start date
+                        </li>
+                        <li class="mb-2">
+                            <i class="bi bi-shield-check text-success me-1"></i>
+                            All changes are logged for audit purposes
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Add form validation
+    const form = document.querySelector('form');
+    const startDateInput = document.getElementById('{{ form.start_date.id_for_label }}');
+    const endDateInput = document.getElementById('{{ form.end_date.id_for_label }}');
+    
+    function validateDates() {
+        const startDate = new Date(startDateInput.value);
+        const endDate = new Date(endDateInput.value);
+        
+        if (startDate && endDate && endDate <= startDate) {
+            endDateInput.setCustomValidity('End date must be after start date');
+        } else {
+            endDateInput.setCustomValidity('');
+        }
+    }
+    
+    startDateInput.addEventListener('change', validateDates);
+    endDateInput.addEventListener('change', validateDates);
+    
+    // Form submission confirmation
+    form.addEventListener('submit', function(e) {
+        if (!confirm('Are you sure you want to save these changes?')) {
+            e.preventDefault();
+        }
+    });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,33 @@
+{{ site_name }} - Refund Processed
+
+Dear {{ user.get_full_name }},
+
+We have processed a refund for your payment. Here are the details:
+
+REFUND DETAILS:
+- Payment ID: #{{ payment.id }}
+- Original Amount: ${{ payment.amount }}
+- Refund Amount: ${{ refund_amount }}
+- Refund Date: {{ refund_date|date:"F j, Y" }}
+- Payment Method: {{ payment.get_payment_method_display }}
+- Type: {% if is_full_refund %}Full Refund{% else %}Partial Refund{% endif %}
+
+{% if is_full_refund %}
+IMPORTANT: Your subscription has been deactivated due to this full refund. You will retain access to your account with the Free plan limitations.
+{% else %}
+Your subscription remains active. This was a partial refund.
+{% endif %}
+
+The refund will be processed through your original payment method. Please allow 3-5 business days for the refund to appear in your account.
+
+If you have any questions about this refund, please don't hesitate to contact our support team.
+
+Thank you for using {{ site_name }}!
+
+Best regards,
+The {{ site_name }} Team
+
+---
+This email was sent to {{ user.email }}
+If you have any questions, please contact us at {{ support_email }}
+© {{ refund_date|date:"Y" }} {{ site_name }}. All rights reserved.

@@ -1,0 +1,818 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>
+      {% block title %}
+        ExpoScholar Admin - Educational Platform Administration
+      {% endblock %}
+    </title>
+
+    <!-- Bootstrap 5.3 CSS (CSS only, no JS) -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" />
+
+    <!-- Custom styles -->
+    <link rel="stylesheet" href="{% static 'css/styles.css' %}" />
+
+    <!-- Bootstrap Icons -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" />
+
+    <!-- Google Fonts - Modern Typography -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+    {% block extra_css %}
+    
+    {% endblock %}
+
+    {% if meta %}
+      <title>{{ meta.title }}</title>
+      <meta name="description" content="{{ meta.description }}" />
+      <meta name="viewport" content="{{ meta.viewport|default:'width=device-width, initial-scale=1.0' }}" />
+      <link rel="icon" type="image/png" href="{% static 'img/favicon.png' %}" />
+      {% if meta.theme_color %}
+        <meta name="theme-color" content="{{ meta.theme_color }}" />
+      {% endif %}
+    {% endif %}
+
+    <!-- Progressive Web App Manifest -->
+    <link rel="icon" type="image/png" href="/static/pwa/favicon-96x96.png" sizes="96x96" />
+    <link rel="icon" type="image/svg+xml" href="/static/pwa/favicon.svg" />
+    <link rel="shortcut icon" href="/static/pwa/favicon.ico" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/static/pwa/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="ExpoScholar Admin" />
+    <link rel="manifest" href="/static/pwa/site.webmanifest" />
+    <!-- End of Progressive Web App Manifest -->
+    
+    <!-- Admin-specific CSS -->
+    <style>
+      :root {
+        --admin-primary: #1e293b;
+        --admin-secondary: #334155;
+        --admin-accent: #6366f1;
+        --admin-success: #10b981;
+        --admin-warning: #f59e0b;
+        --admin-info: #3b82f6;
+        --admin-light: #f1f5f9;
+        --admin-dark: #0f172a;
+        --admin-gradient: linear-gradient(135deg, #1e293b 0%, #334155 50%, #475569 100%);
+        --admin-gradient-hover: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #334155 100%);
+      }
+
+      /* Admin Navbar - Matching base.html Option 7 style */
+      .admin-navbar {
+        background: linear-gradient(135deg, #1e293b 0%, #334155 50%, #475569 100%) !important;
+        border-bottom: 2px solid #6366f1;
+        box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.05));
+        min-height: 45px;
+        padding: 0;
+      }
+
+      .admin-navbar .container {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 var(--space-md, 1.5rem);
+        height: 45px;
+      }
+
+      .admin-navbar .navbar-brand {
+        font-weight: 700;
+        font-size: 1rem;
+        color: white !important;
+        text-decoration: none;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-family: 'Inter', sans-serif;
+        letter-spacing: -0.01em;
+      }
+
+      .admin-navbar .navbar-brand .app-icon {
+        display: inline-flex;
+        align-items: center;
+        font-size: 1.125rem;
+      }
+
+      .admin-navbar .navbar-brand:hover {
+        color: white !important;
+      }
+
+      .admin-navbar .nav-link {
+        color: rgba(255, 255, 255, 0.9) !important;
+        font-weight: 500;
+        font-size: 0.875rem;
+        padding: 0.5rem 0.75rem;
+        transition: color var(--transition, 200ms ease);
+        text-decoration: none;
+      }
+
+      .admin-navbar .nav-link:hover {
+        color: white !important;
+      }
+
+      .admin-navbar .navbar-nav {
+        display: flex;
+        align-items: center;
+        gap: 0.25rem;
+      }
+
+      .admin-navbar .mobile-menu-toggle {
+        display: none;
+      }
+
+      .admin-navbar .mobile-menu-toggle summary {
+        list-style: none;
+        cursor: pointer;
+      }
+
+      .admin-navbar .mobile-menu-toggle summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .admin-navbar .navbar-toggler {
+        background: none;
+        border: 1px solid rgba(255, 255, 255, 0.3);
+        border-radius: 0.25rem;
+        padding: 0.25rem 0.5rem;
+        color: white;
+      }
+
+      .admin-navbar .navbar-toggler-icon {
+        display: block;
+        width: 1.25rem;
+        height: 1.25rem;
+        background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='rgba%28255, 255, 255, 0.9%29' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e");
+      }
+
+      /* Admin Dropdown - Matching base.html style */
+      .admin-navbar .nav-dropdown {
+        position: relative;
+        display: inline-block;
+      }
+
+      .admin-navbar .dropdown-toggle-checkbox {
+        display: none;
+      }
+
+      .admin-navbar .dropdown-toggle-label {
+        cursor: pointer;
+        color: rgba(255, 255, 255, 0.9) !important;
+        display: flex;
+        align-items: center;
+        gap: var(--space-xs, 0.5rem);
+        user-select: none;
+        padding: 0.5rem 0.75rem;
+        text-decoration: none;
+      }
+
+      .admin-navbar .dropdown-toggle-label:hover {
+        color: white !important;
+      }
+
+      .admin-navbar .dropdown-toggle-label .user-icon {
+        font-size: 1rem;
+        color: rgba(255, 255, 255, 0.9);
+        transition: color var(--transition, 200ms ease);
+      }
+
+      .admin-navbar .dropdown-toggle-label:hover .user-icon {
+        color: white;
+      }
+
+      .admin-navbar .dropdown-toggle-label .chevron-icon {
+        font-size: 0.75rem;
+        margin-left: var(--space-xs, 0.5rem);
+        transition: transform var(--transition, 200ms ease);
+        color: rgba(255, 255, 255, 0.7);
+      }
+
+      .admin-navbar .dropdown-toggle-checkbox:checked ~ .dropdown-toggle-label .chevron-icon {
+        transform: rotate(180deg);
+      }
+
+      .admin-navbar .dropdown-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 999;
+        display: none;
+      }
+
+      .admin-navbar .dropdown-toggle-checkbox:checked ~ .dropdown-overlay {
+        display: block;
+      }
+
+      .admin-navbar .nav-dropdown-menu {
+        position: absolute;
+        right: 0;
+        top: calc(100% + 0.5rem);
+        background: white;
+        border-radius: var(--radius, 8px);
+        box-shadow: var(--shadow-md, 0 4px 6px rgba(0, 0, 0, 0.07));
+        min-width: 280px;
+        padding: 0;
+        margin: 0;
+        z-index: 1000;
+        list-style: none;
+        border: 1px solid var(--gray-200, #e0e0e0);
+        overflow: hidden;
+        display: none;
+      }
+
+      .admin-navbar .dropdown-toggle-checkbox:checked ~ .nav-dropdown-menu {
+        display: block;
+      }
+
+      .admin-navbar .dropdown-header {
+        padding: var(--space-md, 1rem) var(--space-md, 1.5rem);
+        background: var(--gray-50, #f9fafb);
+        border-bottom: 1px solid var(--gray-200, #e0e0e0);
+      }
+
+      .admin-navbar .user-name {
+        font-size: 0.9375rem;
+        font-weight: 600;
+        color: var(--text-heading, #1f2937);
+        margin-bottom: 0.25rem;
+      }
+
+      .admin-navbar .user-email {
+        font-size: 0.8125rem;
+        color: var(--text-muted, #6b7280);
+      }
+
+      .admin-navbar .dropdown-content {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 0;
+        padding: var(--space-xs, 0.5rem);
+      }
+
+      .admin-navbar .dropdown-content a {
+        display: flex;
+        align-items: center;
+        gap: var(--space-xs, 0.5rem);
+        padding: var(--space-xs, 0.5rem) var(--space-sm, 0.75rem);
+        color: var(--text-body, #4b5563);
+        text-decoration: none;
+        font-size: 0.875rem;
+        border-radius: calc(var(--radius, 8px) * 0.5);
+        transition: background var(--transition, 200ms ease);
+      }
+
+      .admin-navbar .dropdown-content a:hover {
+        background: var(--gray-100, #f3f4f6);
+        color: var(--primary, #6366f1);
+      }
+
+      .admin-navbar .dropdown-content a i {
+        font-size: 0.875rem;
+        color: var(--primary, #6366f1);
+        width: 1rem;
+        text-align: center;
+      }
+
+      .admin-navbar .dropdown-section {
+        padding: var(--space-xs, 0.5rem);
+        border-top: 1px solid var(--gray-200, #e0e0e0);
+      }
+
+      .admin-navbar .dropdown-section a {
+        display: flex;
+        align-items: center;
+        gap: var(--space-xs, 0.5rem);
+        padding: var(--space-xs, 0.5rem) var(--space-sm, 0.75rem);
+        color: var(--text-body, #4b5563);
+        text-decoration: none;
+        font-size: 0.875rem;
+        border-radius: calc(var(--radius, 8px) * 0.5);
+        transition: background var(--transition, 200ms ease);
+      }
+
+      .admin-navbar .dropdown-section a:hover {
+        background: var(--gray-100, #f3f4f6);
+        color: var(--primary, #6366f1);
+      }
+
+      .admin-navbar .dropdown-section a i {
+        font-size: 0.875rem;
+        color: var(--primary, #6366f1);
+        width: 1rem;
+        text-align: center;
+      }
+
+      .admin-navbar .logout-form {
+        padding: var(--space-xs, 0.5rem);
+        border-top: 1px solid var(--gray-200, #e0e0e0);
+        background: var(--gray-50, #f9fafb);
+      }
+
+      .admin-navbar .logout-btn {
+        width: 100%;
+        background: var(--danger, #ef4444);
+        color: white;
+        border: none;
+        padding: var(--space-xs, 0.5rem) var(--space-sm, 0.75rem);
+        border-radius: calc(var(--radius, 8px) * 0.5);
+        font-size: 0.875rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background var(--transition, 200ms ease);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: var(--space-xs, 0.5rem);
+      }
+
+      .admin-navbar .logout-btn:hover {
+        background: #dc2626;
+      }
+
+      .admin-navbar .logout-btn i {
+        font-size: 0.875rem;
+      }
+
+      /* Admin Content Area */
+      .admin-content {
+        background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+        min-height: calc(100vh - 200px);
+        padding: 2.5rem 0;
+      }
+
+      /* Admin Cards */
+      .admin-card {
+        background: white;
+        border-radius: 20px;
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.08);
+        border: none;
+        transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        overflow: hidden;
+        position: relative;
+        margin-bottom: 2rem;
+        padding: 0;
+      }
+
+      .admin-card::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 5px;
+        background: var(--admin-gradient);
+        border-radius: 20px 20px 0 0;
+      }
+
+      .admin-card:hover {
+        transform: translateY(-8px) scale(1.02);
+        box-shadow: 0 20px 40px rgba(0, 0, 0, 0.12);
+      }
+
+      .admin-card .card-header {
+        background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+        border-bottom: 2px solid #e2e8f0;
+        font-weight: 700;
+        color: var(--admin-dark);
+        padding: 1.5rem 2rem;
+        border-radius: 1rem 1rem 0 0;
+        font-size: 1.125rem;
+        letter-spacing: -0.01em;
+      }
+
+      .admin-card .card-body {
+        padding: 2rem;
+        background: white;
+      }
+
+      /* Admin Stats */
+      .admin-stat {
+        text-align: center;
+        padding: 1.5rem 1rem;
+        background: white;
+        border-radius: 0.75rem;
+        box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px -1px rgba(0, 0, 0, 0.1);
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        position: relative;
+        overflow: hidden;
+        margin-bottom: 1rem;
+        border: 1px solid #e2e8f0;
+        min-height: 130px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+
+      .admin-stat::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 3px;
+        background: var(--admin-gradient);
+        border-radius: 0.75rem 0.75rem 0 0;
+      }
+
+      .admin-stat:hover {
+        transform: translateY(-4px);
+        box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1);
+        border-color: var(--admin-accent);
+      }
+
+      .admin-stat .stat-icon {
+        font-size: 1.8rem;
+        margin-bottom: 0.5rem;
+        background: var(--admin-gradient);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+        filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.1));
+      }
+
+      .admin-stat .stat-number {
+        font-size: 1.5rem;
+        font-weight: 700;
+        color: var(--admin-dark);
+        margin-bottom: 0.25rem;
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+        line-height: 1;
+      }
+
+      .admin-stat .stat-label {
+        color: #6c757d;
+        font-weight: 500;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        font-size: 0.75rem;
+        line-height: 1.2;
+      }
+
+      /* Admin Footer - Matching base.html minimal style */
+      .admin-footer {
+        background: linear-gradient(135deg, #1e293b 0%, #334155 50%, #475569 100%);
+        color: white;
+        padding: var(--space-sm, 1rem) 0;
+        margin-top: var(--space-lg, 2rem);
+        border-top: 1px solid rgba(99, 102, 241, 0.2);
+      }
+
+      .admin-footer .container {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: var(--space-md, 1.5rem);
+        flex-wrap: wrap;
+        font-size: 0.8125rem;
+      }
+
+      .admin-footer .footer-link {
+        color: rgba(255, 255, 255, 0.8);
+        text-decoration: none;
+        transition: color var(--transition, 200ms ease);
+      }
+
+      .admin-footer .footer-link:hover {
+        color: white;
+      }
+
+      /* Responsive Design */
+      @media (max-width: 991px) {
+        .admin-navbar {
+          height: auto;
+          min-height: 45px;
+        }
+
+        .admin-navbar .container {
+          flex-direction: column;
+          align-items: stretch;
+          padding: var(--space-xs, 0.5rem) var(--space-md, 1.5rem);
+          height: auto;
+        }
+
+        .admin-navbar .mobile-menu-toggle {
+          display: block;
+          order: 2;
+          align-self: flex-end;
+          margin-top: -45px;
+        }
+
+        .admin-navbar .navbar-collapse {
+          display: none;
+          order: 3;
+          width: 100%;
+          margin-top: var(--space-xs, 0.5rem);
+          background: linear-gradient(135deg, #1e293b 0%, #334155 50%, #475569 100%);
+          border-top: 2px solid #6366f1;
+          padding: var(--space-sm, 1rem);
+          box-shadow: var(--shadow-md, 0 4px 6px rgba(0, 0, 0, 0.07));
+        }
+
+        .admin-navbar .mobile-menu-toggle[open] ~ .navbar-collapse {
+          display: block;
+        }
+
+        .admin-navbar .navbar-nav {
+          flex-direction: column;
+          gap: 0;
+        }
+
+        .admin-navbar .nav-item {
+          width: 100%;
+        }
+
+        .admin-navbar .nav-link {
+          display: block;
+          padding: var(--space-xs, 0.5rem) var(--space-sm, 0.75rem);
+          border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .admin-navbar .nav-dropdown-menu {
+          position: static;
+          margin-top: var(--space-xs, 0.5rem);
+          width: 100%;
+        }
+      }
+
+      @media (max-width: 768px) {
+        .admin-navbar .navbar-brand {
+          font-size: 0.9375rem;
+        }
+        
+        .admin-content {
+          padding: var(--space-md, 1.5rem) 0;
+        }
+        
+        .admin-stat {
+          margin-bottom: 1rem;
+        }
+      }
+
+      /* Modern CSS Grid for Admin Layout */
+      .admin-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+        gap: 2rem;
+        margin-bottom: 3rem;
+      }
+
+      .admin-grid-2 {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        gap: 2rem;
+        margin-bottom: 3rem;
+      }
+
+      .admin-grid-3 {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 1rem;
+        margin-bottom: 2rem;
+      }
+
+      /* Enhanced spacing and typography */
+      .container {
+        max-width: 1400px;
+      }
+
+      .admin-content {
+        padding: 3rem 0;
+      }
+
+      h1, h2, h3, h4, h5, h6 {
+        font-weight: 700;
+        line-height: 1.2;
+        margin-bottom: 1.5rem;
+      }
+
+      .display-4 {
+        font-size: 3.5rem;
+        font-weight: 800;
+        line-height: 1.1;
+      }
+
+      .lead {
+        font-size: 1.25rem;
+        font-weight: 400;
+        line-height: 1.6;
+        margin-bottom: 2rem;
+      }
+
+      /* Modern Button Styles */
+      .btn-admin {
+        background: var(--admin-gradient);
+        border: none;
+        color: white;
+        padding: 0.75rem 1.5rem;
+        border-radius: 25px;
+        font-weight: 600;
+        transition: all 0.3s ease;
+        box-shadow: 0 3px 10px rgba(0, 0, 0, 0.1);
+      }
+
+      .btn-admin:hover {
+        background: var(--admin-gradient-hover);
+        transform: translateY(-2px);
+        box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+        color: white;
+      }
+
+      .btn-admin-outline {
+        background: transparent;
+        border: 2px solid var(--admin-primary);
+        color: var(--admin-primary);
+        padding: 0.75rem 1.5rem;
+        border-radius: 25px;
+        font-weight: 600;
+        transition: all 0.3s ease;
+      }
+
+      .btn-admin-outline:hover {
+        background: var(--admin-primary);
+        color: white;
+        transform: translateY(-2px);
+        box-shadow: 0 5px 15px rgba(44, 62, 80, 0.3);
+      }
+
+      /* CSS-only dismissible alerts */
+      .alert-wrapper {
+        position: relative;
+      }
+
+      .alert-checkbox {
+        display: none;
+      }
+
+      .alert-dismissible {
+        position: relative;
+        padding-right: 3rem;
+      }
+
+      .alert-close {
+        position: absolute;
+        top: 0.5rem;
+        right: 0.5rem;
+        background: none;
+        border: none;
+        font-size: 1.5rem;
+        line-height: 1;
+        cursor: pointer;
+        opacity: 0.5;
+        padding: 0.25rem 0.5rem;
+        user-select: none;
+      }
+
+      .alert-close:hover {
+        opacity: 1;
+      }
+
+      .alert-checkbox:checked ~ .alert {
+        display: none;
+      }
+
+      /* Educational branding */
+      .educational-tagline {
+        font-size: 0.75rem;
+        color: rgba(255, 255, 255, 0.7);
+        font-style: italic;
+        margin-left: 0.5rem;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Admin Navigation -->
+    <nav class="navbar navbar-expand-lg admin-navbar">
+      <div class="container">
+        <a class="navbar-brand" href="{% url 'website:index' %}">
+          <span class="app-icon"><i class="bi bi-shield-lock-fill"></i></span>
+          <span>Admin Portal</span>
+        </a>
+        
+        <!-- Mobile menu toggle (HTML5 details element) -->
+        <details class="mobile-menu-toggle">
+          <summary class="navbar-toggler">
+            <span class="navbar-toggler-icon"></span>
+          </summary>
+        </details>
+        
+        <div class="navbar-collapse" id="navbarNav">
+          <ul class="navbar-nav me-auto">
+            <li class="nav-item">
+              <a class="nav-link" href="{% url 'website:index' %}">Home</a>
+            </li>
+            <li class="nav-item">
+              <a class="nav-link" href="{% url 'accounts:admin_dashboard' %}">Dashboard</a>
+            </li>
+            <li class="nav-item">
+              <a class="nav-link" href="{% url 'accounts:admin_payment_list' %}">Payments</a>
+            </li>
+            <li class="nav-item">
+              <a class="nav-link" href="{% url 'accounts:admin_subscription_list' %}">Subscriptions</a>
+            </li>
+            <li class="nav-item">
+              <a class="nav-link" href="{% url 'accounts:admin_audit_logs' %}">Audit Logs</a>
+            </li>
+          </ul>
+
+          <div class="navbar-nav">
+            {% if user.is_authenticated %}
+              <!-- CSS-only dropdown with click-outside-to-close -->
+              <div class="nav-dropdown">
+                <input type="checkbox" id="admin-dropdown-toggle" class="dropdown-toggle-checkbox">
+                <label for="admin-dropdown-toggle" class="nav-link dropdown-toggle-label">
+                  <i class="bi bi-person-circle user-icon"></i>
+                  <span>{{ user.get_full_name|default:user.email }}</span>
+                  <i class="bi bi-chevron-down chevron-icon"></i>
+                </label>
+                <label for="admin-dropdown-toggle" class="dropdown-overlay"></label>
+                <div class="nav-dropdown-menu">
+                  <!-- User Info Header -->
+                  <div class="dropdown-header">
+                    <div class="user-name">{{ user.get_full_name|default:"Admin" }}</div>
+                    <div class="user-email">{{ user.email }}</div>
+                  </div>
+                  
+                  <!-- Main Navigation - Two Column Grid -->
+                  <div class="dropdown-content">
+                    <a href="{% url 'admin:index' %}"><i class="bi bi-house"></i>Admin Home</a>
+                    <a href="{% url 'accounts:admin_dashboard' %}"><i class="bi bi-speedometer2"></i>Dashboard</a>
+                    <a href="{% url 'accounts:admin_payment_list' %}"><i class="bi bi-credit-card"></i>Payments</a>
+                    <a href="{% url 'accounts:admin_subscription_list' %}"><i class="bi bi-gem"></i>Subscriptions</a>
+                    <a href="{% url 'accounts:admin_audit_logs' %}"><i class="bi bi-file-text"></i>Audit Logs</a>
+                    <a href="{% url 'accounts:admin_revenue_reports' %}"><i class="bi bi-graph-up"></i>Revenue</a>
+                    <a href="{% url 'accounts:admin_tax_reports' %}"><i class="bi bi-receipt"></i>Tax Reports</a>
+                    <a href="{% url 'accounts:admin_payment_analytics' %}"><i class="bi bi-bar-chart"></i>Analytics</a>
+                  </div>
+                  
+                  <!-- Settings Section -->
+                  <div class="dropdown-section">
+                    <a href="{% url 'website:index' %}"><i class="bi bi-arrow-left"></i>Back to Site</a>
+                  </div>
+                  
+                  <!-- Logout Section -->
+                  <div class="logout-form">
+                    <form action="{% url 'accounts:admin_logout' %}" method="post">
+                      {% csrf_token %}
+                      <button type="submit" class="logout-btn">
+                        <i class="bi bi-box-arrow-right"></i>Log Out
+                      </button>
+                    </form>
+                  </div>
+                </div>
+              </div>
+            {% else %}
+              <div class="d-flex align-items-center">
+                <a class="btn btn-link me-2" href="{% url 'accounts:admin_login' %}">Log In</a>
+              </div>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </nav>
+
+    <!-- Messages - CSS-only dismissible -->
+    {% if messages %}
+      <div class="container mt-4">
+        {% for message in messages %}
+          <div class="alert-wrapper">
+            <input type="checkbox" id="close-alert-{{ forloop.counter }}" class="alert-checkbox" />
+            <div class="alert alert-{{ message.tags }} alert-dismissible" role="alert">
+              {{ message }}
+              <label for="close-alert-{{ forloop.counter }}" class="alert-close" aria-label="Close">×</label>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    <!-- Admin Content -->
+    <div class="admin-content">
+      {% block content %}
+
+      {% endblock %}
+    </div>
+
+    <!-- Admin Footer -->
+    <footer class="admin-footer">
+      <div class="container">
+        <span>&copy; {% now 'Y' %} ExpoScholar</span>
+        <span class="footer-links">
+          <a href="{% url 'website:about' %}" class="footer-link">About</a>
+          <a href="{% url 'website:contact' %}" class="footer-link">Contact</a>
+          <a href="{% url 'website:terms' %}" class="footer-link">Terms</a>
+          <a href="{% url 'website:privacy' %}" class="footer-link">Privacy</a>
+        </span>
+      </div>
+    </footer>
+
+    <!-- No JavaScript - Pure HTML5/CSS implementation -->
+    {% block extra_js %}
+
+    {% endblock %}
+  </body>
+</html>

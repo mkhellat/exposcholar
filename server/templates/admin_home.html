@@ -1,0 +1,728 @@
+{% extends 'base_admin.html' %}
+{% load static %}
+
+{% block title %}Admin Home{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <!-- Welcome Header -->
+    <div class="dashboard-header mb-4">
+        <div>
+            <h1 class="dashboard-title">
+                <i class="bi bi-shield-lock-fill me-2"></i>Welcome to ExpoScholar Admin
+            </h1>
+            <p class="dashboard-subtitle">Manage your platform with powerful administrative tools and real-time insights</p>
+        </div>
+    </div>
+
+    <!-- Quick Stats Grid -->
+    <div class="stats-grid mb-4">
+        <div class="stat-card">
+            <div class="stat-card-header">
+                <div class="stat-card-icon stat-icon-info">
+                    <i class="bi bi-people-fill"></i>
+                </div>
+                <div class="stat-card-info">
+                    <div class="stat-card-label">Total Users</div>
+                    <div class="stat-card-value">{{ total_users }}</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-card-header">
+                <div class="stat-card-icon stat-icon-success">
+                    <i class="bi bi-currency-dollar"></i>
+                </div>
+                <div class="stat-card-info">
+                    <div class="stat-card-label">Revenue This Month</div>
+                    <div class="stat-card-value">${{ monthly_revenue|floatformat:0 }}</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-card-header">
+                <div class="stat-card-icon stat-icon-success">
+                    <i class="bi bi-gem"></i>
+                </div>
+                <div class="stat-card-info">
+                    <div class="stat-card-label">Active Subscriptions</div>
+                    <div class="stat-card-value">{{ active_subscriptions }}</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-card-header">
+                <div class="stat-card-icon stat-icon-info">
+                    <i class="bi bi-credit-card"></i>
+                </div>
+                <div class="stat-card-info">
+                    <div class="stat-card-label">Total Payments</div>
+                    <div class="stat-card-value">{{ total_payments }}</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-card-header">
+                <div class="stat-card-icon stat-icon-warning">
+                    <i class="bi bi-exclamation-triangle-fill"></i>
+                </div>
+                <div class="stat-card-info">
+                    <div class="stat-card-label">Pending Payments</div>
+                    <div class="stat-card-value">{{ pending_payments }}</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-card-header">
+                <div class="stat-card-icon stat-icon-success">
+                    <i class="bi bi-graph-up-arrow"></i>
+                </div>
+                <div class="stat-card-info">
+                    <div class="stat-card-label">Growth Rate</div>
+                    <div class="stat-card-value">{{ growth_rate }}%</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Quick Actions -->
+    <div class="dashboard-card mb-4">
+        <div class="dashboard-card-header">
+            <h2 class="dashboard-card-title">
+                <i class="bi bi-lightning-charge me-2"></i>Quick Actions
+            </h2>
+        </div>
+        <div class="dashboard-card-body">
+            <div class="quick-actions-grid">
+                <a href="{% url 'accounts:admin_dashboard' %}" class="quick-action-btn">
+                    <i class="bi bi-speedometer2"></i>
+                    <span>Dashboard</span>
+                </a>
+                <a href="{% url 'accounts:admin_payment_list' %}" class="quick-action-btn">
+                    <i class="bi bi-credit-card"></i>
+                    <span>Payments</span>
+                </a>
+                <a href="{% url 'accounts:admin_subscription_list' %}" class="quick-action-btn">
+                    <i class="bi bi-gem"></i>
+                    <span>Subscriptions</span>
+                </a>
+                <a href="{% url 'accounts:admin_audit_logs' %}" class="quick-action-btn">
+                    <i class="bi bi-journal-text"></i>
+                    <span>Audit Logs</span>
+                </a>
+                <a href="{% url 'accounts:admin_revenue_reports' %}" class="quick-action-btn">
+                    <i class="bi bi-graph-up"></i>
+                    <span>Revenue Reports</span>
+                </a>
+                <a href="{% url 'accounts:admin_tax_reports' %}" class="quick-action-btn">
+                    <i class="bi bi-receipt"></i>
+                    <span>Tax Reports</span>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Management Panels -->
+    <div class="management-grid mb-4">
+        <!-- Financial Management -->
+        <div class="dashboard-card">
+            <div class="dashboard-card-header">
+                <h2 class="dashboard-card-title">
+                    <i class="bi bi-currency-dollar me-2"></i>Financial Management
+                </h2>
+            </div>
+            <div class="dashboard-card-body">
+                <div class="management-links">
+                    <a href="{% url 'accounts:admin_payment_analytics' %}" class="management-link">
+                        <i class="bi bi-graph-up"></i>
+                        <span>Payment Analytics</span>
+                    </a>
+                    <a href="{% url 'accounts:admin_fraud_detection' %}" class="management-link">
+                        <i class="bi bi-shield-exclamation"></i>
+                        <span>Fraud Detection</span>
+                    </a>
+                    <a href="{% url 'accounts:admin_revenue_reports' %}" class="management-link">
+                        <i class="bi bi-calculator"></i>
+                        <span>Revenue Reports</span>
+                    </a>
+                    <a href="{% url 'accounts:admin_tax_reports' %}" class="management-link">
+                        <i class="bi bi-receipt"></i>
+                        <span>Tax Reports</span>
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- User & Access Management -->
+        <div class="dashboard-card">
+            <div class="dashboard-card-header">
+                <h2 class="dashboard-card-title">
+                    <i class="bi bi-people me-2"></i>User & Access Management
+                </h2>
+            </div>
+            <div class="dashboard-card-body">
+                <div class="management-links">
+                    <a href="{% url 'admin:accounts_customuser_changelist' %}" class="management-link">
+                        <i class="bi bi-person-lines-fill"></i>
+                        <span>User Accounts</span>
+                    </a>
+                    <a href="{% url 'admin:accounts_customuser_add' %}" class="management-link">
+                        <i class="bi bi-person-plus"></i>
+                        <span>Add User</span>
+                    </a>
+                    <a href="{% url 'admin:auth_group_changelist' %}" class="management-link">
+                        <i class="bi bi-shield-check"></i>
+                        <span>Permissions</span>
+                    </a>
+                    <a href="{% url 'accounts:admin_audit_logs' %}" class="management-link">
+                        <i class="bi bi-shield-check"></i>
+                        <span>Security Audit</span>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- System Administration (Superuser Only) -->
+    {% if user.is_superuser %}
+    <div class="dashboard-card mb-4">
+        <div class="dashboard-card-header">
+            <h2 class="dashboard-card-title">
+                <i class="bi bi-tools me-2"></i>System Administration
+                <span class="badge-text">(Advanced Users Only)</span>
+            </h2>
+        </div>
+        <div class="dashboard-card-body">
+            <p class="admin-description">
+                Advanced system administration tools for database management, user permissions, and system configuration.
+            </p>
+            <div class="system-admin-grid">
+                <a href="{% url 'admin:index' %}" class="system-admin-btn">
+                    <i class="bi bi-gear"></i>
+                    <div>
+                        <strong>Django Admin</strong>
+                        <small>Database & Model Management</small>
+                    </div>
+                </a>
+                <a href="{% url 'admin:accounts_customuser_changelist' %}" class="system-admin-btn">
+                    <i class="bi bi-people"></i>
+                    <div>
+                        <strong>User Management</strong>
+                        <small>Advanced User Administration</small>
+                    </div>
+                </a>
+                <a href="{% url 'admin:auth_group_changelist' %}" class="system-admin-btn">
+                    <i class="bi bi-shield-check"></i>
+                    <div>
+                        <strong>Permissions</strong>
+                        <small>Role & Permission Management</small>
+                    </div>
+                </a>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Recent Activity -->
+    <div class="dashboard-card mb-4">
+        <div class="dashboard-card-header">
+            <div class="d-flex justify-content-between align-items-center">
+                <h2 class="dashboard-card-title">
+                    <i class="bi bi-clock-history me-2"></i>Recent Activity
+                </h2>
+                <a href="{% url 'accounts:admin_audit_logs' %}" class="btn btn-sm btn-outline-primary">
+                    View All
+                </a>
+            </div>
+        </div>
+        <div class="dashboard-card-body">
+            {% if recent_activities %}
+            <div class="table-responsive">
+                <table class="dashboard-table">
+                    <thead>
+                        <tr>
+                            <th>Time</th>
+                            <th>User</th>
+                            <th>Action</th>
+                            <th>Details</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for activity in recent_activities %}
+                        <tr>
+                            <td>
+                                <span class="text-muted">{{ activity.timestamp|timesince }} ago</span>
+                            </td>
+                            <td>
+                                <span class="table-link">{{ activity.user_email|default:"System" }}</span>
+                            </td>
+                            <td>
+                                {% if activity.event_type == 'payment_created' %}
+                                <a href="{% url 'accounts:admin_payment_list' %}" class="table-link">
+                                    {{ activity.action }}
+                                </a>
+                                {% elif activity.event_type == 'subscription_created' %}
+                                <a href="{% url 'accounts:admin_subscription_list' %}" class="table-link">
+                                    {{ activity.action }}
+                                </a>
+                                {% elif activity.event_type == 'admin_login' %}
+                                <a href="{% url 'accounts:admin_audit_logs' %}" class="table-link">
+                                    {{ activity.action }}
+                                </a>
+                                {% else %}
+                                {{ activity.action }}
+                                {% endif %}
+                            </td>
+                            <td>
+                                <span class="log-description">{{ activity.description|truncatechars:50 }}</span>
+                            </td>
+                            <td>
+                                {% if activity.severity == 'critical' %}
+                                    <span class="status-badge status-danger">Critical</span>
+                                {% elif activity.severity == 'high' %}
+                                    <span class="status-badge status-warning">High</span>
+                                {% elif activity.severity == 'medium' %}
+                                    <span class="status-badge status-info">Medium</span>
+                                {% else %}
+                                    <span class="status-badge status-success">Low</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="empty-state">
+                <div class="empty-state-icon">
+                    <i class="bi bi-clock-history"></i>
+                </div>
+                <h3 class="empty-state-title">No recent activity</h3>
+                <p class="empty-state-text">There is no recent activity to display.</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<style>
+    /* Dashboard Header */
+    .dashboard-header {
+        margin-bottom: var(--space-lg, 2rem);
+    }
+    
+    .dashboard-title {
+        font-size: 2rem;
+        font-weight: 700;
+        color: var(--text-heading, #1f2937);
+        margin: 0 0 0.5rem 0;
+        line-height: 1.2;
+        letter-spacing: -0.02em;
+        display: flex;
+        align-items: center;
+    }
+    
+    .dashboard-title i {
+        color: var(--primary, #6366f1);
+    }
+    
+    .dashboard-subtitle {
+        font-size: 0.9375rem;
+        color: var(--text-muted, #6b7280);
+        margin: 0;
+    }
+
+    /* Statistics Grid */
+    .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: var(--space-md, 1.5rem);
+        margin-bottom: var(--space-lg, 2rem);
+    }
+
+    .stat-card {
+        background: #f5f5f5;
+        border-radius: var(--radius, 8px);
+        border: 1px solid var(--gray-200, #e0e0e0);
+        padding: var(--space-md, 1.5rem);
+        box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.05));
+        transition: box-shadow var(--transition, 200ms ease);
+    }
+
+    .stat-card:hover {
+        box-shadow: var(--shadow-md, 0 4px 6px rgba(0, 0, 0, 0.07));
+    }
+
+    .stat-card-header {
+        display: flex;
+        align-items: center;
+        gap: var(--space-md, 1.5rem);
+    }
+
+    .stat-card-icon {
+        width: 3rem;
+        height: 3rem;
+        border-radius: var(--radius, 8px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.5rem;
+        flex-shrink: 0;
+    }
+
+    .stat-icon-success {
+        background: #d1fae5;
+        color: #065f46;
+    }
+
+    .stat-icon-warning {
+        background: #fef3c7;
+        color: #92400e;
+    }
+
+    .stat-icon-info {
+        background: #dbeafe;
+        color: #1e40af;
+    }
+
+    .stat-card-info {
+        flex: 1;
+    }
+
+    .stat-card-label {
+        font-size: 0.8125rem;
+        font-weight: 600;
+        color: var(--text-muted, #6b7280);
+        text-transform: uppercase;
+        letter-spacing: 0.025em;
+        margin-bottom: 0.25rem;
+    }
+
+    .stat-card-value {
+        font-size: 1.75rem;
+        font-weight: 700;
+        color: var(--text-heading, #1f2937);
+        line-height: 1;
+    }
+
+    /* Dashboard Card */
+    .dashboard-card {
+        background: #f5f5f5;
+        border-radius: var(--radius, 8px);
+        border: 1px solid var(--gray-200, #e0e0e0);
+        overflow: hidden;
+        box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.05));
+        margin-bottom: var(--space-lg, 2rem);
+    }
+
+    .dashboard-card-header {
+        padding: var(--space-md, 1rem) var(--space-md, 1.5rem);
+        border-bottom: 1px solid var(--gray-200, #e0e0e0);
+        background: rgba(0, 0, 0, 0.02);
+    }
+
+    .dashboard-card-title {
+        font-size: 1.125rem;
+        font-weight: 700;
+        color: var(--text-heading, #1f2937);
+        margin: 0;
+        display: flex;
+        align-items: center;
+    }
+
+    .dashboard-card-title i {
+        color: var(--primary, #6366f1);
+    }
+
+    .badge-text {
+        font-size: 0.75rem;
+        font-weight: 500;
+        color: var(--text-muted, #6b7280);
+        margin-left: var(--space-xs, 0.5rem);
+    }
+
+    .dashboard-card-body {
+        padding: var(--space-md, 1.5rem);
+    }
+
+    .admin-description {
+        font-size: 0.9375rem;
+        color: var(--text-muted, #6b7280);
+        margin: 0 0 var(--space-md, 1.5rem) 0;
+    }
+
+    /* Quick Actions */
+    .quick-actions-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: var(--space-sm, 0.75rem);
+    }
+
+    .quick-action-btn {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: var(--space-xs, 0.5rem);
+        padding: var(--space-md, 1.5rem);
+        background: white;
+        border: 1px solid var(--gray-200, #e0e0e0);
+        border-radius: var(--radius, 8px);
+        text-decoration: none;
+        color: var(--text-body, #4b5563);
+        transition: all var(--transition, 200ms ease);
+        font-weight: 500;
+    }
+
+    .quick-action-btn:hover {
+        background: var(--primary, #6366f1);
+        color: white;
+        border-color: var(--primary, #6366f1);
+        transform: translateY(-2px);
+        box-shadow: var(--shadow-md, 0 4px 6px rgba(0, 0, 0, 0.07));
+    }
+
+    .quick-action-btn i {
+        font-size: 1.5rem;
+    }
+
+    /* Management Grid */
+    .management-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+        gap: var(--space-lg, 2rem);
+        margin-bottom: var(--space-lg, 2rem);
+    }
+
+    .management-links {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-xs, 0.5rem);
+    }
+
+    .management-link {
+        display: flex;
+        align-items: center;
+        gap: var(--space-sm, 0.75rem);
+        padding: var(--space-sm, 0.75rem) var(--space-md, 1rem);
+        background: white;
+        border: 1px solid var(--gray-200, #e0e0e0);
+        border-radius: var(--radius, 8px);
+        text-decoration: none;
+        color: var(--text-body, #4b5563);
+        transition: all var(--transition, 200ms ease);
+        font-size: 0.875rem;
+        font-weight: 500;
+    }
+
+    .management-link:hover {
+        background: var(--primary, #6366f1);
+        color: white;
+        border-color: var(--primary, #6366f1);
+        transform: translateY(-1px);
+        box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.05));
+    }
+
+    .management-link i {
+        font-size: 1rem;
+        width: 1.25rem;
+        text-align: center;
+    }
+
+    /* System Admin Grid */
+    .system-admin-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+        gap: var(--space-md, 1.5rem);
+    }
+
+    .system-admin-btn {
+        display: flex;
+        align-items: center;
+        gap: var(--space-md, 1.5rem);
+        padding: var(--space-md, 1.5rem);
+        background: white;
+        border: 1px solid var(--gray-200, #e0e0e0);
+        border-radius: var(--radius, 8px);
+        text-decoration: none;
+        color: var(--text-body, #4b5563);
+        transition: all var(--transition, 200ms ease);
+    }
+
+    .system-admin-btn:hover {
+        background: var(--primary, #6366f1);
+        color: white;
+        border-color: var(--primary, #6366f1);
+        transform: translateY(-2px);
+        box-shadow: var(--shadow-md, 0 4px 6px rgba(0, 0, 0, 0.07));
+    }
+
+    .system-admin-btn i {
+        font-size: 1.5rem;
+        flex-shrink: 0;
+    }
+
+    .system-admin-btn strong {
+        display: block;
+        font-size: 0.9375rem;
+        font-weight: 600;
+        color: inherit;
+        margin-bottom: 0.25rem;
+    }
+
+    .system-admin-btn small {
+        display: block;
+        font-size: 0.8125rem;
+        color: var(--text-muted, #6b7280);
+    }
+
+    .system-admin-btn:hover small {
+        color: rgba(255, 255, 255, 0.9);
+    }
+
+    /* Dashboard Table */
+    .dashboard-table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+
+    .dashboard-table thead {
+        background: rgba(0, 0, 0, 0.02);
+    }
+
+    .dashboard-table th {
+        padding: var(--space-sm, 0.75rem) var(--space-md, 1rem);
+        text-align: left;
+        font-size: 0.8125rem;
+        font-weight: 600;
+        color: var(--text-muted, #6b7280);
+        text-transform: uppercase;
+        letter-spacing: 0.025em;
+        border-bottom: 1px solid var(--gray-200, #e0e0e0);
+    }
+
+    .dashboard-table td {
+        padding: var(--space-sm, 0.75rem) var(--space-md, 1rem);
+        border-bottom: 1px solid var(--gray-200, #e0e0e0);
+        font-size: 0.875rem;
+        color: var(--text-body, #4b5563);
+    }
+
+    .dashboard-table tbody tr:hover {
+        background: rgba(0, 0, 0, 0.02);
+    }
+
+    .dashboard-table tbody tr:last-child td {
+        border-bottom: none;
+    }
+
+    .table-link {
+        color: var(--primary, #6366f1);
+        text-decoration: none;
+        font-weight: 500;
+    }
+
+    .table-link:hover {
+        text-decoration: underline;
+    }
+
+    .log-description {
+        font-size: 0.8125rem;
+        color: var(--text-body, #4b5563);
+    }
+
+    /* Status Badges */
+    .status-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.25rem 0.625rem;
+        border-radius: calc(var(--radius, 8px) * 0.5);
+        font-size: 0.75rem;
+        font-weight: 600;
+    }
+
+    .status-success {
+        background: #d1fae5;
+        color: #065f46;
+    }
+
+    .status-warning {
+        background: #fef3c7;
+        color: #92400e;
+    }
+
+    .status-danger {
+        background: #fee2e2;
+        color: #991b1b;
+    }
+
+    .status-info {
+        background: #dbeafe;
+        color: #1e40af;
+    }
+
+    /* Empty State */
+    .empty-state {
+        text-align: center;
+        padding: var(--space-xl, 3rem) var(--space-md, 1.5rem);
+    }
+
+    .empty-state-icon {
+        font-size: 3rem;
+        color: var(--text-muted, #6b7280);
+        margin-bottom: var(--space-md, 1.5rem);
+    }
+
+    .empty-state-title {
+        font-size: 1.25rem;
+        font-weight: 700;
+        color: var(--text-heading, #1f2937);
+        margin: 0 0 var(--space-xs, 0.5rem) 0;
+    }
+
+    .empty-state-text {
+        font-size: 0.9375rem;
+        color: var(--text-muted, #6b7280);
+        margin: 0;
+    }
+
+    /* Responsive */
+    @media (max-width: 768px) {
+        .dashboard-header {
+            flex-direction: column;
+            gap: var(--space-md, 1.5rem);
+        }
+
+        .stats-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .quick-actions-grid {
+            grid-template-columns: repeat(2, 1fr);
+        }
+
+        .management-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .system-admin-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .dashboard-table {
+            font-size: 0.8125rem;
+        }
+
+        .dashboard-table th,
+        .dashboard-table td {
+            padding: var(--space-xs, 0.5rem);
+        }
+    }
+</style>
+{% endblock %}

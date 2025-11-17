@@ -1,0 +1,206 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>
+      {% block title %}
+        ExpoScholar - Educational Exhibition Management Platform
+      {% endblock %}
+    </title>
+
+    <!-- Bootstrap 5.3 CSS (CSS only, no JS) -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" />
+
+    <!-- Custom styles -->
+    <link rel="stylesheet" href="{% static 'css/styles.css' %}" />
+
+    <!-- Bootstrap Icons -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" />
+
+    <!-- Google Fonts - Modern Typography -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+    {% block extra_css %}
+    
+    {% endblock %}
+
+    {% if meta %}
+      <title>{{ meta.title }}</title>
+      <meta name="description" content="{{ meta.description }}" />
+      <meta name="viewport" content="{{ meta.viewport|default:'width=device-width, initial-scale=1.0' }}" />
+      <link rel="icon" type="image/png" href="{% static 'img/favicon.png' %}" />
+      {% if meta.theme_color %}
+        <meta name="theme-color" content="{{ meta.theme_color }}" />
+      {% endif %}
+    {% endif %}
+
+    <!-- Progressive Web App Manifest -->
+    <link rel="icon" type="image/png" href="/static/pwa/favicon-96x96.png" sizes="96x96" />
+    <link rel="icon" type="image/svg+xml" href="/static/pwa/favicon.svg" />
+    <link rel="shortcut icon" href="/static/pwa/favicon.ico" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/static/pwa/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="ExpoScholar" />
+    <link rel="manifest" href="/static/pwa/site.webmanifest" />
+    <!-- End of Progressive Web App Manifest -->
+
+    <!-- HTML5-only CSS for interactive elements -->
+    <style>
+      /* CSS-only dismissible alerts using checkbox */
+      .alert-wrapper {
+        position: relative;
+      }
+
+      .alert-checkbox {
+        display: none;
+      }
+
+      .alert-checkbox:checked ~ .alert {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Top Navigation -->
+    <nav class="navbar navbar-expand-lg">
+      <div class="container">
+        <a class="navbar-brand" href="{% url 'website:index' %}">
+          <span class="app-icon"><i class="bi bi-grid-3x3-gap-fill"></i></span>
+          <span>ExpoScholar</span>
+        </a>
+        
+        <!-- Mobile menu toggle (HTML5 details element) -->
+        <details class="mobile-menu-toggle">
+          <summary class="navbar-toggler">
+            <span class="navbar-toggler-icon"></span>
+          </summary>
+        </details>
+        
+        <div class="navbar-collapse" id="navbarNav">
+          <ul class="navbar-nav me-auto">
+            <li class="nav-item">
+              <a class="nav-link" href="{% url 'website:index' %}">Home</a>
+            </li>
+            {% if user.is_authenticated %}
+              <li class="nav-item">
+                <a class="nav-link" href="{% url 'exposcholar:booth_list' %}">Booths</a>
+              </li>
+              <li class="nav-item">
+                <a class="nav-link" href="{% url 'exposcholar:marketplace' %}">Catalog</a>
+              </li>
+              <li class="nav-item">
+                <a class="nav-link" href="{% url 'exposcholar:order_list' %}">Orders</a>
+              </li>
+            {% endif %}
+            <li class="nav-item">
+              <a class="nav-link" href="{% url 'website:about' %}">About</a>
+            </li>
+            <li class="nav-item">
+              <a class="nav-link" href="{% url 'website:contact' %}">Contact</a>
+            </li>
+          </ul>
+
+          <div class="navbar-nav">
+            {% if user.is_authenticated %}
+              <!-- CSS-only dropdown with click-outside-to-close -->
+              <div class="nav-dropdown">
+                <input type="checkbox" id="user-dropdown-toggle" class="dropdown-toggle-checkbox">
+                <label for="user-dropdown-toggle" class="nav-link dropdown-toggle-label">
+                  <i class="bi bi-person-circle user-icon"></i>
+                  <span>{{ user.get_full_name|default:user.email }}</span>
+                  <i class="bi bi-chevron-down chevron-icon"></i>
+                </label>
+                <label for="user-dropdown-toggle" class="dropdown-overlay"></label>
+                <div class="nav-dropdown-menu">
+                  <!-- User Info Header -->
+                  <div class="dropdown-header">
+                    <div class="user-name">{{ user.get_full_name|default:"User" }}</div>
+                    <div class="user-email">{{ user.email }}</div>
+                  </div>
+                  
+                  <!-- Main Navigation - Two Column Grid -->
+                  <div class="dropdown-content">
+                    <a href="{% url 'accounts:profile' %}"><i class="bi bi-person"></i>Profile</a>
+                    <a href="{% url 'exposcholar:booth_list' %}"><i class="bi bi-collection"></i>Booths</a>
+                    <a href="{% url 'exposcholar:order_list' %}"><i class="bi bi-cart"></i>Orders</a>
+                    <a href="{% url 'exposcholar:marketplace' %}"><i class="bi bi-collection-fill"></i>Catalog</a>
+                    {% if user.is_superuser %}
+                    <a href="{% url 'accounts:admin_dashboard' %}"><i class="bi bi-grid-1x2-fill"></i>Admin</a>
+                    <a href="{% url 'accounts:admin_subscription_list' %}"><i class="bi bi-speedometer2"></i>Subscriptions</a>
+                    {% endif %}
+                    <a href="{% url 'exposcholar:country_list' %}"><i class="bi bi-globe"></i>Countries</a>
+                    <a href="{% url 'accounts:subscription' %}"><i class="bi bi-gem"></i>Subscription</a>
+                  </div>
+                  
+                  <!-- Settings Section -->
+                  <div class="dropdown-section">
+                    <a href="{% url 'accounts:profile_edit' %}"><i class="bi bi-pencil"></i>Edit Profile</a>
+                    <a href="{% url 'accounts:password_change' %}"><i class="bi bi-key"></i>Change Password</a>
+                  </div>
+                  
+                  <!-- Logout Section -->
+                  <div class="logout-form">
+                    <form action="{% url 'accounts:logout' %}" method="post">
+                      {% csrf_token %}
+                      <button type="submit" class="logout-btn">
+                        <i class="bi bi-box-arrow-right"></i>Log Out
+                      </button>
+                    </form>
+                  </div>
+                </div>
+              </div>
+            {% else %}
+              <div class="d-flex align-items-center">
+                <a class="btn btn-link me-2" href="{% url 'accounts:login' %}">Log In</a>
+                <a class="btn btn-outline-primary" href="{% url 'accounts:signup' %}">Sign Up</a>
+              </div>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </nav>
+
+    <!-- Messages -->
+    {% if messages %}
+      <div class="container mt-4">
+        {% for message in messages %}
+          <div class="alert-wrapper">
+            <input type="checkbox" id="close-alert-{{ forloop.counter }}" class="alert-checkbox" />
+            <div class="alert alert-{{ message.tags }} alert-dismissible" role="alert">
+              {{ message }}
+              <label for="close-alert-{{ forloop.counter }}" class="alert-close" aria-label="Close">×</label>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    <!-- Main Content -->
+    <div class="content">
+      {% block content %}
+
+      {% endblock %}
+    </div>
+
+    <!-- Footer -->
+    <footer>
+      <div class="container">
+        <span class="footer-copyright">&copy; {% now 'Y' %} ExpoScholar</span>
+        <span class="footer-links">
+          <a href="{% url 'website:about' %}">About</a>
+          <a href="{% url 'website:contact' %}">Contact</a>
+          <a href="{% url 'website:terms' %}">Terms</a>
+          <a href="{% url 'website:privacy' %}">Privacy</a>
+        </span>
+      </div>
+    </footer>
+
+    <!-- No JavaScript - Pure HTML5/CSS implementation -->
+    {% block extra_js %}
+
+    {% endblock %}
+  </body>
+</html>

@@ -1,0 +1,325 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}
+  {{ title }} - ExpoScholar
+{% endblock %}
+
+{% block extra_css %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'website/css/item_form.css' %}">
+  <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" rel="stylesheet" />
+{% endblock %}
+
+{% block content %}
+  <div class="container py-5">
+    <div class="row">
+      <div class="col-md-8 mx-auto">
+        <div class="card shadow-sm">
+          <div class="card-header bg-white py-3">
+            <div class="d-flex justify-content-between align-items-center">
+              <h1 class="h3 mb-0">{{ title }}</h1>
+              {% if booth %}
+                <div>
+                  <a href="{% url 'exposcholar:booth_detail' pk=booth.pk %}" class="btn btn-outline-secondary me-2"><i class="bi bi-arrow-left me-2"></i>Back to Booth</a>
+                  <a href="{% url 'exposcholar:search' %}" class="btn btn-outline-primary"><i class="bi bi-search me-2"></i>Search</a>
+                </div>
+              {% elif item %}
+                <div>
+                  <a href="{% url 'exposcholar:item_detail' pk=item.pk %}" class="btn btn-outline-secondary me-2"><i class="bi bi-arrow-left me-2"></i>Back to Item</a>
+                  <a href="{% url 'exposcholar:search' %}" class="btn btn-outline-primary"><i class="bi bi-search me-2"></i>Search</a>
+                </div>
+              {% endif %}
+            </div>
+          </div>
+          <div class="card-body p-4">
+            {% if messages %}
+              <div class="messages mb-4">
+                {% for message in messages %}
+                  <div class="alert-wrapper">
+                    <input type="checkbox" id="close-alert-{{ forloop.counter }}" class="alert-checkbox" />
+                    <div class="alert alert-{{ message.tags }} alert-dismissible" role="alert">
+                      {{ message }}
+                      <label for="close-alert-{{ forloop.counter }}" class="alert-close" aria-label="Close">×</label>
+                    </div>
+                  </div>
+                {% endfor %}
+              </div>
+            {% endif %}
+
+            <form method="post" enctype="multipart/form-data" novalidate id="itemForm">
+              {% csrf_token %}
+
+              {% if form.non_field_errors %}
+                <div class="alert alert-danger" role="alert">
+                  {% for error in form.non_field_errors %}
+                    {{ error }}
+                  {% endfor %}
+                </div>
+              {% endif %}
+
+              <div class="mb-3">
+                <label for="{{ form.image.id_for_label }}" class="form-label">{{ form.image.label }}</label>
+
+                <!-- Camera Capture UI -->
+                <div class="card mb-3">
+                  <div class="card-body p-2">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                      <span class="text-muted small">Take a photo or select an image file</span>
+                      <button type="button" id="toggleCameraBtn" class="btn btn-sm btn-outline-primary"><i class="bi bi-camera-fill me-1"></i>Open Camera</button>
+                    </div>
+                    <div id="cameraContainer" class="mb-3 d-none">
+                      <div class="ratio ratio-4x3 mb-2 bg-light rounded">
+                        <video id="cameraFeed" class="rounded" autoplay playsinline></video>
+                      </div>
+                      <div class="d-flex justify-content-between">
+                        <button type="button" id="switchCameraBtn" class="btn btn-sm btn-secondary"><i class="bi bi-arrow-repeat me-1"></i>Switch Camera</button>
+                        <button type="button" id="captureBtn" class="btn btn-sm btn-success"><i class="bi bi-camera-fill me-1"></i>Capture Photo</button>
+                      </div>
+                    </div>
+                    <div id="previewContainer" class="text-center mb-2 d-none">
+                      <canvas id="photoCanvas" class="img-fluid rounded mb-2 border"></canvas>
+                      <div class="d-flex justify-content-between">
+                        <button type="button" id="retakeBtn" class="btn btn-sm btn-secondary"><i class="bi bi-arrow-counterclockwise me-1"></i>Retake</button>
+                        <button type="button" id="acceptBtn" class="btn btn-sm btn-success"><i class="bi bi-check-lg me-1"></i>Use This Photo</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Hidden file input -->
+                {{ form.image }}
+
+                {% if form.image.errors %}
+                  <div class="invalid-feedback d-block">
+                    {% for error in form.image.errors %}
+                      {{ error }}
+                    {% endfor %}
+                  </div>
+                {% endif %}
+                {% if form.instance.image %}
+                  <div class="mt-2">
+                    <img src="{{ form.instance.image.url }}" alt="Current Item Image" class="img-thumbnail" style="max-height: 150px;" />
+                  </div>
+                {% endif %}
+              </div>
+
+              <div class="mb-3">
+                <label for="{{ form.title.id_for_label }}" class="form-label">{{ form.title.label }}</label>
+                {{ form.title }}
+                {% if form.title.errors %}
+                  <div class="invalid-feedback d-block">
+                    {% for error in form.title.errors %}
+                      {{ error }}
+                    {% endfor %}
+                  </div>
+                {% endif %}
+              </div>
+
+              <div class="mb-3">
+                <label for="{{ form.unit_price.id_for_label }}" class="form-label">{{ form.unit_price.label }}</label>
+                {{ form.unit_price }}
+                {% if form.unit_price.errors %}
+                  <div class="invalid-feedback d-block">
+                    {% for error in form.unit_price.errors %}
+                      {{ error }}
+                    {% endfor %}
+                  </div>
+                {% endif %}
+              </div>
+
+              <div class="mb-3">
+                <label for="{{ form.min_order_quantity.id_for_label }}" class="form-label">{{ form.min_order_quantity.label }}</label>
+                {{ form.min_order_quantity }}
+                {% if form.min_order_quantity.errors %}
+                  <div class="invalid-feedback d-block">
+                    {% for error in form.min_order_quantity.errors %}
+                      {{ error }}
+                    {% endfor %}
+                  </div>
+                {% endif %}
+              </div>
+
+              <div class="card mb-4">
+                <div class="card-header bg-light">
+                  <h5 class="mb-0 h6">Item Dimensions (Optional)</h5>
+                </div>
+                <div class="card-body">
+                  <div class="row">
+                    <div class="col-md-4">
+                      <div class="mb-3">
+                        <label for="{{ form.length.id_for_label }}" class="form-label">{{ form.length.label }}</label>
+                        {{ form.length }}
+                        {% if form.length.errors %}
+                          <div class="invalid-feedback d-block">
+                            {% for error in form.length.errors %}
+                              {{ error }}
+                            {% endfor %}
+                          </div>
+                        {% endif %}
+                      </div>
+                    </div>
+                    <div class="col-md-4">
+                      <div class="mb-3">
+                        <label for="{{ form.width.id_for_label }}" class="form-label">{{ form.width.label }}</label>
+                        {{ form.width }}
+                        {% if form.width.errors %}
+                          <div class="invalid-feedback d-block">
+                            {% for error in form.width.errors %}
+                              {{ error }}
+                            {% endfor %}
+                          </div>
+                        {% endif %}
+                      </div>
+                    </div>
+                    <div class="col-md-4">
+                      <div class="mb-3">
+                        <label for="{{ form.height.id_for_label }}" class="form-label">{{ form.height.label }}</label>
+                        {{ form.height }}
+                        {% if form.height.errors %}
+                          <div class="invalid-feedback d-block">
+                            {% for error in form.height.errors %}
+                              {{ error }}
+                            {% endfor %}
+                          </div>
+                        {% endif %}
+                      </div>
+                    </div>
+                  </div>
+                  <div class="mb-3">
+                    <label for="{{ form.weight.id_for_label }}" class="form-label">{{ form.weight.label }}</label>
+                    {{ form.weight }}
+                    {% if form.weight.errors %}
+                      <div class="invalid-feedback d-block">
+                        {% for error in form.weight.errors %}
+                          {{ error }}
+                        {% endfor %}
+                      </div>
+                    {% endif %}
+                  </div>
+                  <div class="mb-3">
+                    <label for="{{ form.package_volume.id_for_label }}" class="form-label">CBM (M³)</label>
+                    {{ form.package_volume }}
+                    {% if form.package_volume.errors %}
+                      <div class="invalid-feedback d-block">
+                        {% for error in form.package_volume.errors %}
+                          {{ error }}
+                        {% endfor %}
+                      </div>
+                    {% endif %}
+                  </div>
+                  <div class="mb-3">
+                    <label for="{{ form.pieces_per_box.id_for_label }}" class="form-label">
+                      {{ form.pieces_per_box.label }} <span class="text-danger">*</span>
+                    </label>
+                    {{ form.pieces_per_box }}
+                    {% if form.pieces_per_box.errors %}
+                      <div class="invalid-feedback d-block">
+                        {% for error in form.pieces_per_box.errors %}
+                          {{ error }}
+                        {% endfor %}
+                      </div>
+                    {% endif %}
+                  </div>
+                  <small class="text-muted">
+                    Note: All dimension fields must be provided together or left blank.
+                    If dimensions are provided, package volume must be equal to or greater than the calculated volume.
+                  </small>
+                </div>
+              </div>
+
+              <div class="mb-3">
+                <label for="{{ form.description.id_for_label }}" class="form-label">{{ form.description.label }}</label>
+                {{ form.description }}
+                {% if form.description.errors %}
+                  <div class="invalid-feedback d-block">
+                    {% for error in form.description.errors %}
+                      {{ error }}
+                    {% endfor %}
+                  </div>
+                {% endif %}
+              </div>
+
+              <div class="mb-4">
+                <label for="{{ form.notes.id_for_label }}" class="form-label">{{ form.notes.label }}</label>
+                {{ form.notes }}
+                {% if form.notes.errors %}
+                  <div class="invalid-feedback d-block">
+                    {% for error in form.notes.errors %}
+                      {{ error }}
+                    {% endfor %}
+                  </div>
+                {% endif %}
+              </div>
+
+              <div class="mb-3">
+                <label for="{{ form.category_names.id_for_label }}" class="form-label">{{ form.category_names.label }}</label>
+                {{ form.category_names }}
+                {% if form.category_names.help_text %}
+                  <div class="form-text">{{ form.category_names.help_text }}</div>
+                {% endif %}
+                {% if form.category_names.errors %}
+                  <div class="invalid-feedback d-block">
+                    {% for error in form.category_names.errors %}
+                      {{ error }}
+                    {% endfor %}
+                  </div>
+                {% endif %}
+              </div>
+
+              <div class="d-flex justify-content-between">
+                {% if item %}
+                  <a href="{% url 'exposcholar:item_detail' pk=item.pk %}" class="btn btn-outline-secondary">Cancel</a>
+                {% else %}
+                  <a href="{% url 'exposcholar:booth_detail' pk=booth.pk %}" class="btn btn-outline-secondary">Cancel</a>
+                {% endif %}
+                <button type="submit" class="btn btn-primary"><i class="bi bi-save me-2"></i>Save Item</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+{% endblock %}
+
+{% block extra_js %}
+  {{ block.super }}
+  <script src="{% static 'website/js/item_form.js' %}"></script>
+  <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', function() {
+      // Initialize Select2 for category selection
+      $('.select2-tags').select2({
+        theme: 'bootstrap-5',
+        tags: true,
+        tokenSeparators: [','],
+        ajax: {
+          url: '{% url "exposcholar:category_list" %}',
+          dataType: 'json',
+          delay: 250,
+          data: function(params) {
+            return {
+              q: params.term,
+              format: 'json'
+            };
+          },
+          processResults: function(data) {
+            return {
+              results: data.categories.map(function(category) {
+                return {
+                  id: category.name,
+                  text: category.name
+                };
+              })
+            };
+          },
+          cache: true
+        },
+        placeholder: $(this).data('placeholder'),
+        allowClear: true
+      });
+    });
+  </script>
+{% endblock %}

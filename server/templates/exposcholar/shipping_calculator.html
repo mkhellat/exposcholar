@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Shipping Calculator{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+    <div class="row mb-4">
+        <div class="col-md-6">
+            <h1>Shipping Calculator</h1>
+            <p class="text-muted">Check shipping rates between countries</p>
+        </div>
+        <div class="col-md-6 text-end">
+            <a href="{% url 'exposcholar:marketplace' %}" class="btn btn-outline-secondary">
+                <i class="bi bi-arrow-left"></i> Back to Marketplace
+            </a>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-body">
+                    <h5 class="card-title mb-3">Calculate Shipping</h5>
+                    <form method="post">
+                        {% csrf_token %}
+                        
+                        <div class="mb-3">
+                            <label for="{{ form.origin_country.id_for_label }}" class="form-label">Origin Country</label>
+                            {{ form.origin_country }}
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label for="{{ form.destination_country.id_for_label }}" class="form-label">Destination Country</label>
+                            {{ form.destination_country }}
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label for="{{ form.container_type.id_for_label }}" class="form-label">Container Type (Optional)</label>
+                            {{ form.container_type }}
+                            <div class="form-text">Leave blank to see all container types</div>
+                        </div>
+                        
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-calculator"></i> Calculate
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6">
+            {% if shipping_rates %}
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="card-title mb-0">Shipping Rates</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-striped">
+                                <thead>
+                                    <tr>
+                                        <th>Container Type</th>
+                                        <th>Volume (m³)</th>
+                                        <th>Cost</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for rate in shipping_rates %}
+                                        <tr>
+                                            <td>{{ rate.container_type.name }}</td>
+                                            <td>{{ rate.container_type.volume }}</td>
+                                            <td>
+                                                <span class="fw-bold">${{ rate.cost }}</span>
+                                            </td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="card-footer">
+                        <p class="small text-muted mb-0">
+                            From {{ shipping_rates.0.origin_country.name }} to {{ shipping_rates.0.destination_country.name }}
+                        </p>
+                    </div>
+                </div>
+            {% elif request.method == 'POST' %}
+                <div class="alert alert-warning">
+                    <i class="bi bi-exclamation-triangle"></i> No shipping rates found for the selected countries and container type.
+                </div>
+            {% else %}
+                <div class="card">
+                    <div class="card-body">
+                        <h5 class="card-title">Shipping Information</h5>
+                        <p class="card-text">Select origin and destination countries to see available shipping rates.</p>
+                        <div class="alert alert-info">
+                            <h6><i class="bi bi-info-circle"></i> Tips for efficient shipping:</h6>
+                            <ul class="mb-0">
+                                <li>Larger containers usually have better cost per cubic meter</li>
+                                <li>Consider combining orders to maximize container space</li>
+                                <li>Some routes may have limited container options</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %} 

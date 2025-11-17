@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Item Edit Protected - {{ item.title|default:"Untitled Item" }}{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="row">
+        <div class="col-md-8 mx-auto">
+            <!-- Header -->
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h2>
+                    <i class="fas fa-lock text-warning me-2"></i>
+                    Item Edit Protected
+                </h2>
+                <a href="{% url 'exposcholar:booth_detail' pk=booth.pk %}" class="btn btn-outline-secondary">
+                    <i class="fas fa-arrow-left me-1"></i> Back to Booth
+                </a>
+            </div>
+
+            <!-- Alert -->
+            <div class="alert alert-warning" role="alert">
+                <h4 class="alert-heading">
+                    <i class="fas fa-exclamation-triangle me-2"></i>
+                    Cannot Edit Item
+                </h4>
+                <p class="mb-0">
+                    This item cannot be edited because it is currently being used in one or more orders. 
+                    To edit this item, you must first remove it from all orders.
+                </p>
+            </div>
+
+            <!-- Item Information -->
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h5 class="mb-0">
+                        <i class="fas fa-box me-2"></i>
+                        Item Information
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <strong>Item ID:</strong> {{ item.id }}<br>
+                            <strong>Title:</strong> {{ item.title|default:"Untitled Item" }}<br>
+                            <strong>Booth:</strong> {{ booth.name }}<br>
+                            <strong>Created:</strong> {{ item.created_at|date:"M d, Y H:i" }}
+                        </div>
+                        <div class="col-md-6">
+                            <strong>Last Modified:</strong> {{ item.last_modified|date:"M d, Y H:i" }}<br>
+                            <strong>Unit Price:</strong> 
+                            {% if item.unit_price %}
+                                ${{ item.unit_price }}
+                            {% else %}
+                                Not set
+                            {% endif %}<br>
+                            <strong>Min Order Qty:</strong> {{ item.min_order_quantity }}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Orders Using This Item -->
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h5 class="mb-0">
+                        <i class="fas fa-shopping-cart me-2"></i>
+                        Orders Using This Item ({{ orders_using_item.count }})
+                    </h5>
+                </div>
+                <div class="card-body">
+                    {% if orders_using_item %}
+                        <div class="table-responsive">
+                            <table class="table table-hover">
+                                <thead>
+                                    <tr>
+                                        <th>Order ID</th>
+                                        <th>Customer</th>
+                                        <th>Status</th>
+                                        <th>Created</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for order in orders_using_item %}
+                                    <tr>
+                                        <td>
+                                            <a href="{% url 'exposcholar:order_detail' pk=order.pk %}" class="text-decoration-none">
+                                                #{{ order.id }}
+                                            </a>
+                                        </td>
+                                        <td>{{ order.user.get_full_name|default:order.user.username }}</td>
+                                        <td>
+                                            <span class="badge {% if order.status == 'open' %}bg-success{% else %}bg-primary{% endif %}">
+                                                {{ order.get_status_display }}
+                                            </span>
+                                        </td>
+                                        <td>{{ order.created_at|date:"M d, Y" }}</td>
+                                        <td>
+                                            <a href="{% url 'exposcholar:order_detail' pk=order.pk %}" class="btn btn-sm btn-outline-primary">
+                                                <i class="fas fa-eye me-1"></i> View
+                                            </a>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% else %}
+                        <p class="text-muted mb-0">No orders are currently using this item.</p>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="card">
+                <div class="card-body">
+                    <h5 class="card-title">
+                        <i class="fas fa-tools me-2"></i>
+                        What would you like to do?
+                    </h5>
+                    <p class="card-text">
+                        To edit this item, you have the following options:
+                    </p>
+                    <div class="d-flex gap-2 flex-wrap">
+                        <a href="{% url 'exposcholar:item_remove_from_orders' pk=item.pk %}" class="btn btn-warning">
+                            <i class="fas fa-trash-alt me-1"></i>
+                            Remove from All Orders & Edit
+                        </a>
+                        <a href="{% url 'exposcholar:item_detail' pk=item.pk %}" class="btn btn-outline-info">
+                            <i class="fas fa-eye me-1"></i>
+                            View Item Details
+                        </a>
+                        <a href="{% url 'exposcholar:booth_detail' pk=booth.pk %}" class="btn btn-outline-secondary">
+                            <i class="fas fa-arrow-left me-1"></i>
+                            Back to Booth
+                        </a>
+                    </div>
+                    <div class="mt-3">
+                        <small class="text-muted">
+                            <i class="fas fa-info-circle me-1"></i>
+                            <strong>Note:</strong> Removing this item from orders will affect the order totals and may impact customers who have already placed orders. 
+                            Consider contacting affected customers before making this change.
+                        </small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

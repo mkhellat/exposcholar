@@ -1,0 +1,1070 @@
+{% extends 'base.html' %}
+{% load static %}
+{% load video_filters %}
+
+{% block title %}
+  {% if booth.title %}
+    {{ booth.title }}
+  {% else %}
+    Booth #{{ booth.id }}
+  {% endif %} - ExpoScholar
+{% endblock %}
+
+{% block content %}
+  <div class="container py-5">
+
+    <div class="row">
+      <!-- Actions Sidebar - Show first on mobile, side on desktop -->
+      <div class="col-md-4 order-md-2 mb-4">
+        <div class="quick-actions-card sticky-top">
+          <div class="quick-actions-header">
+            <h2 class="quick-actions-title"><i class="bi bi-list-task"></i>Quick Actions</h2>
+          </div>
+          <div class="quick-actions-list">
+            <a href="{% url 'exposcholar:booth_list' %}" class="quick-action-item">
+              <i class="bi bi-arrow-left"></i>
+              <span>Back to My Booths</span>
+            </a>
+            <a href="{% url 'exposcholar:contact_create' booth_pk=booth.pk %}" class="quick-action-item">
+              <i class="bi bi-person-plus"></i>
+              <span>Add Contact</span>
+            </a>
+            <a href="{% url 'exposcholar:item_create' booth_pk=booth.pk %}" class="quick-action-item">
+              <i class="bi bi-plus-circle"></i>
+              <span>Add Item</span>
+            </a>
+            <a href="{% url 'exposcholar:booth_update' pk=booth.pk %}" class="quick-action-item">
+              <i class="bi bi-pencil"></i>
+              <span>Edit Booth</span>
+            </a>
+            <a href="{% url 'exposcholar:booth_delete' pk=booth.pk %}" class="quick-action-item quick-action-danger">
+              <i class="bi bi-trash"></i>
+              <span>Delete Booth</span>
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Main Content -->
+      <div class="col-md-8 order-md-1">
+        <!-- Booth Media Carousel -->
+        <div class="card shadow-sm mb-4">
+          {% if booth.images.exists or booth.videos.exists %}
+            <!-- Main Media Display -->
+            <div class="text-center mb-3 booth-media-header">
+              <div id="mainMediaContainer" class="booth-main-media-container">
+                <!-- Primary media will be displayed here -->
+                {% if booth.primary_image %}
+                  <img id="mainBoothMedia" 
+                       src="{{ booth.primary_image.image.url }}" 
+                       class="img-fluid rounded shadow booth-main-media" 
+                       alt="Booth Media" 
+                       data-media-type="image"
+                       data-bs-toggle="modal" 
+                       data-bs-target="#boothImageModal" 
+                       data-image-url="{{ booth.primary_image.image.url }}" />
+                {% elif booth.primary_video %}
+                  <video id="mainBoothMedia" 
+                         controls 
+                         class="rounded shadow booth-main-media booth-main-video" 
+                         data-media-type="video">
+                    <source src="{{ booth.primary_video.video.url }}" type="{{ booth.primary_video.video.url|video_mime_type }}">
+                    Your browser does not support the video tag.
+                  </video>
+                {% elif booth.images.first %}
+                  <img id="mainBoothMedia" 
+                       src="{{ booth.images.first.image.url }}" 
+                       class="img-fluid rounded shadow booth-main-media" 
+                       alt="Booth Media" 
+                       data-media-type="image"
+                       data-bs-toggle="modal" 
+                       data-bs-target="#boothImageModal" 
+                       data-image-url="{{ booth.images.first.image.url }}" />
+                {% elif booth.videos.first %}
+                  <video id="mainBoothMedia" 
+                         controls 
+                         class="rounded shadow booth-main-media booth-main-video" 
+                         data-media-type="video">
+                    <source src="{{ booth.videos.first.video.url }}" type="{{ booth.videos.first.video.url|video_mime_type }}">
+                    Your browser does not support the video tag.
+                  </video>
+                {% endif %}
+              </div>
+            </div>
+            
+            <!-- Unified Media Thumbnail Gallery -->
+            {% if booth.images.count > 0 or booth.videos.count > 0 %}
+              <div class="d-flex justify-content-center flex-wrap gap-2 mb-3 px-3">
+                <!-- Image Thumbnails -->
+                {% for image in booth.images.all %}
+                  <div class="position-relative media-thumbnail booth-media-thumbnail" 
+                       data-media-type="image"
+                       data-media-url="{{ image.image.url }}"
+                       data-is-primary="{{ image.is_primary }}"
+                       data-bs-toggle="tooltip" 
+                       title="{% if image.is_primary %}Primary Image{% else %}Image {{ forloop.counter }}{% endif %}">
+                    <img src="{{ image.image.url }}" 
+                         class="rounded border {% if image.is_primary %}border-primary border-3{% else %}border-light{% endif %} booth-thumbnail-img" 
+                         alt="Image {{ forloop.counter }}" />
+                    <div class="position-absolute top-0 start-0 m-1">
+                      <span class="badge bg-dark bg-opacity-75 booth-media-badge-small">
+                        <i class="bi bi-image"></i>
+                      </span>
+                    </div>
+                    {% if image.is_primary %}
+                      <div class="position-absolute top-0 end-0 m-1">
+                        <span class="badge bg-primary booth-media-badge-star">★</span>
+                      </div>
+                    {% endif %}
+                  </div>
+                {% endfor %}
+                
+                <!-- Video Thumbnails -->
+                {% for video in booth.videos.all %}
+                  <div class="position-relative media-thumbnail booth-media-thumbnail" 
+                       data-media-type="video"
+                       data-media-url="{{ video.video.url }}"
+                       data-is-primary="{{ video.is_primary }}"
+                       data-video-title="{{ video.title|default:'' }}"
+                       data-bs-toggle="tooltip" 
+                       title="{% if video.is_primary %}Primary Video{% else %}Video {{ forloop.counter }}{% endif %}">
+                    <video class="rounded border {% if video.is_primary %}border-primary border-3{% else %}border-light{% endif %} booth-thumbnail-video">
+                      <source src="{{ video.video.url }}" type="{{ video.video.url|video_mime_type }}">
+                    </video>
+                    <div class="position-absolute top-50 start-50 translate-middle">
+                      <span class="badge bg-dark bg-opacity-75 booth-media-badge-play">
+                        <i class="bi bi-play-circle-fill"></i>
+                      </span>
+                    </div>
+                    <div class="position-absolute top-0 start-0 m-1">
+                      <span class="badge bg-dark bg-opacity-75 booth-media-badge-small">
+                        <i class="bi bi-camera-video"></i>
+                      </span>
+                    </div>
+                    {% if video.is_primary %}
+                      <div class="position-absolute top-0 end-0 m-1">
+                        <span class="badge bg-primary booth-media-badge-star">★</span>
+                      </div>
+                    {% endif %}
+                  </div>
+                {% endfor %}
+              </div>
+            {% endif %}
+          {% else %}
+            <div class="booth-no-media-placeholder">
+              <div class="text-center">
+                <i class="bi bi-camera text-muted booth-no-media-icon"></i>
+                <p class="text-muted mt-2">No media available</p>
+              </div>
+            </div>
+          {% endif %}
+
+          <div class="card-body">
+            <div class="d-flex justify-content-between align-items-start mb-3">
+              <h1 class="h3 card-title mb-0">
+                {% if booth.title %}
+                  {{ booth.title }}
+                {% else %}
+                  Booth #{{ booth.id }}
+                {% endif %}
+              </h1>
+              <div>
+                <a href="{% url 'exposcholar:booth_update' pk=booth.pk %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-pencil me-1"></i>Edit</a>
+                <a href="{% url 'exposcholar:booth_delete' pk=booth.pk %}" class="btn btn-outline-danger btn-sm ms-1"><i class="bi bi-trash me-1"></i>Delete</a>
+              </div>
+            </div>
+
+            <p class="text-muted mb-2">
+              <i class="bi bi-calendar me-1"></i>Created on {{ booth.created_at|date:'F d, Y' }} at {{ booth.created_at|time:'g:i A' }}
+            </p>
+
+            <!-- Event Details -->
+            {% if booth.booth_number or booth.hall or booth.event_name or booth.event_date %}
+              <div class="mt-4">
+                <h5 class="mb-3"><i class="bi bi-calendar-event me-2"></i>Event Details</h5>
+                <div class="mb-3">
+                  {% if booth.booth_number %}
+                    <p class="mb-2">
+                      <strong>Booth Number:</strong> {{ booth.booth_number }}
+                    </p>
+                  {% endif %}
+                  {% if booth.hall %}
+                    <p class="mb-2">
+                      <strong>Hall:</strong> {{ booth.hall }}
+                    </p>
+                  {% endif %}
+                  {% if booth.event_name %}
+                    <p class="mb-2">
+                      <strong>Event Name:</strong> {{ booth.event_name }}
+                    </p>
+                  {% endif %}
+                  {% if booth.event_date %}
+                    <p class="mb-2">
+                      <strong>Event Date:</strong> {{ booth.event_date|date:'F d, Y' }}
+                    </p>
+                  {% endif %}
+                </div>
+              </div>
+            {% endif %}
+
+            <!-- Location Information -->
+            {% if booth.address or booth.city or booth.state or booth.postal_code or booth.country %}
+              <div class="mt-4">
+                <h5 class="mb-3"><i class="bi bi-geo-alt me-2"></i>Address</h5>
+                <div class="mb-3">
+                  <p class="mb-0 booth-address-text">{% if booth.address %}{{ booth.address }}
+{% endif %}{% if booth.city or booth.state %}{{ booth.city }}{% if booth.city and booth.state %}, {% endif %}{{ booth.state }}
+{% endif %}{% if booth.country or booth.postal_code %}{{ booth.country }}{% if booth.country and booth.postal_code %} {% endif %}{{ booth.postal_code }}{% endif %}</p>
+                </div>
+              </div>
+            {% endif %}
+
+            <!-- Contact Information -->
+            {% if booth.phone or booth.website %}
+              <div class="mt-4">
+                <h5 class="mb-3"><i class="bi bi-building me-2"></i>Contact Information</h5>
+                <div class="mb-3">
+                  {% if booth.phone %}
+                    <p class="mb-2">
+                      <i class="bi bi-telephone me-2"></i><a href="tel:{{ booth.phone }}" class="text-decoration-none">{{ booth.phone }}</a>
+                    </p>
+                  {% endif %}
+                  
+                  {% if booth.website %}
+                    <p class="mb-2">
+                      <i class="bi bi-globe me-2"></i><a href="{{ booth.website }}" target="_blank" rel="noopener" class="text-decoration-none">{{ booth.website }}</a>
+                    </p>
+                  {% endif %}
+                </div>
+              </div>
+            {% endif %}
+
+            {% if booth.notes %}
+              <div class="mt-4">
+                <h5 class="mb-3">Additional Notes</h5>
+                <p class="mb-0">{{ booth.notes|linebreaks }}</p>
+              </div>
+            {% endif %}
+          </div>
+        </div>
+
+        <!-- Contacts Section -->
+        <div class="booth-section-card mb-4">
+          <div class="booth-section-header">
+            <div class="d-flex align-items-center">
+              <i class="bi bi-people me-2"></i>
+              <h2 class="h5 mb-0">Contact Persons</h2>
+            </div>
+            <a href="{% url 'exposcholar:contact_create' booth_pk=booth.pk %}" class="btn btn-outline-primary btn-sm">
+              <i class="bi bi-person-plus me-1"></i>Add Contact
+            </a>
+          </div>
+          <div class="booth-section-body">
+            {% if booth.contacts.exists %}
+              <div class="contact-list">
+                {% for contact in booth.contacts.all %}
+                  <div class="contact-item">
+                    <div class="contact-info">
+                      <div class="contact-header">
+                        <h6 class="contact-name">
+                          {{ contact.first_name }} {{ contact.last_name }}
+                        </h6>
+                        {% if contact.is_primary %}
+                          <span class="contact-badge-primary">Primary</span>
+                        {% endif %}
+                      </div>
+                      {% if contact.position %}
+                        <div class="contact-position">
+                          <i class="bi bi-briefcase me-1"></i>{{ contact.position }}
+                        </div>
+                      {% endif %}
+                      <div class="contact-details">
+                        <a href="mailto:{{ contact.email }}" class="contact-detail-item">
+                          <i class="bi bi-envelope me-1"></i>{{ contact.email }}
+                        </a>
+                        {% if contact.phone %}
+                          <div class="contact-detail-item">
+                            <i class="bi bi-telephone me-1"></i>{{ contact.phone }}
+                          </div>
+                        {% endif %}
+                      </div>
+                    </div>
+                    <div class="contact-actions">
+                      <a href="{% url 'exposcholar:contact_update' pk=contact.pk %}" class="btn btn-sm btn-outline-secondary">
+                        <i class="bi bi-pencil"></i>
+                      </a>
+                      <a href="{% url 'exposcholar:contact_delete' pk=contact.pk %}" class="btn btn-sm btn-outline-danger ms-1">
+                        <i class="bi bi-trash"></i>
+                      </a>
+                    </div>
+                  </div>
+                {% endfor %}
+              </div>
+            {% else %}
+              <div class="booth-section-empty">
+                <i class="bi bi-people text-muted"></i>
+                <p class="mt-3 mb-4">No contacts added yet for this booth.</p>
+                <a href="{% url 'exposcholar:contact_create' booth_pk=booth.pk %}" class="btn btn-outline-primary">
+                  <i class="bi bi-person-plus me-2"></i>Add First Contact
+                </a>
+              </div>
+            {% endif %}
+          </div>
+        </div>
+
+        <!-- Items Section -->
+        <div class="booth-section-card">
+          <div class="booth-section-header">
+            <div class="d-flex align-items-center">
+              <i class="bi bi-box-seam me-2"></i>
+              <h2 class="h5 mb-0">Items <span class="booth-section-count">({{ items.count }})</span></h2>
+            </div>
+            <a href="{% url 'exposcholar:item_create' booth_pk=booth.pk %}" class="btn btn-outline-primary btn-sm">
+              <i class="bi bi-plus-circle me-1"></i>Add Item
+            </a>
+          </div>
+
+          <div class="booth-section-body">
+            <!-- Item Search Form -->
+            <div class="items-search-form mb-4">
+              <form method="get" action="{% url 'exposcholar:booth_detail' pk=booth.pk %}" class="d-flex">
+                <input type="text" name="q" class="form-control me-2" placeholder="Search items..." value="{{ query|default:'' }}" />
+                <button type="submit" class="btn btn-primary">
+                  <i class="bi bi-search me-1"></i>Search
+                </button>
+              </form>
+              {% if query %}
+                <div class="search-results-info mt-2">
+                  <small class="text-muted">Search results for: <strong>{{ query }}</strong></small>
+                  <a href="{% url 'exposcholar:booth_detail' pk=booth.pk %}" class="ms-2 small">Clear</a>
+                </div>
+              {% endif %}
+            </div>
+
+            {% if items %}
+              <div class="items-grid">
+                {% for item in items %}
+                  <div class="item-card">
+                    <a href="{% url 'exposcholar:item_detail' pk=item.pk %}" class="item-card-image-link">
+                      {% if item.primary_image %}
+                        <img src="{{ item.primary_image.image.url }}" class="item-card-image" alt="Item Photo" />
+                      {% else %}
+                        <div class="item-card-image-placeholder">
+                          <i class="bi bi-box"></i>
+                        </div>
+                      {% endif %}
+                    </a>
+                    <div class="item-card-body">
+                      <h5 class="item-card-title">
+                        <a href="{% url 'exposcholar:item_detail' pk=item.pk %}">{{ item.title|default:"Untitled Item" }}</a>
+                      </h5>
+                      <div class="item-card-details">
+                        <div class="item-detail-row">
+                          <span class="item-detail-label">Price:</span>
+                          <span class="item-detail-value">${{ item.unit_price }}</span>
+                        </div>
+                        {% if item.min_order_quantity %}
+                          <div class="item-detail-row">
+                            <span class="item-detail-label">MOQ:</span>
+                            <span class="item-detail-value">{{ item.min_order_quantity }}</span>
+                          </div>
+                        {% endif %}
+                        {% if item.package_volume %}
+                          <div class="item-detail-row">
+                            <span class="item-detail-label">CBM:</span>
+                            <span class="item-detail-value">{{ item.package_volume }} m³</span>
+                          </div>
+                        {% endif %}
+                      </div>
+                      {% if item.categories.all %}
+                        <div class="item-card-categories">
+                          {% for category in item.categories.all %}
+                            <span class="item-category-badge">{{ category.name }}</span>
+                          {% endfor %}
+                        </div>
+                      {% endif %}
+                    </div>
+                    <div class="item-card-footer">
+                      <a href="{% url 'exposcholar:item_detail' pk=item.pk %}" class="btn btn-sm btn-outline-primary">
+                        <i class="bi bi-eye me-1"></i>View
+                      </a>
+                      <div class="item-card-actions">
+                        <a href="{% url 'exposcholar:item_update' pk=item.pk %}" class="btn btn-sm btn-outline-secondary">
+                          <i class="bi bi-pencil"></i>
+                        </a>
+                        <a href="{% url 'exposcholar:item_delete' pk=item.pk %}" class="btn btn-sm btn-outline-danger ms-1">
+                          <i class="bi bi-trash"></i>
+                        </a>
+                      </div>
+                    </div>
+                  </div>
+                {% endfor %}
+              </div>
+            {% else %}
+              <div class="booth-section-empty">
+                <i class="bi bi-box-seam text-muted"></i>
+                <p class="mt-3 mb-4">
+                  {% if query %}
+                    No items found matching "{{ query }}".
+                  {% else %}
+                    No items added yet for this booth.
+                  {% endif %}
+                </p>
+                {% if query %}
+                  <a href="{% url 'exposcholar:booth_detail' pk=booth.pk %}" class="btn btn-outline-primary me-2">
+                    <i class="bi bi-arrow-left me-2"></i>Show All Items
+                  </a>
+                {% endif %}
+                <a href="{% url 'exposcholar:item_create' booth_pk=booth.pk %}" class="btn btn-outline-primary">
+                  <i class="bi bi-plus-circle me-2"></i>Add{% if not query %}First {% endif %}Item
+                </a>
+              </div>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Booth Image Modal -->
+  <div class="modal fade" id="boothImageModal" tabindex="-1" aria-labelledby="boothImageModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="width: 70vw; max-width: none;">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title" id="boothImageModalLabel">Booth Image</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body text-center d-flex align-items-center justify-content-center p-0 position-relative">
+          <!-- Previous Button -->
+          <button type="button" class="btn btn-dark position-absolute start-0 top-50 translate-middle-y ms-3" id="prevBoothImage" style="z-index: 10; opacity: 0.8;">
+            <i class="bi bi-chevron-left fs-3"></i>
+          </button>
+          
+          <!-- Image -->
+          <img id="boothModalImage" src="" class="img-fluid" alt="Full size booth image" style="max-height: 70vh; max-width: 100%; object-fit: contain;" />
+          
+          <!-- Next Button -->
+          <button type="button" class="btn btn-dark position-absolute end-0 top-50 translate-middle-y me-3" id="nextBoothImage" style="z-index: 10; opacity: 0.8;">
+            <i class="bi bi-chevron-right fs-3"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Booth Video Modal -->
+  <div class="modal fade" id="boothVideoModal" tabindex="-1" aria-labelledby="boothVideoModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title" id="boothVideoModalLabel">Booth Video</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body text-center p-0">
+          <video id="boothModalVideo" controls class="w-100" style="max-height: 70vh;">
+            <source id="boothModalVideoSource" src="">
+            Your browser does not support the video tag.
+          </video>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bootstrap JS Bundle (required for tooltips and modals) -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js" integrity="sha384-geWF76RCwLtnZ8qwWowPQNguL3RmwHVBC9FhGdlKrxdiJJigb/j/68SIy3Te4Bkz" crossorigin="anonymous"></script>
+
+  <script>
+    let currentMediaIndex = 0;
+    let allMedia = [];
+
+    // Helper function to get video MIME type from URL
+    function getVideoMimeType(url) {
+      if (!url) return 'video/mp4';
+      const urlLower = url.toLowerCase();
+      if (urlLower.endsWith('.mkv')) return 'video/x-matroska';
+      if (urlLower.endsWith('.webm')) return 'video/webm';
+      if (urlLower.endsWith('.mov')) return 'video/quicktime';
+      if (urlLower.endsWith('.avi')) return 'video/x-msvideo';
+      if (urlLower.endsWith('.m4v')) return 'video/x-m4v';
+      return 'video/mp4'; // Default
+    }
+
+    function switchMainMedia(thumbnailElement) {
+      const mediaType = thumbnailElement.getAttribute('data-media-type');
+      const mediaUrl = thumbnailElement.getAttribute('data-media-url');
+      const mainContainer = document.getElementById('mainMediaContainer');
+      
+      // Stop any playing video in main display
+      const currentMainMedia = document.getElementById('mainBoothMedia');
+      if (currentMainMedia && currentMainMedia.tagName === 'VIDEO') {
+        currentMainMedia.pause();
+      }
+      
+      // Create new media element
+      let newMediaElement;
+      if (mediaType === 'image') {
+        newMediaElement = document.createElement('img');
+        newMediaElement.id = 'mainBoothMedia';
+        newMediaElement.src = mediaUrl;
+        newMediaElement.setAttribute('data-media-type', 'image');
+        newMediaElement.setAttribute('data-bs-toggle', 'modal');
+        newMediaElement.setAttribute('data-bs-target', '#boothImageModal');
+        newMediaElement.setAttribute('data-image-url', mediaUrl);
+        newMediaElement.className = 'img-fluid rounded shadow booth-main-media';
+        newMediaElement.alt = 'Booth Media';
+      } else if (mediaType === 'video') {
+        newMediaElement = document.createElement('video');
+        newMediaElement.id = 'mainBoothMedia';
+        newMediaElement.controls = true;
+        newMediaElement.className = 'rounded shadow booth-main-media booth-main-video';
+        newMediaElement.setAttribute('data-media-type', 'video');
+        
+        const source = document.createElement('source');
+        source.src = mediaUrl;
+        const mimeType = getVideoMimeType(mediaUrl);
+        source.type = mimeType;
+        newMediaElement.appendChild(source);
+      }
+      
+      // Replace main media
+      mainContainer.innerHTML = '';
+      mainContainer.appendChild(newMediaElement);
+      
+      // Update thumbnail borders - remove old highlighting
+      document.querySelectorAll('.media-thumbnail img, .media-thumbnail video').forEach(el => {
+        el.classList.remove('border-primary', 'border-3');
+        el.classList.add('border-light');
+      });
+      
+      // Highlight selected thumbnail
+      thumbnailElement.classList.remove('border-light');
+      thumbnailElement.classList.add('border-primary', 'border-3');
+      
+      // Update modal if it's an image or video
+      if (mediaType === 'image') {
+        const modalImage = document.getElementById('boothModalImage');
+        if (modalImage) {
+          modalImage.src = mediaUrl;
+        }
+      } else if (mediaType === 'video') {
+        setBoothModalVideo(mediaUrl);
+      }
+    }
+
+    function setBoothModalImage(imageUrl) {
+      const modalImage = document.getElementById('boothModalImage');
+      if (modalImage) {
+        modalImage.src = imageUrl;
+      }
+    }
+
+    function setBoothModalVideo(videoUrl) {
+      const modalVideoSource = document.getElementById('boothModalVideoSource');
+      const modalVideo = document.getElementById('boothModalVideo');
+      if (modalVideoSource && modalVideo) {
+        modalVideoSource.src = videoUrl;
+        modalVideoSource.type = getVideoMimeType(videoUrl);
+        modalVideo.load(); // Reload video with new source
+      }
+    }
+
+    // Initialize tooltips
+    document.addEventListener('DOMContentLoaded', function() {
+      // Initialize Bootstrap tooltips
+      var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
+      var tooltipList = tooltipTriggerList.map(function (tooltipTriggerEl) {
+        return new bootstrap.Tooltip(tooltipTriggerEl);
+      });
+
+      // Collect all media (images and videos)
+      allMedia = Array.from(document.querySelectorAll('.media-thumbnail img, .media-thumbnail video')).map(el => ({
+        type: el.getAttribute('data-media-type'),
+        url: el.getAttribute('data-media-url'),
+        element: el
+      }));
+      
+      // Add click handlers to thumbnails
+      document.querySelectorAll('.booth-media-thumbnail').forEach(thumbnail => {
+        thumbnail.addEventListener('click', function() {
+          switchMainMedia(this);
+        });
+      });
+      
+      // Add click handler to main image
+      const mainBoothMedia = document.getElementById('mainBoothMedia');
+      if (mainBoothMedia && mainBoothMedia.getAttribute('data-media-type') === 'image') {
+        mainBoothMedia.addEventListener('click', function() {
+          const imageUrl = this.getAttribute('data-image-url') || this.src;
+          setBoothModalImage(imageUrl);
+        });
+      }
+      
+      // Hide image modal navigation buttons if only images or no images
+      const imageCount = allMedia.filter(m => m.type === 'image').length;
+      if (imageCount <= 1) {
+        const nextBtn = document.getElementById('nextBoothImage');
+        const prevBtn = document.getElementById('prevBoothImage');
+        if (nextBtn) nextBtn.style.display = 'none';
+        if (prevBtn) prevBtn.style.display = 'none';
+      }
+    });
+  </script>
+
+  <style>
+    /* Booth Section Cards */
+    .booth-section-card {
+      background: #f5f5f5;
+      border-radius: var(--radius, 8px);
+      border: 1px solid var(--gray-200, #e0e0e0);
+      overflow: hidden;
+      box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.05));
+    }
+    
+    .booth-section-header {
+      padding: var(--space-md, 1rem);
+      border-bottom: 1px solid var(--gray-200, #e0e0e0);
+      background: #f5f5f5;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    
+    .booth-section-header .btn-outline-primary {
+      background: transparent !important;
+      color: var(--primary, #0d6efd) !important;
+      border: 1px solid var(--primary, #0d6efd) !important;
+      box-shadow: none !important;
+    }
+    
+    .booth-section-header .btn-outline-primary i {
+      color: inherit !important;
+    }
+    
+    .booth-section-header .btn-outline-primary:hover {
+      background: var(--primary, #0d6efd) !important;
+      color: white !important;
+      border-color: var(--primary, #0d6efd) !important;
+      box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.05)) !important;
+    }
+    
+    .booth-section-header .btn-outline-primary:hover i {
+      color: white !important;
+    }
+    
+    .booth-section-empty .btn-outline-primary:hover i {
+      color: white !important;
+    }
+    
+    .booth-section-header i {
+      color: var(--primary, #0d6efd);
+      font-size: 1.125rem;
+    }
+    
+    .booth-section-count {
+      color: var(--text-secondary, #6c757d);
+      font-weight: 400;
+      font-size: 0.875rem;
+    }
+    
+    .booth-section-body {
+      padding: var(--space-md, 1rem);
+    }
+    
+    .booth-section-empty {
+      text-align: center;
+      padding: var(--space-xl, 3rem) var(--space-md, 1rem);
+    }
+    
+    .booth-section-empty i {
+      font-size: 3rem;
+    }
+    
+    /* Contact List Styling */
+    .contact-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+    
+    .contact-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      padding: 1rem;
+      background: #fff;
+      border-radius: var(--radius, 8px);
+      border: 1px solid var(--gray-200, #e0e0e0);
+      transition: all 0.2s ease;
+    }
+    
+    .contact-item:hover {
+      border-color: var(--gray-300, #d1d5db);
+      box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.05));
+    }
+    
+    .contact-info {
+      flex: 1;
+      min-width: 0;
+    }
+    
+    .contact-header {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 0.5rem;
+    }
+    
+    .contact-name {
+      font-size: 0.9375rem;
+      font-weight: 600;
+      color: var(--text-primary, #212529);
+      margin: 0;
+    }
+    
+    .contact-badge-primary {
+      display: inline-block;
+      padding: 0.125rem 0.5rem;
+      background: var(--primary, #0d6efd);
+      color: #fff;
+      border-radius: 12px;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+    
+    .contact-position {
+      font-size: 0.8125rem;
+      color: var(--text-secondary, #6c757d);
+      margin-bottom: 0.5rem;
+      display: flex;
+      align-items: center;
+    }
+    
+    .contact-position i {
+      font-size: 0.75rem;
+    }
+    
+    .contact-details {
+      display: flex;
+      flex-direction: column;
+      gap: 0.375rem;
+    }
+    
+    .contact-detail-item {
+      font-size: 0.8125rem;
+      color: var(--text-primary, #212529);
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      transition: color 0.2s ease;
+    }
+    
+    .contact-detail-item:hover {
+      color: var(--primary, #0d6efd);
+    }
+    
+    .contact-detail-item i {
+      font-size: 0.75rem;
+      color: var(--text-secondary, #6c757d);
+      margin-right: 0.375rem;
+    }
+    
+    .contact-actions {
+      display: flex;
+      align-items: flex-start;
+      margin-left: 1rem;
+    }
+    
+    /* Items Grid Styling */
+    .items-search-form {
+      margin-bottom: 1.5rem;
+    }
+    
+    .search-results-info {
+      margin-top: 0.5rem;
+    }
+    
+    .items-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 1.25rem;
+    }
+    
+    .item-card {
+      background: #fff;
+      border-radius: var(--radius, 8px);
+      border: 1px solid var(--gray-200, #e0e0e0);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: all 0.2s ease;
+    }
+    
+    .item-card:hover {
+      border-color: var(--gray-300, #d1d5db);
+      box-shadow: var(--shadow-md, 0 4px 6px rgba(0, 0, 0, 0.1));
+      transform: translateY(-2px);
+    }
+    
+    .item-card-image-link {
+      display: block;
+      width: 100%;
+      overflow: hidden;
+      background: var(--gray-100, #f3f4f6);
+    }
+    
+    .item-card-image {
+      width: 100%;
+      height: 180px;
+      object-fit: cover;
+      transition: transform 0.3s ease;
+    }
+    
+    .item-card:hover .item-card-image {
+      transform: scale(1.05);
+    }
+    
+    .item-card-image-placeholder {
+      width: 100%;
+      height: 180px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--gray-100, #f3f4f6);
+      color: var(--text-secondary, #6c757d);
+    }
+    
+    .item-card-image-placeholder i {
+      font-size: 2.5rem;
+    }
+    
+    .item-card-body {
+      padding: 1rem;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+    
+    .item-card-title {
+      font-size: 0.9375rem;
+      font-weight: 600;
+      margin-bottom: 0.75rem;
+    }
+    
+    .item-card-title a {
+      color: var(--text-primary, #212529);
+      text-decoration: none;
+      transition: color 0.2s ease;
+    }
+    
+    .item-card-title a:hover {
+      color: var(--primary, #0d6efd);
+    }
+    
+    .item-card-details {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      margin-bottom: 0.75rem;
+    }
+    
+    .item-detail-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.8125rem;
+    }
+    
+    .item-detail-label {
+      color: var(--text-secondary, #6c757d);
+      font-weight: 500;
+    }
+    
+    .item-detail-value {
+      color: var(--text-primary, #212529);
+      font-weight: 600;
+    }
+    
+    .item-card-categories {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.375rem;
+      margin-top: auto;
+    }
+    
+    .item-category-badge {
+      display: inline-block;
+      padding: 0.25rem 0.5rem;
+      background: var(--gray-200, #e0e0e0);
+      color: var(--text-primary, #212529);
+      border-radius: 4px;
+      font-size: 0.75rem;
+      font-weight: 500;
+    }
+    
+    .item-card-footer {
+      padding: 0.75rem 1rem;
+      border-top: 1px solid var(--gray-200, #e0e0e0);
+      background: #f5f5f5;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    
+    .item-card-actions {
+      display: flex;
+      align-items: center;
+    }
+    
+    /* Responsive adjustments */
+    @media (max-width: 767px) {
+      .items-grid {
+        grid-template-columns: 1fr;
+      }
+      
+      .contact-item {
+        flex-direction: column;
+      }
+      
+      .contact-actions {
+        margin-left: 0;
+        margin-top: 0.75rem;
+        width: 100%;
+        justify-content: flex-end;
+      }
+      
+      .booth-section-header {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.75rem;
+      }
+      
+      .container {
+        padding-left: 15px;
+        padding-right: 15px;
+      }
+    }
+    
+    /* Unified media thumbnail styling */
+    .media-thumbnail {
+      transition: transform 0.2s ease-in-out;
+      cursor: pointer;
+    }
+    
+    .media-thumbnail:hover {
+      transform: scale(1.08);
+    }
+    
+    .media-thumbnail img,
+    .media-thumbnail video {
+      transition: all 0.2s ease-in-out;
+    }
+    
+    /* Main media display hover effects */
+    #mainBoothMedia[data-media-type="image"]:hover {
+      opacity: 0.95;
+      transition: opacity 0.2s ease-in-out;
+    }
+
+    /* Video play icon styling */
+    .media-thumbnail .bi-play-circle-fill {
+      text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+      pointer-events: none;
+    }
+    
+    /* Badge styling */
+    .media-thumbnail .badge {
+      pointer-events: none;
+    }
+    
+    /* Booth Media Styling */
+    .booth-media-header {
+      padding-top: 1rem;
+    }
+    
+    .booth-main-media-container {
+      max-height: 400px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    
+    .booth-main-media {
+      max-height: 400px;
+      cursor: pointer;
+      transition: opacity 0.2s ease-in-out;
+    }
+    
+    .booth-main-media:hover {
+      opacity: 0.95;
+    }
+    
+    .booth-main-video {
+      max-width: 100%;
+    }
+    
+    .booth-media-thumbnail {
+      width: 80px;
+      height: 80px;
+      cursor: pointer;
+    }
+    
+    .booth-thumbnail-img,
+    .booth-thumbnail-video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    
+    .booth-media-badge-small {
+      font-size: 9px;
+      pointer-events: none;
+    }
+    
+    .booth-media-badge-star {
+      font-size: 8px;
+      pointer-events: none;
+    }
+    
+    .booth-media-badge-play {
+      font-size: 20px;
+      pointer-events: none;
+    }
+    
+    .booth-no-media-placeholder {
+      background: var(--gray-100, #f3f4f6);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 400px;
+    }
+    
+    .booth-no-media-icon {
+      font-size: 4rem;
+    }
+    
+    .booth-address-text {
+      white-space: pre-line;
+    }
+    
+    /* Modal Styling */
+    .booth-image-modal-dialog {
+      width: 70vw;
+      max-width: none;
+    }
+    
+    .booth-modal-image {
+      max-height: 70vh;
+      max-width: 100%;
+      object-fit: contain;
+    }
+    
+    .booth-modal-nav-btn {
+      z-index: 10;
+      opacity: 0.8;
+    }
+    
+    .booth-modal-video {
+      max-height: 70vh;
+    }
+  </style>
+{% endblock %}

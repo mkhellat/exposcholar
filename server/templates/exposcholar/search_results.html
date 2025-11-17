@@ -1,0 +1,145 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}
+  Search Results - ExpoScholar
+{% endblock %}
+
+{% block content %}
+  <div class="container py-5">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+      <h1 class="h2">Search Results</h1>
+      <a href="{% url 'exposcholar:booth_create' %}" class="btn btn-primary"><i class="bi bi-plus-circle me-2"></i>Add New Booth</a>
+    </div>
+
+    <!-- Search Form -->
+    <div class="card shadow-sm mb-4">
+      <div class="card-body">
+        <form method="get" action="{% url 'exposcholar:search' %}" class="d-flex">
+          <input type="text" name="q" class="form-control me-2" placeholder="Search booths and items..." value="{{ query|default:'' }}" />
+          <button type="submit" class="btn btn-primary"><i class="bi bi-search me-1"></i>Search</button>
+        </form>
+        {% if query %}
+          <div class="mt-2">
+            <small class="text-muted">Search results for: <strong>{{ query }}</strong></small>
+            <a href="{% url 'exposcholar:search' %}" class="ms-2 small">Clear</a>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if query %}
+      {% if booths.exists or items.exists %}
+        <!-- Booth Results -->
+        {% if booths.exists %}
+          <h2 class="h4 mt-4 mb-3">Booths ({{ booths.count }})</h2>
+          <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4 mb-5">
+            {% for booth in booths %}
+              <div class="col">
+                <div class="card h-100 shadow-sm">
+                  <a href="{% url 'exposcholar:booth_detail' pk=booth.pk %}" class="text-decoration-none">
+                    {% if booth.primary_image %}
+                      <img src="{{ booth.primary_image.image.url }}" class="card-img-top" alt="Booth Photo" style="height: 200px; object-fit: cover;" />
+                    {% else %}
+                      <div class="card-img-top bg-light d-flex align-items-center justify-content-center" style="height: 200px;">
+                        <i class="bi bi-camera text-muted" style="font-size: 3rem;"></i>
+                      </div>
+                    {% endif %}
+                  </a>
+                  <div class="card-body">
+                    <h5 class="card-title">
+                      {% if booth.title %}
+                        {{ booth.title }}
+                      {% else %}
+                        Booth #{{ booth.id }}
+                      {% endif %}
+                    </h5>
+                    <p class="card-text small text-muted">
+                      <i class="bi bi-calendar me-1"></i>{{ booth.created_at|date:'M d, Y' }}
+                      <span class="ms-2"><i class="bi bi-layers me-1"></i>{{ booth.items.count }} items</span>
+                    </p>
+                  </div>
+                  <div class="card-footer bg-transparent">
+                    <a href="{% url 'exposcholar:booth_detail' pk=booth.pk %}" class="btn btn-sm btn-outline-primary w-100"><i class="bi bi-eye me-1"></i>View Booth</a>
+                  </div>
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+
+        <!-- Item Results -->
+        {% if items.exists %}
+          <h2 class="h4 mt-4 mb-3">Items ({{ items.count }})</h2>
+          <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
+            {% for item in items %}
+              <div class="col">
+                <div class="card h-100 shadow-sm">
+                  <a href="{% url 'exposcholar:item_detail' pk=item.pk %}" class="text-decoration-none">
+                    {% if item.primary_image %}
+                      <img src="{{ item.primary_image.image.url }}" class="card-img-top" alt="Item Photo" style="height: 200px; object-fit: cover;" />
+                    {% else %}
+                      <div class="card-img-top bg-light d-flex align-items-center justify-content-center" style="height: 200px;">
+                        <i class="bi bi-box text-muted" style="font-size: 3rem;"></i>
+                      </div>
+                    {% endif %}
+                  </a>
+                  <div class="card-body">
+                    <h5 class="card-title">
+                      {% if item.title %}
+                        {{ item.title }}
+                      {% else %}
+                        Item #{{ item.id }}
+                      {% endif %}
+                    </h5>
+                    {% if item.unit_price %}
+                      <p class="card-text">
+                        <strong>Unit Price:</strong> ${{ item.unit_price }}
+                      </p>
+                    {% endif %}
+                    <p class="card-text small text-muted">
+                      <i class="bi bi-calendar me-1"></i>{{ item.created_at|date:'M d, Y' }}
+                    </p>
+                    <p class="card-text small text-muted">
+                      <i class="bi bi-collection me-1"></i>From booth:{% if item.booth.title %}
+                        {{ item.booth.title }}
+                      {% else %}
+                        Booth #{{ item.booth.id }}
+                      {% endif %}
+                    </p>
+                  </div>
+                  <div class="card-footer bg-transparent">
+                    <div class="d-flex justify-content-between">
+                      <a href="{% url 'exposcholar:item_detail' pk=item.pk %}" class="btn btn-sm btn-outline-primary"><i class="bi bi-eye me-1"></i>View Item</a>
+                      <a href="{% url 'exposcholar:booth_detail' pk=item.booth.pk %}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-collection me-1"></i>View Booth</a>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% else %}
+        <!-- No Results -->
+        <div class="card shadow-sm">
+          <div class="card-body text-center py-5">
+            <i class="bi bi-search text-muted" style="font-size: 3rem;"></i>
+            <h3 class="h4 mt-3">No Results Found</h3>
+            <p class="text-muted mb-4">No booths or items match your search for "{{ query }}".</p>
+            <a href="{% url 'exposcholar:booth_list' %}" class="btn btn-outline-primary"><i class="bi bi-arrow-left me-2"></i>Back to My Booths</a>
+          </div>
+        </div>
+      {% endif %}
+    {% else %}
+      <!-- No Search Query -->
+      <div class="card shadow-sm">
+        <div class="card-body text-center py-5">
+          <i class="bi bi-search text-muted" style="font-size: 3rem;"></i>
+          <h3 class="h4 mt-3">Search Your ExpoScholar Collection</h3>
+          <p class="text-muted mb-4">Enter a search term above to find booths and items in your collection.</p>
+          <p class="text-muted">You can search by title, price, description, or notes.</p>
+        </div>
+      </div>
+    {% endif %}
+  </div>
+{% endblock %}

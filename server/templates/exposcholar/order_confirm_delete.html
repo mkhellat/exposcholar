@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}
+  Delete Order - ExpoScholar
+{% endblock %}
+
+{% block content %}
+  <div class="container py-5">
+    <div class="row justify-content-center">
+      <div class="col-md-8 col-lg-6">
+        <div class="card shadow-sm">
+          <div class="card-body">
+            <h1 class="h3 card-title mb-4 text-danger">Delete Order</h1>
+
+            <div class="alert alert-warning">
+              <i class="bi bi-exclamation-triangle-fill me-2"></i>
+              <strong>Warning:</strong> This action cannot be undone.
+            </div>
+
+            <div class="mb-4">
+              <p class="mb-1">
+                Are you sure you want to delete order
+                <strong>#{{ order.id }}</strong> by
+                <strong>{{ order.user.get_full_name }}</strong>?
+              </p>
+              <p class="text-muted small mb-0">
+                Created: {{ order.created_at|date:"M d, Y H:i" }}
+              </p>
+              {% if order.items.exists %}
+                <p class="text-muted small mb-0">
+                  Contains {{ order.items.count }} item(s).
+                </p>
+              {% endif %}
+            </div>
+
+            <form method="post">
+              {% csrf_token %}
+              <div class="d-flex justify-content-between">
+                <a href="{% url 'exposcholar:order_detail' pk=order.pk %}" class="btn btn-outline-secondary">Cancel</a>
+                <button type="submit" class="btn btn-danger"><i class="bi bi-trash me-2"></i>Yes, Delete Order</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+{% endblock %}

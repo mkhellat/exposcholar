@@ -1,0 +1,1304 @@
+{% extends "base.html" %}
+{% load static %}
+{% load exposcholar_filters %}
+
+{% block title %}Add Items to Order{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+    <div class="row mb-4">
+        <div class="col-md-6">
+            <h1>Add Items to Order #{{ order.id }}</h1>
+            <p class="text-muted">
+                Add or remove items from your order
+            </p>
+        </div>
+        <div class="col-md-6 text-end">
+            <a href="{% url 'exposcholar:order_detail' pk=order.pk %}" class="btn btn-success">
+                <i class="bi bi-save"></i> Save Order
+            </a>
+            {% if order.status == 'open' %}
+                {% if order_items %}
+                    <a href="{% url 'exposcholar:order_finalize' pk=order.pk %}" class="btn btn-success">
+                        <i class="bi bi-check-circle"></i> Finalize Order
+                    </a>
+                {% endif %}
+            {% endif %}
+        </div>
+    </div>
+    
+    <div class="row">
+        <div class="col-lg-8">
+            <!-- Current Order Items -->
+            <div class="order-items-card mb-4">
+                <div class="order-items-header">
+                    <div class="d-flex align-items-center">
+                        <i class="bi bi-cart-check me-2"></i>
+                        <h5 class="mb-0">Items in Your Order</h5>
+                    </div>
+                    <span class="order-items-badge">{{ item_formset.forms|length }} item(s)</span>
+                </div>
+                
+                {% if item_formset.forms %}
+                    <div class="order-items-table-container">
+                        <form method="post" action="">
+                            {% csrf_token %}
+                            {{ item_formset.management_form }}
+                            <table class="order-items-table">
+                                <thead>
+                                    <tr>
+                                        <th class="col-item">Item</th>
+                                        <th class="col-booth">Booth</th>
+                                        <th class="col-price">Unit Price</th>
+                                        <th class="col-quantity">Pkg Qty</th>
+                                        <th class="col-volume">Volume</th>
+                                        <th class="col-total">Total</th>
+                                        <th class="col-delete">Del</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for formset_form in item_formset %}
+                                        <tr class="item-row" data-unit-price="{{ formset_form.instance.unit_price }}" data-package-volume="{{ formset_form.instance.item.package_volume|default:0 }}" data-pieces-per-box="{{ formset_form.instance.item.pieces_per_box|default:1 }}">
+                                            <td>
+                                                {{ formset_form.id }}
+                                                {{ formset_form.item.as_hidden }}
+                                                <div class="item-info">
+                                                    {% if formset_form.instance.item.primary_image %}
+                                                        <img src="{{ formset_form.instance.item.primary_image.image.url }}" alt="{{ formset_form.instance.item.title }}" class="item-image">
+                                                    {% else %}
+                                                        <div class="item-image-placeholder">
+                                                            <i class="bi bi-box"></i>
+                                                        </div>
+                                                    {% endif %}
+                                                    <div class="item-details">
+                                                        <a href="{% url 'exposcholar:item_detail' pk=formset_form.instance.item.pk %}" class="item-title">
+                                                            {{ formset_form.instance.item.title|default:"Untitled Item" }}
+                                                        </a>
+                                                        <div class="item-meta">
+                                                            <i class="bi bi-box-seam"></i>
+                                                            <span>{{ formset_form.instance.item.pieces_per_box|default:"1" }} items/box</span>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td class="col-booth">
+                                                <a href="{% url 'exposcholar:booth_detail' pk=formset_form.instance.item.booth.pk %}" 
+                                                   class="booth-link">
+                                                    <i class="bi bi-shop"></i>
+                                                </a>
+                                            </td>
+                                            <td class="col-price">${{ formset_form.instance.unit_price }}</td>
+                                            <td class="col-quantity">
+                                                {{ formset_form.quantity }}
+                                                {% if formset_form.quantity.errors %}
+                                                    <div class="invalid-feedback d-block">{{ formset_form.quantity.errors }}</div>
+                                                {% endif %}
+                                                <div class="quantity-hint">
+                                                    <i class="bi bi-info-circle"></i>
+                                                    <span>Min: {{ formset_form.instance.item.get_min_package_quantity }} pkg</span>
+                                                </div>
+                                            </td>
+                                            <td class="col-volume row-volume">{{ formset_form.instance.calculated_total_volume|floatformat:4 }}</td>
+                                            <td class="col-total">
+                                                <span class="row-total">${{ formset_form.instance.total_price }}</span>
+                                            </td>
+                                            <td class="col-delete">
+                                                {{ formset_form.DELETE }}
+                                                {% if formset_form.DELETE.errors %}
+                                                    <div class="invalid-feedback d-block">{{ formset_form.DELETE.errors }}</div>
+                                                {% endif %}
+                                            </td>
+                                        </tr>
+                                    {% endfor %}
+                                    <tr class="order-subtotal-row">
+                                        <td colspan="5" class="subtotal-label">Subtotal</td>
+                                        <td class="subtotal-value" id="order-subtotal">${{ order.subtotal }}</td>
+                                        <td></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                            <div class="order-items-footer">
+                                <div class="d-grid">
+                                    <button type="submit" class="btn btn-primary">
+                                        <i class="bi bi-save me-2"></i>Save Order Items
+                                    </button>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                {% else %}
+                    <div class="order-items-empty">
+                        <i class="bi bi-inbox fs-1 text-muted mb-3"></i>
+                        <p class="mb-0 text-muted">You haven't added any items to this order yet.</p>
+                    </div>
+                {% endif %}
+            </div>
+            
+            <!-- Add New Item Form -->
+            <div class="order-side-card">
+                <div class="order-side-card-header">
+                    <i class="bi bi-plus-circle me-2"></i>
+                    <h6 class="mb-0">Add Item to Order</h6>
+                </div>
+                <div class="order-side-card-body">
+                    <form method="post" id="addItemForm">
+                        {% csrf_token %}
+                        
+                        <div class="add-item-field mb-3">
+                            <label for="{{ form.item.id_for_label }}" class="add-item-label">
+                                <i class="bi bi-box-seam me-1"></i>Select Item
+                            </label>
+                            {{ form.item }}
+                            <div class="add-item-details">
+                                <div class="item-detail-row">
+                                    <span class="item-detail-label">CBM:</span>
+                                    <span class="item-detail-value" id="selectedItemCbc">N/A</span>
+                                </div>
+                                <div class="item-detail-row">
+                                    <span class="item-detail-label">MOQ:</span>
+                                    <span class="item-detail-value" id="selectedItemMoq">N/A</span>
+                                </div>
+                                <div class="item-detail-row">
+                                    <span class="item-detail-label">Items/Box:</span>
+                                    <span class="item-detail-value" id="selectedItemPiecesPerBox">N/A</span>
+                                </div>
+                                <div class="item-detail-row item-detail-row-highlight">
+                                    <span class="item-detail-label">Volume:</span>
+                                    <span class="item-detail-value" id="selectedItemCalculatedVolume">N/A</span>
+                                    <span class="item-detail-unit">m³</span>
+                                </div>
+                            </div>
+                            {% if form.item.errors %}
+                                <div class="invalid-feedback d-block">
+                                    {{ form.item.errors }}
+                                </div>
+                            {% endif %}
+                        </div>
+                        
+                        <div class="add-item-field mb-3">
+                            <label for="{{ form.quantity.id_for_label }}" class="add-item-label">
+                                <i class="bi bi-box me-1"></i>Package Quantity
+                            </label>
+                            {{ form.quantity }}
+                            {% if form.quantity.errors %}
+                                <div class="invalid-feedback d-block">
+                                    {{ form.quantity.errors }}
+                                </div>
+                            {% endif %}
+                            <div class="quantity-range-info" id="quantity-range-info">
+                                Minimum: 1 package (select an item to see specific range)
+                            </div>
+                        </div>
+                        
+                        <div class="d-grid">
+                            <button type="submit" class="btn btn-primary">
+                                <i class="bi bi-plus-circle me-2"></i> Add to Order
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-lg-4">
+            <!-- Order Summary -->
+            <div class="order-side-card mb-4">
+                <div class="order-side-card-header">
+                    <i class="bi bi-receipt me-2"></i>
+                    <h6 class="mb-0">Order Summary</h6>
+                </div>
+                <div class="order-side-card-body">
+                    <div class="summary-row">
+                        <span class="summary-label">Subtotal</span>
+                        <span class="summary-value" id="summary-subtotal">${{ order.subtotal }}</span>
+                    </div>
+                    <div class="summary-row">
+                        <span class="summary-label">Shipping Cost</span>
+                        <span class="summary-value" id="summary-shipping" data-shipping-cost="{% if order.shipping_cost is not None %}{{ order.shipping_cost }}{% else %}0{% endif %}">
+                            {% if order.shipping_cost is not None %}
+                                ${{ order.shipping_cost }}
+                            {% else %}
+                                <span class="text-muted">TBD</span>
+                            {% endif %}
+                        </span>
+                    </div>
+                    <div class="summary-divider"></div>
+                    <div class="summary-row summary-total">
+                        <span class="summary-label">Total</span>
+                        <strong class="summary-value-total" id="summary-total">
+                            {% if order.total_cost is not None %}
+                                ${{ order.total_cost }}
+                            {% else %}
+                                <span class="text-muted">TBD</span>
+                            {% endif %}
+                        </strong>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Shipping Info -->
+            <div class="order-side-card mb-4">
+                <div class="order-side-card-header">
+                    <i class="bi bi-truck me-2"></i>
+                    <h6 class="mb-0">Shipping Information</h6>
+                </div>
+                <div class="order-side-card-body">
+                    <div class="shipping-info-item">
+                        <div class="shipping-info-label">
+                            <i class="bi bi-globe me-1"></i>Country of Origin
+                        </div>
+                        <div class="shipping-info-value">{{ order.origin_country.name }}</div>
+                    </div>
+                    
+                    <div class="shipping-info-item">
+                        <div class="shipping-info-label">
+                            <i class="bi bi-box-seam me-1"></i>Container
+                        </div>
+                        <div class="shipping-info-value">
+                            {% if order.shipping_container %}
+                                {{ order.shipping_container.name }} <span class="text-muted">({{ order.shipping_container.volume }} m³)</span>
+                            {% else %}
+                                <span class="text-muted">Not selected</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    
+                    {% if order.shipping_container %}
+                        <div class="shipping-volume-alert {% if remaining_capacity is not None %}
+                            {% if remaining_capacity <= 0 %}alert-danger
+                            {% elif remaining_capacity|div:order.shipping_container.volume < 0.2 %}alert-warning
+                            {% else %}alert-info
+                            {% endif %}
+                        {% else %}alert-info
+                        {% endif %}">
+                            <div class="volume-row">
+                                <span class="volume-label">
+                                    <i class="bi bi-box-arrow-up me-1"></i>Total Volume
+                                </span>
+                                <span class="volume-value">{{ total_volume|floatformat:4 }} m³</span>
+                            </div>
+                            <div class="volume-row">
+                                <span class="volume-label">
+                                    <i class="bi bi-{% if remaining_capacity > 0 %}check-circle{% else %}exclamation-triangle{% endif %} me-1"></i>Remaining
+                                </span>
+                                <span class="volume-value {% if remaining_capacity <= 0 %}text-danger{% endif %}">
+                                    {% if remaining_capacity is not None %}
+                                        {% if remaining_capacity > 0 %}
+                                            {{ remaining_capacity|floatformat:4 }} m³
+                                        {% else %}
+                                            Exceeded by {{ remaining_capacity|floatformat:4|abs_filter }} m³
+                                        {% endif %}
+                                    {% else %}
+                                        <span class="text-muted">N/A</span>
+                                    {% endif %}
+                                </span>
+                            </div>
+                        </div>
+                    {% elif total_volume %}
+                        <div class="shipping-volume-alert alert-info">
+                            <div class="volume-row">
+                                <span class="volume-label">
+                                    <i class="bi bi-box-arrow-up me-1"></i>Total Volume
+                                </span>
+                                <span class="volume-value">{{ total_volume|floatformat:4 }} m³</span>
+                            </div>
+                            <small class="text-muted d-block mt-2">Select a container to see capacity details.</small>
+                        </div>
+                    {% endif %}
+                </div>
+                <div class="order-side-card-footer">
+                    <a href="{% url 'exposcholar:order_update' pk=order.pk %}" class="btn btn-sm btn-outline-secondary">
+                        <i class="bi bi-pencil"></i> Edit Shipping Info
+                    </a>
+                </div>
+            </div>
+            
+            {% if order.status == 'open' %}
+                <div class="d-grid">
+                    <a href="{% url 'exposcholar:order_finalize' pk=order.pk %}" class="btn btn-success">
+                        <i class="bi bi-check-circle"></i> Finalize Order
+                    </a>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %} 
+
+{% block extra_css %}
+<style>
+    /* Order Items Card - Redesigned */
+    .order-items-card {
+        background: #f5f5f5;
+        border-radius: var(--radius, 8px);
+        border: 1px solid var(--gray-200, #e0e0e0);
+        overflow: hidden;
+        box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.05));
+    }
+    
+    .order-items-header {
+        padding: var(--space-md, 1rem);
+        border-bottom: 1px solid var(--gray-200, #e0e0e0);
+        background: #f5f5f5;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+    
+    .order-items-header h5 {
+        font-size: 0.9375rem;
+        font-weight: 600;
+        color: var(--text-primary, #212529);
+        margin: 0;
+    }
+    
+    .order-items-header i {
+        color: var(--success, #198754);
+        font-size: 1rem;
+    }
+    
+    .order-items-badge {
+        background: var(--success, #198754);
+        color: #fff;
+        padding: 0.25rem 0.75rem;
+        border-radius: 12px;
+        font-size: 0.8125rem;
+        font-weight: 600;
+    }
+    
+    .order-items-footer {
+        padding: var(--space-md, 1rem);
+        border-top: 1px solid var(--gray-200, #e0e0e0);
+        background: #f5f5f5;
+    }
+    
+    .order-items-empty {
+        padding: var(--space-xl, 3rem) var(--space-md, 1rem);
+        text-align: center;
+    }
+    
+    /* Order Side Cards - Consistent with order form */
+    .order-side-card {
+        background: #f5f5f5;
+        border-radius: var(--radius, 8px);
+        border: 1px solid var(--gray-200, #e0e0e0);
+        overflow: hidden;
+        box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.05));
+    }
+    
+    .order-side-card-header {
+        padding: var(--space-md, 1rem);
+        border-bottom: 1px solid var(--gray-200, #e0e0e0);
+        background: #f5f5f5;
+        display: flex;
+        align-items: center;
+        font-weight: 600;
+        font-size: 0.9375rem;
+        color: var(--text-primary, #212529);
+    }
+    
+    .order-side-card-header i {
+        color: var(--primary, #0d6efd);
+        font-size: 1rem;
+    }
+    
+    .order-side-card-body {
+        padding: var(--space-md, 1rem);
+    }
+    
+    .order-side-card-footer {
+        padding: var(--space-md, 1rem);
+        border-top: 1px solid var(--gray-200, #e0e0e0);
+        background: #f5f5f5;
+        text-align: right;
+    }
+    
+    /* Add Item Form Styling */
+    .add-item-field {
+        margin-bottom: 1.25rem;
+    }
+    
+    .add-item-label {
+        display: flex;
+        align-items: center;
+        font-weight: 600;
+        font-size: 0.875rem;
+        color: var(--text-primary, #212529);
+        margin-bottom: 0.5rem;
+    }
+    
+    .add-item-label i {
+        color: var(--primary, #0d6efd);
+        font-size: 0.875rem;
+    }
+    
+    .add-item-details {
+        margin-top: 0.75rem;
+        padding: 0.75rem;
+        background: var(--gray-50, #f9fafb);
+        border-radius: 6px;
+        border: 1px solid var(--gray-200, #e0e0e0);
+    }
+    
+    .item-detail-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0.375rem 0;
+        font-size: 0.8125rem;
+    }
+    
+    .item-detail-row:not(:last-child) {
+        border-bottom: 1px solid var(--gray-200, #e0e0e0);
+    }
+    
+    .item-detail-row-highlight {
+        margin-top: 0.5rem;
+        padding-top: 0.5rem;
+        border-top: 2px solid var(--primary, #0d6efd);
+        font-weight: 600;
+    }
+    
+    .item-detail-label {
+        color: var(--text-secondary, #6c757d);
+        font-weight: 500;
+    }
+    
+    .item-detail-value {
+        color: var(--text-primary, #212529);
+        font-weight: 600;
+    }
+    
+    .item-detail-row-highlight .item-detail-value {
+        color: var(--primary, #0d6efd);
+        font-size: 0.9375rem;
+    }
+    
+    .item-detail-unit {
+        color: var(--text-secondary, #6c757d);
+        font-size: 0.75rem;
+        margin-left: 0.25rem;
+    }
+    
+    .quantity-range-info {
+        margin-top: 0.5rem;
+        font-size: 0.8125rem;
+        color: var(--text-secondary, #6c757d);
+        line-height: 1.5;
+    }
+    
+    .quantity-range-info strong {
+        color: var(--text-primary, #212529);
+        font-weight: 600;
+    }
+    
+    /* Form controls styling */
+    .add-item-field select,
+    .add-item-field input[type="number"] {
+        width: 100%;
+        padding: 0.5rem 0.75rem;
+        font-size: 0.875rem;
+        border: 1px solid var(--gray-300, #d1d5db);
+        border-radius: 6px;
+        background: #fff;
+        transition: all 0.2s ease;
+    }
+    
+    .add-item-field select:focus,
+    .add-item-field input[type="number"]:focus {
+        border-color: var(--primary, #0d6efd);
+        outline: none;
+        box-shadow: 0 0 0 3px rgba(13, 110, 253, 0.1);
+    }
+    
+    /* Order Items Table - Redesigned */
+    .order-items-table-container {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+    
+    .order-items-table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 0;
+    }
+    
+    .order-items-table thead {
+        background: #f5f5f5;
+    }
+    
+    .order-items-table thead th {
+        padding: 0.875rem 0.75rem;
+        font-weight: 600;
+        font-size: 0.8125rem;
+        color: var(--text-secondary, #6c757d);
+        text-align: left;
+        border-bottom: 1px solid var(--gray-200, #e0e0e0);
+        white-space: nowrap;
+    }
+    
+    .order-items-table thead th.col-item {
+        width: 35%;
+    }
+    
+    .order-items-table thead th.col-booth {
+        width: 8%;
+        text-align: center;
+    }
+    
+    .order-items-table thead th.col-price {
+        width: 12%;
+        text-align: right;
+    }
+    
+    .order-items-table thead th.col-quantity {
+        width: 15%;
+    }
+    
+    .order-items-table thead th.col-volume {
+        width: 12%;
+        text-align: right;
+    }
+    
+    .order-items-table thead th.col-total {
+        width: 12%;
+        text-align: right;
+    }
+    
+    .order-items-table thead th.col-delete {
+        width: 6%;
+        text-align: center;
+    }
+    
+    .order-items-table tbody td {
+        padding: 1rem 0.75rem;
+        border-bottom: 1px solid var(--gray-200, #e0e0e0);
+        vertical-align: middle;
+    }
+    
+    .order-items-table tbody tr.item-row {
+        transition: background-color 0.2s ease;
+    }
+    
+    .order-items-table tbody tr.item-row:hover {
+        background-color: var(--gray-50, #f9fafb);
+    }
+    
+    /* Item Info Styling */
+    .item-info {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+    }
+    
+    .item-image {
+        width: 56px;
+        height: 56px;
+        object-fit: cover;
+        border-radius: var(--radius, 8px);
+        border: 1px solid var(--gray-200, #e0e0e0);
+        flex-shrink: 0;
+        transition: transform 0.2s ease;
+    }
+    
+    .order-items-table tbody tr.item-row:hover .item-image {
+        transform: scale(1.02);
+    }
+    
+    .item-image-placeholder {
+        width: 56px;
+        height: 56px;
+        border-radius: var(--radius, 8px);
+        border: 1px solid var(--gray-200, #e0e0e0);
+        background: var(--gray-100, #f3f4f6);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        color: var(--text-secondary, #6c757d);
+    }
+    
+    .item-image-placeholder i {
+        font-size: 1.25rem;
+    }
+    
+    .item-details {
+        flex: 1;
+        min-width: 0;
+    }
+    
+    .item-title {
+        display: block;
+        font-weight: 600;
+        font-size: 0.875rem;
+        color: var(--text-primary, #212529);
+        text-decoration: none;
+        margin-bottom: 0.25rem;
+        transition: color 0.2s ease;
+    }
+    
+    .item-title:hover {
+        color: var(--primary, #0d6efd);
+    }
+    
+    .item-meta {
+        font-size: 0.8125rem;
+        color: var(--text-secondary, #6c757d);
+        display: flex;
+        align-items: center;
+        gap: 0.25rem;
+    }
+    
+    .item-meta i {
+        font-size: 0.75rem;
+    }
+    
+    /* Booth Link */
+    .booth-link {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 32px;
+        border-radius: 6px;
+        border: 1px solid var(--gray-300, #d1d5db);
+        background: #fff;
+        color: var(--primary, #0d6efd);
+        text-decoration: none;
+        transition: all 0.2s ease;
+    }
+    
+    .booth-link:hover {
+        background: var(--primary, #0d6efd);
+        color: #fff;
+        border-color: var(--primary, #0d6efd);
+        transform: translateY(-1px);
+    }
+    
+    /* Column Styling */
+    .col-price {
+        text-align: right;
+        font-weight: 600;
+        color: var(--text-primary, #212529);
+    }
+    
+    .col-volume {
+        text-align: right;
+        font-size: 0.875rem;
+        color: var(--text-secondary, #6c757d);
+    }
+    
+    .col-total {
+        text-align: right;
+    }
+    
+    .row-total {
+        font-weight: 600;
+        font-size: 0.9375rem;
+        color: var(--success, #198754);
+    }
+    
+    .col-booth {
+        text-align: center;
+    }
+    
+    .col-delete {
+        text-align: center;
+    }
+    
+    /* Quantity Input Styling */
+    .col-quantity input[type="number"] {
+        width: 100%;
+        max-width: 120px;
+        padding: 0.375rem 0.5rem;
+        font-size: 0.875rem;
+        border: 1px solid var(--gray-300, #d1d5db);
+        border-radius: 6px;
+        transition: all 0.2s ease;
+    }
+    
+    .col-quantity input[type="number"]:focus {
+        border-color: var(--primary, #0d6efd);
+        outline: none;
+        box-shadow: 0 0 0 3px rgba(13, 110, 253, 0.1);
+    }
+    
+    .quantity-hint {
+        font-size: 0.75rem;
+        color: var(--text-secondary, #6c757d);
+        margin-top: 0.375rem;
+        display: flex;
+        align-items: center;
+        gap: 0.25rem;
+    }
+    
+    .quantity-hint i {
+        font-size: 0.6875rem;
+    }
+    
+    /* Subtotal Row */
+    .order-subtotal-row {
+        background: #f5f5f5;
+        border-top: 2px solid var(--gray-200, #e0e0e0);
+    }
+    
+    .order-subtotal-row td {
+        padding: 1rem 0.75rem;
+        border-bottom: none;
+    }
+    
+    .subtotal-label {
+        text-align: right;
+        font-weight: 600;
+        font-size: 0.9375rem;
+        color: var(--text-primary, #212529);
+    }
+    
+    .subtotal-value {
+        text-align: right;
+        font-weight: 700;
+        font-size: 1.125rem;
+        color: var(--success, #198754);
+    }
+    
+    /* Checkbox styling */
+    input[type="checkbox"] {
+        width: 1.2rem;
+        height: 1.2rem;
+        cursor: pointer;
+        accent-color: var(--primary, #0d6efd);
+    }
+    
+    /* Order Summary Styling */
+    .summary-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 0.625rem 0;
+    }
+    
+    .summary-row:not(:last-child) {
+        border-bottom: 1px solid var(--gray-200, #e0e0e0);
+    }
+    
+    .summary-label {
+        font-size: 0.875rem;
+        color: var(--text-secondary, #6c757d);
+    }
+    
+    .summary-value {
+        font-size: 0.875rem;
+        font-weight: 500;
+        color: var(--text-primary, #212529);
+    }
+    
+    .summary-divider {
+        height: 1px;
+        background: var(--gray-200, #e0e0e0);
+        margin: 0.75rem 0;
+    }
+    
+    .summary-total {
+        padding-top: 0.75rem;
+        margin-top: 0.25rem;
+    }
+    
+    .summary-total .summary-label {
+        font-size: 0.9375rem;
+        font-weight: 600;
+        color: var(--text-primary, #212529);
+    }
+    
+    .summary-value-total {
+        font-size: 1.125rem;
+        font-weight: 700;
+        color: var(--success, #198754);
+    }
+    
+    /* Shipping Information Styling */
+    .shipping-info-item {
+        padding: 0.75rem 0;
+    }
+    
+    .shipping-info-item:not(:last-child) {
+        border-bottom: 1px solid var(--gray-200, #e0e0e0);
+    }
+    
+    .shipping-info-label {
+        font-size: 0.8125rem;
+        font-weight: 600;
+        color: var(--text-secondary, #6c757d);
+        margin-bottom: 0.375rem;
+        display: flex;
+        align-items: center;
+    }
+    
+    .shipping-info-label i {
+        font-size: 0.875rem;
+        color: var(--primary, #0d6efd);
+    }
+    
+    .shipping-info-value {
+        font-size: 0.875rem;
+        color: var(--text-primary, #212529);
+        padding-left: 1.5rem;
+    }
+    
+    .shipping-volume-alert {
+        margin-top: 1rem;
+        padding: 0.875rem;
+        border-radius: var(--radius, 8px);
+        border: 1px solid;
+        font-size: 0.875rem;
+    }
+    
+    .shipping-volume-alert.alert-info {
+        background: #e7f3ff;
+        border-color: #b3d9ff;
+        color: #004085;
+    }
+    
+    .shipping-volume-alert.alert-warning {
+        background: #fff3cd;
+        border-color: #ffd700;
+        color: #856404;
+    }
+    
+    .shipping-volume-alert.alert-danger {
+        background: #f8d7da;
+        border-color: #f5c6cb;
+        color: #721c24;
+    }
+    
+    .volume-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 0.375rem 0;
+    }
+    
+    .volume-row:not(:last-child) {
+        margin-bottom: 0.5rem;
+    }
+    
+    .volume-label {
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        font-size: 0.875rem;
+    }
+    
+    .volume-label i {
+        font-size: 0.875rem;
+        margin-right: 0.375rem;
+    }
+    
+    .volume-value {
+        font-weight: 600;
+        font-size: 0.875rem;
+    }
+    
+    /* Table header styling - Remove duplicate */
+    /* Styles are now in .order-items-table thead th above */
+    
+    /* Responsive table adjustments */
+    @media (max-width: 991px) {
+        .order-items-table-container {
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+        
+        .order-items-table thead th {
+            font-size: 0.75rem;
+            padding: 0.5rem !important;
+        }
+        
+        .order-items-table tbody td {
+            padding: 0.5rem !important;
+            font-size: 0.875rem;
+        }
+        
+        .item-image, .item-image-placeholder {
+            width: 50px !important;
+            height: 50px !important;
+        }
+    }
+    
+    @media (max-width: 767px) {
+        .order-items-table thead th {
+            font-size: 0.7rem;
+            padding: 0.4rem !important;
+        }
+        
+        .order-items-table tbody td {
+            padding: 0.4rem !important;
+            font-size: 0.8rem;
+        }
+        
+        .item-image, .item-image-placeholder {
+            width: 40px !important;
+            height: 40px !important;
+        }
+    }
+    
+    /* Ensure quantity fields are always editable */
+    input[name*="quantity"], input[id*="quantity"] {
+        pointer-events: auto !important;
+        opacity: 1 !important;
+        background-color: #fff !important;
+        cursor: text !important;
+        border: 1px solid #ced4da !important;
+    }
+    
+    input[name*="quantity"]:focus, input[id*="quantity"]:focus {
+        border-color: #86b7fe !important;
+        box-shadow: 0 0 0 0.25rem rgba(13, 110, 253, 0.25) !important;
+        outline: none !important;
+    }
+    
+    input[name*="quantity"]:hover, input[id*="quantity"]:hover {
+        border-color: #86b7fe !important;
+    }
+    
+    /* Validation states */
+    input[name*="quantity"].is-valid, input[id*="quantity"].is-valid {
+        border-color: #198754 !important;
+        background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3e%3cpath fill='%23198754' d='M2.3 6.73.6 4.53c-.4-1.04.46-1.4 1.1-.8l1.1 1.4 3.4-3.8c.6-.63 1.6-.27 1.2.7l-4 4.6c-.43.5-.8.4-1.1.1z'/%3e%3c/svg%3e");
+        background-repeat: no-repeat;
+        background-position: right calc(0.375em + 0.1875rem) center;
+        background-size: calc(0.75em + 0.375rem) calc(0.75em + 0.375rem);
+        padding-right: calc(1.5em + 0.75rem);
+    }
+    
+    input[name*="quantity"].is-invalid, input[id*="quantity"].is-invalid {
+        border-color: #dc3545 !important;
+        background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' width='12' height='12' fill='none' stroke='%23dc3545'%3e%3ccircle cx='6' cy='6' r='4.5'/%3e%3cpath stroke-linejoin='round' d='M5.8 3.6h.4L6 6.5z'/%3e%3ccircle cx='6' cy='8.2' r='.6' fill='%23dc3545' stroke='none'/%3e%3c/svg%3e");
+        background-repeat: no-repeat;
+        background-position: right calc(0.375em + 0.1875rem) center;
+        background-size: calc(0.75em + 0.375rem) calc(0.75em + 0.375rem);
+        padding-right: calc(1.5em + 0.75rem);
+    }
+    
+    input[name*="quantity"].is-valid:focus, input[id*="quantity"].is-valid:focus {
+        border-color: #198754 !important;
+        box-shadow: 0 0 0 0.25rem rgba(25, 135, 84, 0.25) !important;
+    }
+    
+    input[name*="quantity"].is-invalid:focus, input[id*="quantity"].is-invalid:focus {
+        border-color: #dc3545 !important;
+        box-shadow: 0 0 0 0.25rem rgba(220, 53, 69, 0.25) !important;
+    }
+    
+    /* Quantity range info styling */
+    #quantity-range-info {
+        font-weight: 500;
+        color: #495057;
+    }
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script type="application/json" id="available-items-data">{{ available_items_data|safe }}</script>
+<script>
+    // Parse item data for JavaScript
+    const jsonElement = document.getElementById('available-items-data');
+    let availableItemsData = [];
+    
+    try {
+        // Fix Python None values to JavaScript null and single quotes to double quotes
+        let fixedJsonText = jsonElement.textContent.replace(/None/g, 'null').replace(/'/g, '"');
+        availableItemsData = JSON.parse(fixedJsonText);
+    } catch (error) {
+        console.error('Error parsing item data:', error);
+    }
+    
+    const itemDataMap = new Map();
+    availableItemsData.forEach(item => {
+        itemDataMap.set(String(item.id), item);
+    });
+
+    document.addEventListener('DOMContentLoaded', function() {
+        const itemSelect = document.getElementById('{{ form.item.id_for_label }}');
+        // Get the quantity input for the "Add Item to Order" form (not the formset)
+        let quantityInput = document.querySelector('input[name="quantity"]:not([name*="order_items"])');
+        
+        if (!quantityInput) {
+            // Fallback: try to get it by looking for the form that's not the formset
+            const addItemForm = document.querySelector('form:not([id*="formset"])');
+            if (addItemForm) {
+                quantityInput = addItemForm.querySelector('input[name="quantity"]');
+            }
+        }
+        const selectedItemCbcSpan = document.getElementById('selectedItemCbc');
+        const selectedItemMoqSpan = document.getElementById('selectedItemMoq');
+        const selectedItemPiecesPerBoxSpan = document.getElementById('selectedItemPiecesPerBox');
+        const selectedItemCalculatedVolumeSpan = document.getElementById('selectedItemCalculatedVolume');
+
+        function updateItemDetails() {
+            const selectedItemId = itemSelect.value;
+            const selectedItem = itemDataMap.get(selectedItemId);
+            
+            let cbc = 'N/A';
+            let moq = 'N/A';
+            let piecesPerBoxDisplay = 'N/A';
+            let calculatedVolume = 'N/A';
+            let piecesPerBox = 1; // Default for calculation
+
+            if (selectedItem) {
+                
+                // Handle package_volume (CBM)
+                if (selectedItem.package_volume !== null && selectedItem.package_volume !== undefined) {
+                    try {
+                        cbc = parseFloat(selectedItem.package_volume).toFixed(4);
+                    } catch (e) {
+                        cbc = 'N/A';
+                    }
+                } else {
+                    cbc = 'N/A';
+                }
+                
+                // Handle min_order_quantity (MOQ)
+                if (selectedItem.min_order_quantity !== null && selectedItem.min_order_quantity !== undefined) {
+                    try {
+                        moq = parseInt(selectedItem.min_order_quantity);
+                    } catch (e) {
+                        moq = 'N/A';
+                    }
+                } else {
+                    moq = 'N/A';
+                }
+                
+                // Handle pieces_per_box
+                if (selectedItem.pieces_per_box !== null && selectedItem.pieces_per_box !== undefined && selectedItem.pieces_per_box > 0) {
+                    try {
+                        piecesPerBox = parseInt(selectedItem.pieces_per_box);
+                        piecesPerBoxDisplay = piecesPerBox.toString();
+                    } catch (e) {
+                        piecesPerBox = 1;
+                        piecesPerBoxDisplay = 'N/A';
+                    }
+                } else {
+                    piecesPerBox = 1;
+                    piecesPerBoxDisplay = 'N/A';
+                }
+
+                // Use the current value property, but fallback to attribute if empty
+                let inputValue = quantityInput.value;
+                if (!inputValue || inputValue === '') {
+                    inputValue = quantityInput.getAttribute('value') || '';
+                }
+                const packageQuantity = parseFloat(inputValue) || 0;
+                
+                if (cbc !== 'N/A' && packageQuantity > 0) {
+                    const numericCbc = parseFloat(cbc);
+                    // Since we're now working with package quantity, calculation is simpler:
+                    // packageQuantity * package_volume = total volume
+                    calculatedVolume = (packageQuantity * numericCbc).toFixed(4);
+                } else {
+                    // Reset to N/A if no quantity or no CBM
+                    calculatedVolume = 'N/A';
+                }
+
+                // Calculate minimum package quantity: MOQ ÷ Items Per Box (rounded up)
+                let minPackageQuantity = 1; // Default minimum
+                if (selectedItem.min_order_quantity !== null && selectedItem.min_order_quantity > 0 && piecesPerBox > 0) {
+                    minPackageQuantity = Math.ceil(selectedItem.min_order_quantity / piecesPerBox);
+                }
+                
+                // Store min package quantity for validation (but don't restrict input)
+                quantityInput.setAttribute('data-min-packages', minPackageQuantity);
+                quantityInput.setAttribute('data-pieces-per-box', piecesPerBox);
+                quantityInput.setAttribute('data-moq', selectedItem.min_order_quantity);
+                
+                // Validate current quantity
+                const currentQty = parseInt(quantityInput.value) || 0;
+                if (currentQty > 0 && currentQty < minPackageQuantity) {
+                    quantityInput.classList.add('is-invalid');
+                    quantityInput.classList.remove('is-valid');
+                } else if (currentQty >= minPackageQuantity) {
+                    quantityInput.classList.add('is-valid');
+                    quantityInput.classList.remove('is-invalid');
+                } else {
+                    quantityInput.classList.remove('is-valid', 'is-invalid');
+                }
+                
+                // Update package quantity range info
+                document.getElementById('quantity-range-info').innerHTML = 
+                    `Minimum: <strong>${minPackageQuantity} packages</strong> (MOQ: ${selectedItem.min_order_quantity} items ÷ ${piecesPerBox} items/box)<br>` +
+                    `<small class="text-muted">You can type any value. Values below minimum will show a red border.</small>`;
+            } else {
+                 quantityInput.removeAttribute('data-min-packages');
+                 quantityInput.removeAttribute('data-pieces-per-box');
+                 quantityInput.removeAttribute('data-moq');
+                 quantityInput.classList.remove('is-valid', 'is-invalid');
+                 document.getElementById('quantity-range-info').textContent = 
+                     'Minimum: 1 package (select an item to see specific range)';
+            }
+            selectedItemCbcSpan.textContent = cbc;
+            selectedItemMoqSpan.textContent = moq;
+            selectedItemPiecesPerBoxSpan.textContent = piecesPerBoxDisplay;
+            selectedItemCalculatedVolumeSpan.textContent = calculatedVolume;
+            
+        }
+
+        itemSelect.addEventListener('change', function() {
+            // Clear quantity when changing items to reset calculated volume
+            quantityInput.value = '';
+            updateItemDetails();
+        });
+        
+        // Add live validation on quantity input
+        quantityInput.addEventListener('input', function() {
+            updateItemDetails();
+        });
+        
+        quantityInput.addEventListener('change', function() {
+            updateItemDetails();
+        });
+        
+        quantityInput.addEventListener('keyup', function() {
+            updateItemDetails();
+        });
+
+        // Initial update when page loads if an item is pre-selected
+        updateItemDetails();
+        
+        // Ensure all quantity fields are editable
+        document.querySelectorAll('input[name*="quantity"]').forEach(function(input) {
+            input.removeAttribute('readonly');
+            input.removeAttribute('disabled');
+            input.style.pointerEvents = 'auto';
+            input.style.opacity = '1';
+            input.style.backgroundColor = '#fff';
+            input.style.cursor = 'text';
+            
+            // Ensure the field is focusable and editable
+            input.addEventListener('focus', function() {
+                this.style.borderColor = '#86b7fe';
+                this.style.boxShadow = '0 0 0 0.25rem rgba(13, 110, 253, 0.25)';
+            });
+            
+            input.addEventListener('blur', function() {
+                this.style.borderColor = '#ced4da';
+                this.style.boxShadow = 'none';
+            });
+        });
+        
+        // Force enable quantity input on the main form
+        if (quantityInput) {
+            quantityInput.removeAttribute('readonly');
+            quantityInput.removeAttribute('disabled');
+            quantityInput.style.pointerEvents = 'auto';
+            quantityInput.style.opacity = '1';
+            quantityInput.style.backgroundColor = '#fff';
+            quantityInput.style.cursor = 'text';
+        }
+        
+        // Live calculation for order items table
+        function calculateRowTotal(row) {
+            const unitPrice = parseFloat(row.getAttribute('data-unit-price')) || 0;
+            const packageVolume = parseFloat(row.getAttribute('data-package-volume')) || 0;
+            const piecesPerBox = parseFloat(row.getAttribute('data-pieces-per-box')) || 1;
+            const quantityInput = row.querySelector('input[name*="quantity"]:not([name*="order_items-__prefix__"])');
+            
+            if (!quantityInput) return;
+            
+            const quantity = parseFloat(quantityInput.value) || 0;
+            // Formula: Total = unit_price × quantity × pieces_per_box
+            const total = unitPrice * quantity * piecesPerBox;
+            
+            // Update the row total
+            const totalCell = row.querySelector('.row-total');
+            if (totalCell) {
+                totalCell.textContent = '$' + total.toFixed(2);
+            }
+            
+            // Update the row volume
+            const volumeCell = row.querySelector('.row-volume');
+            if (volumeCell && packageVolume > 0 && quantity > 0) {
+                const totalVolume = packageVolume * quantity;
+                volumeCell.textContent = totalVolume.toFixed(4);
+            } else if (volumeCell && (packageVolume === 0 || quantity === 0)) {
+                volumeCell.textContent = '0.0000';
+            }
+            
+            // Recalculate subtotal
+            calculateSubtotal();
+        }
+        
+        function calculateSubtotal() {
+            let subtotal = 0;
+            document.querySelectorAll('.item-row').forEach(function(row) {
+                const deleteCheckbox = row.querySelector('input[name*="DELETE"]');
+                // Skip deleted rows
+                if (deleteCheckbox && deleteCheckbox.checked) {
+                    return;
+                }
+                
+                const unitPrice = parseFloat(row.getAttribute('data-unit-price')) || 0;
+                const piecesPerBox = parseFloat(row.getAttribute('data-pieces-per-box')) || 1;
+                const quantityInput = row.querySelector('input[name*="quantity"]:not([name*="order_items-__prefix__"])');
+                const quantity = quantityInput ? (parseFloat(quantityInput.value) || 0) : 0;
+                
+                // Formula: Total = unit_price × quantity × pieces_per_box
+                subtotal += unitPrice * quantity * piecesPerBox;
+            });
+            
+            // Update subtotal in the table
+            const subtotalCell = document.getElementById('order-subtotal');
+            if (subtotalCell) {
+                subtotalCell.textContent = '$' + subtotal.toFixed(2);
+            }
+            
+            // Update Order Summary panel
+            const summarySubtotal = document.getElementById('summary-subtotal');
+            if (summarySubtotal) {
+                summarySubtotal.textContent = '$' + subtotal.toFixed(2);
+            }
+            
+            // Update Total (Subtotal + Shipping Cost)
+            const summaryShipping = document.getElementById('summary-shipping');
+            const shippingCost = summaryShipping ? (parseFloat(summaryShipping.getAttribute('data-shipping-cost')) || 0) : 0;
+            const totalCost = subtotal + shippingCost;
+            
+            const summaryTotal = document.getElementById('summary-total');
+            if (summaryTotal) {
+                if (shippingCost > 0 || subtotal > 0) {
+                    summaryTotal.textContent = '$' + totalCost.toFixed(2);
+                } else {
+                    summaryTotal.innerHTML = '<span class="text-muted">TBD</span>';
+                }
+            }
+        }
+        
+        // Attach event listeners to all quantity inputs in the formset
+        document.querySelectorAll('.item-row').forEach(function(row) {
+            const quantityInput = row.querySelector('input[name*="quantity"]:not([name*="order_items-__prefix__"])');
+            if (quantityInput) {
+                // Recalculate on input/change
+                quantityInput.addEventListener('input', function() {
+                    calculateRowTotal(row);
+                });
+                
+                quantityInput.addEventListener('change', function() {
+                    calculateRowTotal(row);
+                });
+                
+                // Recalculate initial volume on page load
+                calculateRowTotal(row);
+            }
+            
+            // Also listen for delete checkbox changes
+            const deleteCheckbox = row.querySelector('input[name*="DELETE"]');
+            if (deleteCheckbox) {
+                deleteCheckbox.addEventListener('change', function() {
+                    calculateSubtotal();
+                });
+            }
+        });
+        
+        // Initial calculation of subtotal
+        calculateSubtotal();
+    });
+</script>
+{% endblock %} 

@@ -1,0 +1,362 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}My Orders{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="orders-header mb-4">
+        <div class="d-flex justify-content-between align-items-start">
+            <div>
+                <h1 class="orders-title">My Orders</h1>
+                <p class="orders-subtitle">Manage your orders and track their status</p>
+            </div>
+            <div class="orders-header-actions">
+                <a href="{% url 'exposcholar:order_create' %}" class="btn btn-primary">
+                    <i class="bi bi-plus-circle"></i> New Order
+                </a>
+                <a href="{% url 'exposcholar:marketplace' %}" class="btn btn-outline-secondary">
+                    <i class="bi bi-shop"></i> Marketplace
+                </a>
+            </div>
+        </div>
+    </div>
+    
+    {% if orders %}
+        <div class="orders-list">
+            {% for order in orders %}
+                <div class="order-card">
+                    <div class="order-card-header">
+                        <div class="order-card-header-left">
+                            <div class="order-number">
+                                <i class="bi bi-receipt me-2"></i>
+                                <span class="order-number-label">Order #</span>
+                                <span class="order-number-value">{{ order.id }}</span>
+                            </div>
+                            <div class="order-date">
+                                <i class="bi bi-calendar me-1"></i>
+                                {{ order.created_at|date:"M d, Y" }}
+                            </div>
+                        </div>
+                        <div class="order-card-header-right">
+                            {% if order.status == 'open' %}
+                                <span class="order-status-badge order-status-open">
+                                    <i class="bi bi-clock-history me-1"></i>Open
+                                </span>
+                            {% elif order.status == 'finalized' %}
+                                <span class="order-status-badge order-status-finalized">
+                                    <i class="bi bi-check-circle me-1"></i>Finalized
+                                </span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <div class="order-card-body">
+                        <div class="order-details-grid">
+                            <div class="order-detail-item">
+                                <div class="order-detail-label">
+                                    <i class="bi bi-box-seam me-1"></i>Items
+                                </div>
+                                <div class="order-detail-value">{{ order.items.count }}</div>
+                            </div>
+                            <div class="order-detail-item">
+                                <div class="order-detail-label">
+                                    <i class="bi bi-truck me-1"></i>Shipping
+                                </div>
+                                <div class="order-detail-value">
+                                    {% if order.shipping_cost is not None %}
+                                        ${{ order.shipping_cost }}
+                                    {% else %}
+                                        <span class="text-muted">TBD</span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            <div class="order-detail-item">
+                                <div class="order-detail-label">
+                                    <i class="bi bi-currency-dollar me-1"></i>Total
+                                </div>
+                                <div class="order-detail-value order-total">
+                                    {% if order.total_cost is not None %}
+                                        ${{ order.total_cost }}
+                                    {% else %}
+                                        <span class="text-muted">TBD</span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="order-card-footer">
+                        <div class="order-actions">
+                            <a href="{% url 'exposcholar:order_detail' pk=order.pk %}" class="btn btn-sm btn-outline-secondary">
+                                Details
+                            </a>
+                            <a href="{% url 'exposcholar:order_add_items' pk=order.pk %}" class="btn btn-sm btn-outline-primary">
+                                Add/Edit Items
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="orders-empty">
+            <div class="orders-empty-icon">
+                <i class="bi bi-inbox"></i>
+            </div>
+            <h3 class="orders-empty-title">You haven't placed any orders yet</h3>
+            <p class="orders-empty-text">Start shopping in the marketplace to create your first order</p>
+            <a href="{% url 'exposcholar:marketplace' %}" class="btn btn-primary">
+                <i class="bi bi-shop"></i> Browse Marketplace
+            </a>
+        </div>
+    {% endif %}
+</div>
+
+<style>
+    /* Orders Header */
+    .orders-header {
+        margin-bottom: var(--space-lg, 2rem);
+    }
+    
+    .orders-title {
+        font-size: 2rem;
+        font-weight: 700;
+        color: var(--text-heading, #1f2937);
+        margin: 0 0 0.5rem 0;
+        line-height: 1.2;
+        letter-spacing: -0.02em;
+    }
+    
+    .orders-subtitle {
+        font-size: 0.9375rem;
+        color: var(--text-muted, #6b7280);
+        margin: 0;
+    }
+    
+    .orders-header-actions {
+        display: flex;
+        gap: var(--space-xs, 0.5rem);
+        flex-shrink: 0;
+    }
+    
+    /* Orders List */
+    .orders-list {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-md, 1.5rem);
+    }
+    
+    /* Order Card */
+    .order-card {
+        background: #f5f5f5;
+        border-radius: var(--radius, 8px);
+        border: 1px solid var(--gray-200, #e0e0e0);
+        overflow: hidden;
+        box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.05));
+        transition: box-shadow var(--transition, 200ms ease);
+    }
+    
+    .order-card:hover {
+        box-shadow: var(--shadow-md, 0 4px 6px rgba(0, 0, 0, 0.07));
+    }
+    
+    .order-card-header {
+        padding: var(--space-md, 1rem) var(--space-md, 1.5rem);
+        border-bottom: 1px solid var(--gray-200, #e0e0e0);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: var(--space-sm, 0.75rem);
+    }
+    
+    .order-card-header-left {
+        display: flex;
+        align-items: center;
+        gap: var(--space-md, 1.5rem);
+        flex-wrap: wrap;
+    }
+    
+    .order-number {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+    
+    .order-number i {
+        color: var(--primary, #6366f1);
+        font-size: 1.125rem;
+    }
+    
+    .order-number-label {
+        font-size: 0.8125rem;
+        color: var(--text-muted, #6b7280);
+        font-weight: 500;
+    }
+    
+    .order-number-value {
+        font-size: 1rem;
+        font-weight: 700;
+        color: var(--text-heading, #1f2937);
+    }
+    
+    .order-date {
+        display: flex;
+        align-items: center;
+        font-size: 0.875rem;
+        color: var(--text-muted, #6b7280);
+    }
+    
+    .order-date i {
+        font-size: 0.875rem;
+        color: var(--text-muted, #6b7280);
+    }
+    
+    .order-card-header-right {
+        display: flex;
+        align-items: center;
+    }
+    
+    .order-status-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.375rem 0.75rem;
+        border-radius: calc(var(--radius, 8px) * 0.5);
+        font-size: 0.8125rem;
+        font-weight: 600;
+    }
+    
+    .order-status-open {
+        background: #fef3c7;
+        color: #92400e;
+    }
+    
+    .order-status-finalized {
+        background: #d1fae5;
+        color: #065f46;
+    }
+    
+    .order-card-body {
+        padding: var(--space-md, 1.5rem);
+    }
+    
+    .order-details-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: var(--space-md, 1.5rem);
+    }
+    
+    .order-detail-item {
+        display: flex;
+        flex-direction: column;
+        gap: 0.375rem;
+    }
+    
+    .order-detail-label {
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: var(--text-muted, #6b7280);
+        text-transform: uppercase;
+        letter-spacing: 0.025em;
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+    }
+    
+    .order-detail-label i {
+        font-size: 0.6875rem;
+        color: var(--primary, #6366f1);
+    }
+    
+    .order-detail-value {
+        font-size: 0.9375rem;
+        color: var(--text-body, #4b5563);
+        font-weight: 500;
+    }
+    
+    .order-total {
+        font-size: 1.125rem;
+        font-weight: 700;
+        color: var(--text-heading, #1f2937);
+    }
+    
+    .order-card-footer {
+        padding: var(--space-sm, 0.75rem) var(--space-md, 1.5rem);
+        border-top: 1px solid var(--gray-200, #e0e0e0);
+        background: rgba(0, 0, 0, 0.02);
+    }
+    
+    .order-actions {
+        display: flex;
+        gap: var(--space-xs, 0.5rem);
+        justify-content: flex-end;
+    }
+    
+    /* Empty State */
+    .orders-empty {
+        background: #f5f5f5;
+        border-radius: var(--radius, 8px);
+        border: 1px solid var(--gray-200, #e0e0e0);
+        padding: var(--space-xl, 3rem);
+        text-align: center;
+    }
+    
+    .orders-empty-icon {
+        font-size: 4rem;
+        color: var(--gray-400, #9ca3af);
+        margin-bottom: var(--space-md, 1.5rem);
+    }
+    
+    .orders-empty-title {
+        font-size: 1.5rem;
+        font-weight: 600;
+        color: var(--text-heading, #1f2937);
+        margin: 0 0 var(--space-sm, 0.75rem) 0;
+    }
+    
+    .orders-empty-text {
+        font-size: 0.9375rem;
+        color: var(--text-muted, #6b7280);
+        margin: 0 0 var(--space-md, 1.5rem) 0;
+    }
+    
+    /* Responsive */
+    @media (max-width: 767px) {
+        .orders-header .d-flex {
+            flex-direction: column;
+            align-items: flex-start;
+            gap: var(--space-md, 1.5rem);
+        }
+        
+        .orders-header-actions {
+            width: 100%;
+            flex-wrap: wrap;
+        }
+        
+        .order-card-header {
+            flex-direction: column;
+            align-items: flex-start;
+        }
+        
+        .order-card-header-left {
+            width: 100%;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: var(--space-sm, 0.75rem);
+        }
+        
+        .order-details-grid {
+            grid-template-columns: 1fr;
+            gap: var(--space-sm, 0.75rem);
+        }
+        
+        .order-actions {
+            width: 100%;
+            flex-direction: column;
+        }
+        
+        .order-actions .btn {
+            width: 100%;
+        }
+    }
+</style>
+{% endblock %} 

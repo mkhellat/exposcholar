@@ -1,0 +1,1047 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}
+  {% if item.title %}
+    {{ item.title }}
+  {% else %}
+    Item #{{ item.id }}
+  {% endif %}- ExpoScholar
+{% endblock %}
+
+{% block content %}
+  <div class="container py-5">
+    {% if messages %}
+      <div class="messages mb-4">
+        {% for message in messages %}
+          <div class="alert-wrapper">
+            <input type="checkbox" id="close-alert-{{ forloop.counter }}" class="alert-checkbox" />
+            <div class="alert alert-{{ message.tags }} alert-dismissible" role="alert">
+              {{ message }}
+              <label for="close-alert-{{ forloop.counter }}" class="alert-close" aria-label="Close">×</label>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    <div class="row">
+      <div class="col-md-8">
+        <div class="item-detail-card">
+          <div class="item-detail-header">
+            <nav aria-label="breadcrumb" class="item-breadcrumb">
+              <ol class="breadcrumb mb-0">
+                <li class="breadcrumb-item">
+                  <a href="{% url 'exposcholar:booth_list' %}">My Booths</a>
+                </li>
+                <li class="breadcrumb-item">
+                  <a href="{% url 'exposcholar:booth_detail' pk=item.booth.pk %}">
+                    {% if item.booth.title %}
+                      {{ item.booth.title }}
+                    {% else %}
+                      Booth #{{ item.booth.id }}
+                    {% endif %}
+                  </a>
+                </li>
+                <li class="breadcrumb-item active" aria-current="page">
+                  {% if item.title %}
+                    {{ item.title }}
+                  {% else %}
+                    Item #{{ item.id }}
+                  {% endif %}
+                </li>
+              </ol>
+            </nav>
+            
+            <div class="d-flex justify-content-between align-items-start item-title-section">
+              <h1 class="item-title">
+                {% if item.title %}
+                  {{ item.title }}
+                {% else %}
+                  Item #{{ item.id }}
+                {% endif %}
+              </h1>
+              <div class="item-actions">
+                {% if item.can_be_edited %}
+                  <a href="{% url 'exposcholar:item_update' pk=item.pk %}" class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-pencil me-1"></i>Edit
+                  </a>
+                {% else %}
+                  <a href="{% url 'exposcholar:item_update' pk=item.pk %}" 
+                     class="btn btn-outline-warning btn-sm" 
+                     title="Item is used in orders - click to see details">
+                    <i class="bi bi-lock me-1"></i>Edit Protected
+                  </a>
+                {% endif %}
+                <a href="{% url 'exposcholar:item_delete' pk=item.pk %}" class="btn btn-outline-danger btn-sm ms-1">
+                  <i class="bi bi-trash me-1"></i>Delete
+                </a>
+              </div>
+            </div>
+          </div>
+          
+          <div class="item-detail-body">
+            {% if not item.can_be_edited %}
+              <div class="item-protection-alert">
+                <i class="bi bi-lock me-2"></i>
+                <div>
+                  <strong>Item Protection:</strong> This item cannot be edited because it is currently being used in {{ item.orders_using_item.count }} order(s). 
+                  <a href="{% url 'exposcholar:item_update' pk=item.pk %}">Click here to see details and remove from orders.</a>
+                </div>
+              </div>
+            {% endif %}
+
+            <!-- Image Carousel -->
+            <div class="item-image-section">
+              {% if item.images.exists %}
+                <!-- Main Image Display -->
+                <div class="text-center mb-3">
+                  <img id="mainImage" 
+                       src="{% if item.primary_image %}{{ item.primary_image.image.url }}{% else %}{{ item.images.first.image.url }}{% endif %}" 
+                       class="img-fluid rounded shadow item-main-image" 
+                       alt="Item Image" 
+                       data-bs-toggle="modal" 
+                       data-bs-target="#imageModal" 
+                       data-image-url="{% if item.primary_image %}{{ item.primary_image.image.url }}{% else %}{{ item.images.first.image.url }}{% endif %}" />
+                </div>
+                
+                <!-- Thumbnail Gallery -->
+                {% if item.images.count > 1 %}
+                  <div class="d-flex justify-content-center flex-wrap gap-2">
+                    {% for image in item.images.all %}
+                      <img src="{{ image.image.url }}" 
+                           class="thumbnail-img rounded border {% if image.is_primary %}border-primary border-2{% else %}border-light{% endif %}" 
+                           alt="Thumbnail {{ forloop.counter }}" 
+                           data-image-url="{{ image.image.url }}"
+                           data-bs-toggle="tooltip" 
+                           title="{% if image.is_primary %}Primary Image{% else %}Click to view{% endif %}" />
+                    {% endfor %}
+                  </div>
+                {% endif %}
+              {% else %}
+                <div class="item-no-image-placeholder">
+                  <span class="text-muted">No Image Available</span>
+                </div>
+              {% endif %}
+            </div>
+
+            <!-- Item Details -->
+            <div class="item-details-section">
+              <div class="item-detail-group">
+                <div class="item-detail-item">
+                  <div class="item-detail-label">
+                    <i class="bi bi-calendar me-1"></i>Date Added
+                  </div>
+                  <div class="item-detail-value">
+                    {{ item.created_at|date:'F d, Y' }} at {{ item.created_at|time:'g:i A' }}
+                  </div>
+                </div>
+
+                {% if item.categories.exists %}
+                  <div class="item-detail-item">
+                    <div class="item-detail-label">
+                      <i class="bi bi-tags me-1"></i>Categories
+                    </div>
+                    <div class="item-detail-value">
+                      {% for category in item.categories.all %}
+                        <span class="item-category-badge">{{ category.name }}</span>
+                      {% endfor %}
+                    </div>
+                  </div>
+                {% endif %}
+
+                <div class="item-detail-item">
+                  <div class="item-detail-label">
+                    <i class="bi bi-currency-dollar me-1"></i>Unit Price
+                  </div>
+                  <div class="item-detail-value">
+                    {% if item.unit_price %}
+                      ${{ item.unit_price }}
+                    {% else %}
+                      <span class="text-muted">—</span>
+                    {% endif %}
+                  </div>
+                </div>
+
+                <div class="item-detail-item">
+                  <div class="item-detail-label">
+                    <i class="bi bi-box-seam me-1"></i>Minimum Order
+                  </div>
+                  <div class="item-detail-value">
+                    {% if item.min_order_quantity %}
+                      {{ item.min_order_quantity }} units
+                    {% else %}
+                      <span class="text-muted">—</span>
+                    {% endif %}
+                  </div>
+                </div>
+
+                <div class="item-detail-item">
+                  <div class="item-detail-label">
+                    <i class="bi bi-box me-1"></i>Pieces per Box
+                  </div>
+                  <div class="item-detail-value">
+                    {% if item.pieces_per_box %}
+                      {{ item.pieces_per_box }}
+                    {% else %}
+                      <span class="text-muted">—</span>
+                    {% endif %}
+                  </div>
+                </div>
+
+                <div class="item-detail-item">
+                  <div class="item-detail-label">
+                    <i class="bi bi-rulers me-1"></i>CBM
+                  </div>
+                  <div class="item-detail-value">
+                    {% if item.package_volume %}
+                      {{ item.package_volume }} m³
+                    {% else %}
+                      <span class="text-muted">—</span>
+                    {% endif %}
+                  </div>
+                </div>
+              </div>
+
+              <div class="item-detail-group">
+                <h6 class="item-detail-group-title">Dimensions & Weight</h6>
+                
+                <div class="item-detail-item">
+                  <div class="item-detail-label">
+                    <i class="bi bi-arrows-angle-expand me-1"></i>Length
+                  </div>
+                  <div class="item-detail-value">
+                    {% if item.length %}
+                      {{ item.length }} cm
+                    {% else %}
+                      <span class="text-muted">—</span>
+                    {% endif %}
+                  </div>
+                </div>
+
+                <div class="item-detail-item">
+                  <div class="item-detail-label">
+                    <i class="bi bi-arrows-angle-expand me-1"></i>Width
+                  </div>
+                  <div class="item-detail-value">
+                    {% if item.width %}
+                      {{ item.width }} cm
+                    {% else %}
+                      <span class="text-muted">—</span>
+                    {% endif %}
+                  </div>
+                </div>
+
+                <div class="item-detail-item">
+                  <div class="item-detail-label">
+                    <i class="bi bi-arrows-angle-expand me-1"></i>Height
+                  </div>
+                  <div class="item-detail-value">
+                    {% if item.height %}
+                      {{ item.height }} cm
+                    {% else %}
+                      <span class="text-muted">—</span>
+                    {% endif %}
+                  </div>
+                </div>
+
+                <div class="item-detail-item">
+                  <div class="item-detail-label">
+                    <i class="bi bi-speedometer2 me-1"></i>Weight
+                  </div>
+                  <div class="item-detail-value">
+                    {% if item.weight %}
+                      {{ item.weight }} kg
+                    {% else %}
+                      <span class="text-muted">—</span>
+                    {% endif %}
+                  </div>
+                </div>
+              </div>
+
+              <div class="item-detail-item">
+                <div class="item-detail-label">
+                  <i class="bi bi-truck me-1"></i>Availability
+                </div>
+                <div class="item-detail-value">
+                  {% if item.availability_status == 'ready_to_ship' %}
+                    <span class="item-availability-badge item-availability-ready">
+                      <i class="bi bi-check-circle me-1"></i>Ready to Ship
+                    </span>
+                  {% elif item.availability_status == 'made_to_order' %}
+                    <span class="item-availability-badge item-availability-made-to-order">
+                      <i class="bi bi-clock-history me-1"></i>Made-to-Order
+                      {% if item.lead_time_days %}
+                        ({{ item.lead_time_days }} days)
+                      {% endif %}
+                    </span>
+                  {% else %}
+                    <span class="text-muted">—</span>
+                  {% endif %}
+                </div>
+              </div>
+
+              {% if item.description %}
+                <div class="item-detail-group">
+                  <h6 class="item-detail-group-title">Description</h6>
+                  <div class="item-description-text">
+                    {{ item.description|linebreaks }}
+                  </div>
+                </div>
+              {% endif %}
+
+              {% if item.notes %}
+                <div class="item-detail-group">
+                  <h6 class="item-detail-group-title">Notes</h6>
+                  <div class="item-notes-text">
+                    {{ item.notes|linebreaks }}
+                  </div>
+                </div>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-md-4">
+        <div class="item-side-card item-side-card-sticky item-side-card-first mb-4" id="actionsCard">
+          <div class="item-side-card-header">
+            <i class="bi bi-list-task me-2"></i>
+            <h6 class="mb-0">Actions</h6>
+          </div>
+          <div class="item-side-card-body">
+            <a href="{% url 'exposcholar:booth_detail' pk=item.booth.pk %}" class="item-side-action-item">
+              <i class="bi bi-arrow-left"></i>
+              <span>Back to Booth</span>
+            </a>
+            {% if item.can_be_edited %}
+              <a href="{% url 'exposcholar:item_update' pk=item.pk %}" class="item-side-action-item">
+                <i class="bi bi-pencil"></i>
+                <span>Edit Item</span>
+              </a>
+            {% else %}
+              <a href="{% url 'exposcholar:item_update' pk=item.pk %}" class="item-side-action-item item-side-action-warning">
+                <i class="bi bi-lock"></i>
+                <span>Edit Item (Protected)</span>
+              </a>
+              <a href="{% url 'exposcholar:item_remove_from_orders' pk=item.pk %}" class="item-side-action-item item-side-action-info">
+                <i class="bi bi-unlock"></i>
+                <span>Remove from Orders</span>
+              </a>
+            {% endif %}
+            <a href="{% url 'exposcholar:item_delete' pk=item.pk %}" class="item-side-action-item item-side-action-danger">
+              <i class="bi bi-trash"></i>
+              <span>Delete Item</span>
+            </a>
+          </div>
+        </div>
+
+        <div class="item-side-card item-side-card-sticky item-side-card-second" id="boothCard">
+          <div class="item-side-card-header">
+            <i class="bi bi-shop me-2"></i>
+            <h6 class="mb-0">About This Booth</h6>
+          </div>
+          <div class="item-side-card-body">
+            <div class="booth-preview">
+              <div class="booth-preview-image">
+                {% if item.booth.primary_image %}
+                  <img src="{{ item.booth.primary_image.image.url }}" 
+                       alt="Booth Image" 
+                       class="booth-thumbnail-image" />
+                {% else %}
+                  <div class="booth-thumbnail-placeholder">
+                    <i class="bi bi-building text-muted"></i>
+                  </div>
+                {% endif %}
+              </div>
+              <div class="booth-preview-info">
+                <h6 class="booth-preview-title">
+                  {% if item.booth.title %}
+                    {{ item.booth.title }}
+                  {% else %}
+                    Booth #{{ item.booth.id }}
+                  {% endif %}
+                </h6>
+                <p class="booth-preview-meta">
+                  <i class="bi bi-box-seam me-1"></i>{{ item.booth.items.count }} items
+                </p>
+              </div>
+            </div>
+            <a href="{% url 'exposcholar:booth_detail' pk=item.booth.pk %}" class="btn btn-outline-primary btn-sm d-block mt-2 booth-preview-btn">
+              <i class="bi bi-eye me-1"></i>View All Items
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Image Modal -->
+  <div class="modal fade" id="imageModal" tabindex="-1" aria-labelledby="imageModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered item-image-modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title" id="imageModalLabel">Item Image</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body text-center d-flex align-items-center justify-content-center p-0 position-relative">
+          <button type="button" class="btn btn-dark position-absolute start-0 top-50 translate-middle-y ms-3 item-modal-nav-btn" id="prevImage">
+            <i class="bi bi-chevron-left fs-3"></i>
+          </button>
+          
+          <img id="modalImage" src="" class="img-fluid item-modal-image" alt="Full size image" />
+          
+          <button type="button" class="btn btn-dark position-absolute end-0 top-50 translate-middle-y me-3 item-modal-nav-btn" id="nextImage">
+            <i class="bi bi-chevron-right fs-3"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function() {
+      'use strict';
+      
+      let currentImageIndex = 0;
+      let itemImages = [];
+      let tooltipList = [];
+
+      function updateThumbnailBorders(selectedIndex) {
+        const thumbnails = document.querySelectorAll('.thumbnail-img');
+        thumbnails.forEach((img, i) => {
+          img.classList.remove('border-primary', 'border-2');
+          img.classList.add('border-light');
+          if (i === selectedIndex) {
+            img.classList.remove('border-light');
+            img.classList.add('border-primary', 'border-2');
+          }
+        });
+      }
+
+      function changeMainImage(imageUrl, thumbnailElement) {
+        const mainImage = document.getElementById('mainImage');
+        const modalImage = document.getElementById('modalImage');
+        
+        if (mainImage) {
+          mainImage.src = imageUrl;
+          mainImage.setAttribute('data-image-url', imageUrl);
+        }
+        if (modalImage) {
+          modalImage.src = imageUrl;
+        }
+        
+        // Update thumbnail borders
+        if (thumbnailElement) {
+          const thumbnails = Array.from(document.querySelectorAll('.thumbnail-img'));
+          const index = thumbnails.indexOf(thumbnailElement);
+          if (index !== -1) {
+            currentImageIndex = index;
+            updateThumbnailBorders(index);
+          }
+        }
+      }
+
+      function showImage(index) {
+        if (itemImages.length === 0) return;
+        
+        // Ensure index is within bounds
+        if (index < 0) index = itemImages.length - 1;
+        if (index >= itemImages.length) index = 0;
+        
+        currentImageIndex = index;
+        const imageUrl = itemImages[index];
+        
+        // Update modal image
+        const modalImage = document.getElementById('modalImage');
+        if (modalImage) modalImage.src = imageUrl;
+        
+        // Update main image
+        const mainImage = document.getElementById('mainImage');
+        if (mainImage) {
+          mainImage.src = imageUrl;
+          mainImage.setAttribute('data-image-url', imageUrl);
+        }
+        
+        // Update thumbnail borders
+        updateThumbnailBorders(index);
+      }
+
+      function nextImage() {
+        showImage(currentImageIndex + 1);
+      }
+
+      function prevImage() {
+        showImage(currentImageIndex - 1);
+      }
+
+      function setModalImage(imageUrl) {
+        const modalImage = document.getElementById('modalImage');
+        if (modalImage) modalImage.src = imageUrl;
+        
+        const imageIndex = itemImages.indexOf(imageUrl);
+        if (imageIndex !== -1) {
+          currentImageIndex = imageIndex;
+          updateThumbnailBorders(imageIndex);
+        }
+      }
+
+      function hideNavigationButtons() {
+        const nextBtn = document.getElementById('nextImage');
+        const prevBtn = document.getElementById('prevImage');
+        
+        if (itemImages.length <= 1) {
+          if (nextBtn) nextBtn.classList.add('d-none');
+          if (prevBtn) prevBtn.classList.add('d-none');
+        } else {
+          if (nextBtn) nextBtn.classList.remove('d-none');
+          if (prevBtn) prevBtn.classList.remove('d-none');
+        }
+      }
+
+      // Initialize on DOM ready
+      document.addEventListener('DOMContentLoaded', function() {
+        // Initialize Bootstrap tooltips
+        if (typeof bootstrap !== 'undefined' && bootstrap.Tooltip) {
+          const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]');
+          tooltipList = Array.from(tooltipTriggerList).map(function(tooltipTriggerEl) {
+            return new bootstrap.Tooltip(tooltipTriggerEl);
+          });
+        }
+
+        // Collect all item image URLs from thumbnails
+        const thumbnails = document.querySelectorAll('.thumbnail-img');
+        itemImages = Array.from(thumbnails).map(function(img) {
+          return img.getAttribute('data-image-url') || img.src;
+        });
+        
+        // If no thumbnails, get from main image
+        if (itemImages.length === 0) {
+          const mainImage = document.getElementById('mainImage');
+          if (mainImage) {
+            const imageUrl = mainImage.getAttribute('data-image-url') || mainImage.src;
+            if (imageUrl) itemImages = [imageUrl];
+          }
+        }
+        
+        // Add click handlers to thumbnails
+        thumbnails.forEach(function(thumbnail) {
+          thumbnail.addEventListener('click', function() {
+            const imageUrl = this.getAttribute('data-image-url') || this.src;
+            changeMainImage(imageUrl, this);
+          });
+        });
+        
+        // Add click handler to main image
+        const mainImage = document.getElementById('mainImage');
+        if (mainImage) {
+          mainImage.addEventListener('click', function() {
+            const imageUrl = this.getAttribute('data-image-url') || this.src;
+            setModalImage(imageUrl);
+          });
+        }
+        
+        // Add navigation event listeners
+        const nextBtn = document.getElementById('nextImage');
+        const prevBtn = document.getElementById('prevImage');
+        
+        if (nextBtn) nextBtn.addEventListener('click', nextImage);
+        if (prevBtn) prevBtn.addEventListener('click', prevImage);
+        
+      // Hide navigation buttons if only one image
+      hideNavigationButtons();
+      
+      // Update second sticky card position to respect first card
+      function updateSecondCardPosition() {
+        const actionsCard = document.getElementById('actionsCard');
+        const boothCard = document.getElementById('boothCard');
+        
+        if (actionsCard && boothCard) {
+          // Get the actual height of the Actions card
+          const actionsCardHeight = actionsCard.offsetHeight;
+          
+          // Constants
+          const navbarHeight = 45;
+          const topSpacing = 24; // var(--space-md, 1.5rem) = 24px
+          
+          // Fixed spacing between cards (matches mb-4 = 1.5rem = 24px)
+          const cardSpacing = 24;
+          
+          // Calculate top position: navbar + spacing + actions card height + card spacing
+          // This ensures consistent spacing regardless of scroll position
+          const secondCardTop = navbarHeight + topSpacing + actionsCardHeight + cardSpacing;
+          
+          boothCard.style.top = secondCardTop + 'px';
+        }
+      }
+      
+      // Update on load and resize
+      updateSecondCardPosition();
+      
+      // Use ResizeObserver to watch for card height changes
+      const actionsCard = document.getElementById('actionsCard');
+      if (actionsCard && window.ResizeObserver) {
+        const resizeObserver = new ResizeObserver(function() {
+          requestAnimationFrame(updateSecondCardPosition);
+        });
+        resizeObserver.observe(actionsCard);
+      }
+      
+      // Also update on window resize
+      window.addEventListener('resize', function() {
+        requestAnimationFrame(updateSecondCardPosition);
+      });
+      
+      // Update after images load (in case they affect card heights)
+      window.addEventListener('load', function() {
+        setTimeout(updateSecondCardPosition, 100);
+      });
+      });
+    })();
+  </script>
+
+  <style>
+    /* Item Detail Card */
+    .item-detail-card {
+      background: #f5f5f5;
+      border-radius: var(--radius, 8px);
+      border: 1px solid var(--gray-200, #e0e0e0);
+      overflow: hidden;
+      box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.05));
+    }
+    
+    .item-detail-header {
+      padding: var(--space-md, 1.5rem) var(--space-md, 1.5rem) var(--space-sm, 1rem);
+      border-bottom: 2px solid var(--gray-200, #e0e0e0);
+    }
+    
+    .item-breadcrumb {
+      margin-bottom: var(--space-sm, 0.75rem);
+    }
+    
+    .item-breadcrumb .breadcrumb {
+      margin: 0;
+      padding: 0;
+      background: transparent;
+      font-size: 0.8125rem;
+    }
+    
+    .item-title-section {
+      margin-top: var(--space-sm, 0.75rem);
+    }
+    
+    .item-title {
+      font-size: 2rem;
+      font-weight: 700;
+      color: var(--text-heading, #1f2937);
+      margin: 0;
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+    }
+    
+    .item-actions {
+      display: flex;
+      gap: var(--space-xs, 0.5rem);
+      flex-shrink: 0;
+    }
+    
+    .item-detail-body {
+      padding: var(--space-md, 1.5rem);
+    }
+    
+    /* Item Protection Alert */
+    .item-protection-alert {
+      background: #fff3cd;
+      border: 1px solid #ffc107;
+      border-left: 4px solid #ffc107;
+      border-radius: var(--radius, 8px);
+      padding: 0.625rem 0.875rem;
+      margin-bottom: var(--space-md, 1.5rem);
+      display: flex;
+      align-items: flex-start;
+      gap: 0.625rem;
+      font-size: 0.8125rem;
+    }
+    
+    .item-protection-alert i {
+      color: #856404;
+      font-size: 0.875rem;
+      flex-shrink: 0;
+      margin-top: 0.125rem;
+    }
+    
+    .item-protection-alert a {
+      color: #856404;
+      text-decoration: underline;
+      font-weight: 500;
+    }
+    
+    /* Image Section */
+    .item-image-section {
+      margin-bottom: var(--space-md, 1.5rem);
+      padding-bottom: var(--space-md, 1.5rem);
+      border-bottom: 1px solid var(--gray-200, #e0e0e0);
+    }
+    
+    .item-main-image {
+      max-height: 350px;
+      cursor: pointer;
+      transition: opacity var(--transition, 200ms ease);
+      border-radius: var(--radius, 8px);
+      box-shadow: var(--shadow-md, 0 4px 6px rgba(0, 0, 0, 0.07));
+    }
+    
+    .item-main-image:hover {
+      opacity: 0.9;
+    }
+    
+    .thumbnail-img {
+      width: 60px;
+      height: 60px;
+      object-fit: cover;
+      cursor: pointer;
+      transition: all var(--transition, 200ms ease);
+      border-radius: calc(var(--radius, 8px) * 0.75);
+    }
+    
+    .thumbnail-img:hover {
+      transform: scale(1.08);
+      box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.1));
+    }
+    
+    .item-no-image-placeholder {
+      background: var(--gray-100, #f3f4f6);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: var(--radius, 8px);
+      height: 300px;
+    }
+    
+    /* Item Details Section - More Compact */
+    .item-details-section {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-md, 1.5rem);
+    }
+    
+    .item-detail-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+    
+    .item-detail-group-title {
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--text-heading, #1f2937);
+      margin: 0 0 0.75rem 0;
+      padding-bottom: 0.5rem;
+      border-bottom: 2px solid var(--gray-300, #d1d5db);
+      letter-spacing: -0.01em;
+    }
+    
+    .item-detail-item {
+      display: grid;
+      grid-template-columns: 130px 1fr;
+      gap: 0.75rem;
+      padding: 0.5rem 0;
+      border-bottom: 1px solid var(--gray-100, #f3f4f6);
+    }
+    
+    .item-detail-item:last-child {
+      border-bottom: none;
+    }
+    
+    .item-detail-label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--text-muted, #6b7280);
+      display: flex;
+      align-items: center;
+      gap: 0.375rem;
+      text-transform: uppercase;
+      letter-spacing: 0.025em;
+    }
+    
+    .item-detail-label i {
+      font-size: 0.6875rem;
+      color: var(--primary, #6366f1);
+    }
+    
+    .item-detail-value {
+      font-size: 0.875rem;
+      color: var(--text-body, #4b5563);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.375rem;
+      align-items: center;
+      font-weight: 500;
+    }
+    
+    .item-category-badge {
+      display: inline-block;
+      padding: 0.1875rem 0.5rem;
+      background: var(--gray-200, #e5e7eb);
+      color: var(--text-body, #4b5563);
+      border-radius: calc(var(--radius, 8px) * 0.5);
+      font-size: 0.6875rem;
+      font-weight: 500;
+    }
+    
+    .item-availability-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.1875rem 0.5rem;
+      border-radius: calc(var(--radius, 8px) * 0.5);
+      font-size: 0.6875rem;
+      font-weight: 600;
+    }
+    
+    .item-availability-ready {
+      background: #d1fae5;
+      color: #065f46;
+    }
+    
+    .item-availability-made-to-order {
+      background: #fef3c7;
+      color: #92400e;
+    }
+    
+    .item-description-text,
+    .item-notes-text {
+      color: var(--text-body, #4b5563);
+      line-height: 1.6;
+      white-space: pre-line;
+      font-size: 0.875rem;
+    }
+    
+    /* Side Cards - More Compact */
+    .item-side-card {
+      background: #f5f5f5;
+      border-radius: var(--radius, 8px);
+      border: 1px solid var(--gray-200, #e0e0e0);
+      overflow: hidden;
+      box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.05));
+    }
+    
+    .item-side-card-sticky {
+      position: sticky;
+      z-index: 10;
+    }
+    
+    .item-side-card-first {
+      top: calc(45px + var(--space-md, 1.5rem));
+    }
+    
+    .item-side-card-second {
+      top: calc(45px + var(--space-md, 1.5rem));
+    }
+    
+    .item-side-card-header {
+      padding: 0.625rem 0.875rem;
+      border-bottom: 1px solid var(--gray-200, #e0e0e0);
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      background: inherit;
+    }
+    
+    .item-side-card-header i {
+      color: var(--primary, #6366f1);
+      font-size: 0.875rem;
+    }
+    
+    .item-side-card-header h6 {
+      font-size: 0.8125rem;
+      font-weight: 700;
+      color: var(--text-heading, #1f2937);
+      margin: 0;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    
+    .item-side-card-body {
+      padding: 0.5rem;
+    }
+    
+    .item-side-action-item {
+      display: flex;
+      align-items: center;
+      gap: 0.625rem;
+      padding: 0.5rem 0.625rem;
+      color: var(--text-body, #4b5563);
+      text-decoration: none;
+      border-radius: calc(var(--radius, 8px) * 0.5);
+      transition: all var(--transition, 200ms ease);
+      font-size: 0.8125rem;
+      margin-bottom: 0.25rem;
+    }
+    
+    .item-side-action-item:last-child {
+      margin-bottom: 0;
+    }
+    
+    .item-side-action-item i {
+      font-size: 0.75rem;
+      width: 1rem;
+      text-align: center;
+      color: var(--text-muted, #6b7280);
+      transition: color var(--transition, 200ms ease);
+    }
+    
+    .item-side-action-item:hover {
+      background: var(--bg-secondary, #e0e0e0);
+      color: var(--primary, #6366f1);
+      text-decoration: none;
+    }
+    
+    .item-side-action-item:hover i {
+      color: var(--primary, #6366f1);
+    }
+    
+    .item-side-action-warning {
+      color: #856404;
+    }
+    
+    .item-side-action-warning:hover {
+      background: #fff3cd;
+      color: #856404;
+    }
+    
+    .item-side-action-info {
+      color: #0c5460;
+    }
+    
+    .item-side-action-info:hover {
+      background: #d1ecf1;
+      color: #0c5460;
+    }
+    
+    .item-side-action-danger {
+      color: #721c24;
+    }
+    
+    .item-side-action-danger:hover {
+      background: #f8d7da;
+      color: #721c24;
+    }
+    
+    /* Booth Preview - More Compact */
+    .booth-preview {
+      display: flex;
+      gap: 0.625rem;
+      margin-bottom: 0.75rem;
+    }
+    
+    .booth-preview-image {
+      flex-shrink: 0;
+    }
+    
+    .booth-thumbnail-image {
+      width: 60px;
+      height: 45px;
+      object-fit: cover;
+      border-radius: calc(var(--radius, 8px) * 0.75);
+    }
+    
+    .booth-thumbnail-placeholder {
+      background: var(--gray-100, #f3f4f6);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: calc(var(--radius, 8px) * 0.75);
+      width: 60px;
+      height: 45px;
+    }
+    
+    .booth-thumbnail-placeholder i {
+      font-size: 1.25rem;
+    }
+    
+    .booth-preview-info {
+      flex: 1;
+      min-width: 0;
+    }
+    
+    .booth-preview-title {
+      font-size: 0.8125rem;
+      font-weight: 600;
+      color: var(--text-heading, #1f2937);
+      margin: 0 0 0.125rem 0;
+      line-height: 1.3;
+    }
+    
+    .booth-preview-meta {
+      font-size: 0.75rem;
+      color: var(--text-muted, #6b7280);
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 0.375rem;
+    }
+    
+    .booth-preview-meta i {
+      font-size: 0.6875rem;
+    }
+    
+    .booth-preview-btn {
+      font-size: 0.8125rem !important;
+      padding: 0.375rem 0.75rem !important;
+    }
+    
+    /* Modal Styling */
+    .item-image-modal-dialog {
+      width: 70vw;
+      max-width: none;
+    }
+    
+    .item-modal-image {
+      max-height: 70vh;
+      max-width: 100%;
+      object-fit: contain;
+    }
+    
+    .item-modal-nav-btn {
+      z-index: 10;
+      opacity: 0.8;
+    }
+    
+    /* Responsive */
+    @media (max-width: 767px) {
+      .item-title {
+        font-size: 1.5rem;
+      }
+      
+      .item-title-section {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: var(--space-sm, 0.75rem);
+      }
+      
+      .item-actions {
+        width: 100%;
+        flex-wrap: wrap;
+      }
+      
+      .item-detail-item {
+        grid-template-columns: 1fr;
+        gap: var(--space-xs, 0.5rem);
+      }
+      
+      .booth-preview {
+        flex-direction: column;
+      }
+      
+      .item-side-card-sticky {
+        position: relative;
+        top: 0;
+      }
+    }
+  </style>
+{% endblock %}
+
+{% block extra_js %}
+<!-- Bootstrap JS Bundle (required for tooltips and modals) -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js" integrity="sha384-geWF76RCwLtnZ8qwWowPQNguL3RmwHVBC9FhGdlKrxdiJJigb/j/68SIy3Te4Bkz" crossorigin="anonymous"></script>
+{% endblock %}

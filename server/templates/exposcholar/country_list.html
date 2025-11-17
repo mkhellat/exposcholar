@@ -1,0 +1,208 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}My Countries{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+    <div class="row mb-4">
+        <div class="col">
+            <div class="d-flex justify-content-between align-items-center">
+                <h1 class="h3 mb-0">Country Management</h1>
+                <a href="{% url 'exposcholar:country_add' %}" class="btn btn-primary">
+                    <i class="bi bi-plus-circle me-2"></i>Add New Country
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Statistics Cards -->
+    <div class="row mb-4">
+        <div class="col-md-6">
+            <div class="card bg-primary text-white">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between">
+                        <div>
+                            <h4 class="card-title">{{ total_user_countries }}</h4>
+                            <p class="card-text">My Countries</p>
+                        </div>
+                        <div class="align-self-center">
+                            <i class="bi bi-person-circle fs-1"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card bg-info text-white">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between">
+                        <div>
+                            <h4 class="card-title">{{ total_system_countries }}</h4>
+                            <p class="card-text">System Countries</p>
+                        </div>
+                        <div class="align-self-center">
+                            <i class="bi bi-globe fs-1"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- My Countries Section -->
+    <div class="row mb-4">
+        <div class="col">
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="card-title mb-0">
+                        <i class="bi bi-person-circle me-2"></i>My Countries
+                        <span class="badge bg-primary ms-2">{{ total_user_countries }}</span>
+                    </h5>
+                </div>
+                <div class="card-body">
+                    {% if user_countries %}
+                        <div class="table-responsive">
+                            <table class="table table-hover">
+                                <thead>
+                                    <tr>
+                                        <th>Flag</th>
+                                        <th>Name</th>
+                                        <th>Code</th>
+                                        <th>Region</th>
+                                        <th>Created</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for country in user_countries %}
+                                    <tr>
+                                        <td>
+                                            {% if country.flag_emoji %}
+                                                <span style="font-size: 1.5em;">{{ country.flag_emoji }}</span>
+                                            {% else %}
+                                                <span class="text-muted">🌍</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            <strong>{{ country.name }}</strong>
+                                            {% if country.notes %}
+                                                <br><small class="text-muted">{{ country.notes|truncatechars:50 }}</small>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            <span class="badge bg-secondary">{{ country.code }}</span>
+                                        </td>
+                                        <td>{{ country.region|default:"—" }}</td>
+                                        <td>
+                                            <small class="text-muted">{{ country.created_at|date:"M d, Y" }}</small>
+                                        </td>
+                                        <td>
+                                            <div class="btn-group btn-group-sm" role="group">
+                                                <a href="{% url 'exposcholar:country_edit' country.pk %}" 
+                                                   class="btn btn-outline-primary" title="Edit">
+                                                    <i class="bi bi-pencil"></i>
+                                                </a>
+                                                <a href="{% url 'exposcholar:country_delete' country.pk %}" 
+                                                   class="btn btn-outline-danger" title="Delete">
+                                                    <i class="bi bi-trash"></i>
+                                                </a>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% else %}
+                        <div class="text-center py-4">
+                            <i class="bi bi-globe fs-1 text-muted"></i>
+                            <h5 class="text-muted mt-3">No Countries Added Yet</h5>
+                            <p class="text-muted">You haven't added any custom countries yet.</p>
+                            <a href="{% url 'exposcholar:country_add' %}" class="btn btn-primary">
+                                <i class="bi bi-plus-circle me-2"></i>Add Your First Country
+                            </a>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- System Countries Section -->
+    <div class="row">
+        <div class="col">
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="card-title mb-0">
+                        <i class="bi bi-globe me-2"></i>System Countries
+                        <span class="badge bg-info ms-2">{{ total_system_countries }}</span>
+                    </h5>
+                </div>
+                <div class="card-body">
+                    {% if system_countries %}
+                        <div class="table-responsive">
+                            <table class="table table-hover">
+                                <thead>
+                                    <tr>
+                                        <th>Flag</th>
+                                        <th>Name</th>
+                                        <th>Code</th>
+                                        <th>Region</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for country in system_countries %}
+                                    <tr>
+                                        <td>
+                                            {% if country.flag_emoji %}
+                                                <span style="font-size: 1.5em;">{{ country.flag_emoji }}</span>
+                                            {% else %}
+                                                <span class="text-muted">🌍</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            <strong>{{ country.name }}</strong>
+                                            <br><small class="text-muted">System Country</small>
+                                        </td>
+                                        <td>
+                                            <span class="badge bg-secondary">{{ country.code }}</span>
+                                        </td>
+                                        <td>{{ country.region|default:"—" }}</td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% else %}
+                        <div class="text-center py-4">
+                            <i class="bi bi-exclamation-triangle fs-1 text-warning"></i>
+                            <h5 class="text-muted mt-3">No System Countries</h5>
+                            <p class="text-muted">System countries haven't been populated yet.</p>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Help Section -->
+    <div class="row mt-4">
+        <div class="col">
+            <div class="card bg-light">
+                <div class="card-body">
+                    <h6 class="card-title">
+                        <i class="bi bi-info-circle me-2"></i>About Country Management
+                    </h6>
+                    <ul class="mb-0">
+                        <li><strong>My Countries:</strong> Countries you've added that only you can see and edit</li>
+                        <li><strong>System Countries:</strong> Pre-populated countries available to all users</li>
+                        <li><strong>Usage:</strong> Both your countries and system countries appear in order forms</li>
+                        <li><strong>Privacy:</strong> Your custom countries are only visible to you and administrators</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,951 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}
+  {{ title }} - ExpoScholar
+{% endblock %}
+
+{% block extra_css %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'website/css/item_form.css' %}">
+  <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" rel="stylesheet" />
+{% endblock %}
+
+{% block content %}
+  <div class="container py-5">
+    <div class="row">
+      <div class="col-md-8 mx-auto">
+        <div class="card shadow-sm">
+          <div class="card-header bg-white py-3">
+            <div class="d-flex justify-content-between align-items-center">
+              <h1 class="h3 mb-0">{{ title }}</h1>
+              <div class="d-flex align-items-center">
+                {% if booth %}
+                  <a href="{% url 'exposcholar:booth_detail' pk=booth.pk %}" class="btn btn-outline-secondary me-2"><i class="bi bi-arrow-left me-2"></i>Back to Booth</a>
+                {% elif item %}
+                  <a href="{% url 'exposcholar:item_detail' pk=item.pk %}" class="btn btn-outline-secondary me-2"><i class="bi bi-arrow-left me-2"></i>Back to Item</a>
+                {% endif %}
+                <button type="submit" class="btn btn-primary me-2" form="itemForm"><i class="bi bi-save me-2"></i>Save Item</button>
+                <a href="{% url 'exposcholar:search' %}" class="btn btn-outline-primary"><i class="bi bi-search me-2"></i>Search</a>
+              </div>
+            </div>
+          </div>
+          <div class="card-body p-4">
+            {% if messages %}
+              <div class="messages mb-4">
+                {% for message in messages %}
+                  <div class="alert-wrapper">
+                    <input type="checkbox" id="close-alert-{{ forloop.counter }}" class="alert-checkbox" />
+                    <div class="alert alert-{{ message.tags }} alert-dismissible" role="alert">
+                      {{ message }}
+                      <label for="close-alert-{{ forloop.counter }}" class="alert-close" aria-label="Close">×</label>
+                    </div>
+                  </div>
+                {% endfor %}
+              </div>
+            {% endif %}
+
+            <form method="post" enctype="multipart/form-data" novalidate id="itemForm">
+              {% csrf_token %}
+
+              {% if form.non_field_errors %}
+                <div class="alert alert-danger" role="alert">
+                  {% for error in form.non_field_errors %}
+                    {{ error }}
+                  {% endfor %}
+                </div>
+              {% endif %}
+
+              <div class="mb-3">
+                <label class="form-label">Item Images</label>
+                <p class="text-muted small">Upload multiple images for this item</p>
+
+                <!-- Upload Area -->
+                <div class="border border-2 border-dashed rounded p-4 text-center mb-3" id="uploadArea" style="border-color: #dee2e6;">
+                  <i class="bi bi-cloud-upload fs-1 text-muted mb-3"></i>
+                  <p class="mb-2">Drag and drop images here or use the buttons below</p>
+                  
+                  <!-- Media Upload Buttons -->
+                  <div class="d-flex flex-wrap justify-content-center gap-2 mb-3">
+                    <!-- File Upload Button -->
+                    <input type="file" id="imageInput" name="images" multiple accept="image/*" class="d-none">
+                    <button type="button" class="btn btn-outline-primary" onclick="document.getElementById('imageInput').click()">
+                      <i class="bi bi-cloud-upload me-2"></i>Upload Images
+                    </button>
+                    
+                    <!-- Capture Media Button -->
+                    <button type="button" class="btn btn-primary" onclick="showCaptureOptions()">
+                      <i class="bi bi-camera me-2"></i>Capture Media
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Camera Container (hidden by default) -->
+                <div id="cameraContainer" class="mb-3 d-none">
+                  <!-- Security: Visual camera indicator -->
+                  <div id="cameraActiveIndicator" class="alert alert-warning d-none mb-2" role="alert">
+                    <i class="bi bi-camera-video-fill me-2"></i><strong>Camera Active</strong> - Your camera is currently recording
+                  </div>
+                  <div class="ratio ratio-4x3 mb-2 bg-light rounded position-relative" style="overflow: hidden;">
+                    <video id="cameraFeed" class="rounded" autoplay playsinline style="width: 100%; height: 100%; object-fit: cover;"></video>
+                    <!-- Security: Close camera button - small, positioned in corner -->
+                    <button type="button" class="btn btn-danger btn-sm position-absolute" onclick="window.stopCamera()" title="Close Camera" style="top: 8px; right: 8px; z-index: 10; width: 32px; height: 32px; padding: 0; display: flex; align-items: center; justify-content: center;">
+                      <i class="bi bi-x-lg" style="font-size: 14px;"></i>
+                    </button>
+                  </div>
+                  <div class="d-flex justify-content-between">
+                    <button type="button" id="switchCameraBtn" class="btn btn-sm btn-secondary">
+                      <i class="bi bi-arrow-repeat me-1"></i>Switch Camera
+                    </button>
+                    <button type="button" id="captureBtn" class="btn btn-sm btn-success">
+                      <i class="bi bi-camera-fill me-1"></i>Capture Photo
+                    </button>
+                  </div>
+                </div>
+                
+                <!-- Preview Container (hidden by default) -->
+                <div id="previewContainer" class="text-center mb-2 d-none">
+                  <canvas id="photoCanvas" class="img-fluid rounded mb-2 border"></canvas>
+                  <div class="d-flex justify-content-between">
+                    <button type="button" id="retakeBtn" class="btn btn-sm btn-secondary">
+                      <i class="bi bi-arrow-counterclockwise me-1"></i>Retake
+                    </button>
+                    <button type="button" id="acceptBtn" class="btn btn-sm btn-success">
+                      <i class="bi bi-check-lg me-1"></i>Add This Photo
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Image Preview Gallery -->
+                <div id="imageGallery" class="row g-2 mb-3">
+                  {% if item %}
+                    {% for image in item.images.all %}
+                      <div class="col-md-3 col-sm-4 col-6 image-item" data-image-id="{{ image.id }}">
+                        <div class="position-relative">
+                          <img src="{{ image.image.url }}" alt="Item Image" class="img-fluid rounded border" style="height: 100px; object-fit: cover; width: 100%;">
+                          
+                          <!-- Primary indicator -->
+                          {% if image.is_primary %}
+                            <div class="position-absolute top-0 start-0 m-1">
+                              <span class="badge bg-success" style="font-size: 8px;">PRIMARY</span>
+                            </div>
+                          {% endif %}
+                          
+                          <!-- Remove button -->
+                          <button type="button" class="btn btn-danger position-absolute top-0 end-0 m-1 remove-image" data-image-id="{{ image.id }}" style="width: 20px; height: 20px; padding: 0; font-size: 10px; border-radius: 50%;">
+                            <i class="bi bi-x" style="font-size: 10px;"></i>
+                          </button>
+                          
+                          <!-- Set as primary button -->
+                          {% if not image.is_primary %}
+                            <button type="button" class="btn btn-primary position-absolute bottom-0 start-0 m-1 set-primary-image" data-image-id="{{ image.id }}" style="width: 20px; height: 20px; padding: 0; font-size: 8px; border-radius: 50%;">
+                              <i class="bi bi-star-fill" style="font-size: 8px;"></i>
+                            </button>
+                          {% endif %}
+                        </div>
+                      </div>
+                    {% endfor %}
+                  {% endif %}
+                </div>
+
+                <!-- Hidden inputs for removed images -->
+                <div id="removedImages"></div>
+              </div>
+
+              <div class="mb-3">
+                <label for="{{ form.title.id_for_label }}" class="form-label">{{ form.title.label }}</label>
+                {{ form.title }}
+                {% if form.title.errors %}
+                  <div class="invalid-feedback d-block">
+                    {% for error in form.title.errors %}
+                      {{ error }}
+                    {% endfor %}
+                  </div>
+                {% endif %}
+              </div>
+
+              <div class="mb-3">
+                <label for="{{ form.unit_price.id_for_label }}" class="form-label">{{ form.unit_price.label }}</label>
+                {{ form.unit_price }}
+                {% if form.unit_price.errors %}
+                  <div class="invalid-feedback d-block">
+                    {% for error in form.unit_price.errors %}
+                      {{ error }}
+                    {% endfor %}
+                  </div>
+                {% endif %}
+              </div>
+
+              <div class="mb-3">
+                <label for="{{ form.min_order_quantity.id_for_label }}" class="form-label">{{ form.min_order_quantity.label }}</label>
+                {{ form.min_order_quantity }}
+                {% if form.min_order_quantity.errors %}
+                  <div class="invalid-feedback d-block">
+                    {% for error in form.min_order_quantity.errors %}
+                      {{ error }}
+                    {% endfor %}
+                  </div>
+                {% endif %}
+              </div>
+
+              <div class="card mb-4">
+                <div class="card-header bg-light">
+                  <h5 class="mb-0 h6">Item Dimensions (Optional)</h5>
+                </div>
+                <div class="card-body">
+                  <div class="row">
+                    <div class="col-md-4">
+                      <div class="mb-3">
+                        <label for="{{ form.length.id_for_label }}" class="form-label">{{ form.length.label }}</label>
+                        {{ form.length }}
+                        {% if form.length.errors %}
+                          <div class="invalid-feedback d-block">
+                            {% for error in form.length.errors %}
+                              {{ error }}
+                            {% endfor %}
+                          </div>
+                        {% endif %}
+                      </div>
+                    </div>
+                    <div class="col-md-4">
+                      <div class="mb-3">
+                        <label for="{{ form.width.id_for_label }}" class="form-label">{{ form.width.label }}</label>
+                        {{ form.width }}
+                        {% if form.width.errors %}
+                          <div class="invalid-feedback d-block">
+                            {% for error in form.width.errors %}
+                              {{ error }}
+                            {% endfor %}
+                          </div>
+                        {% endif %}
+                      </div>
+                    </div>
+                    <div class="col-md-4">
+                      <div class="mb-3">
+                        <label for="{{ form.height.id_for_label }}" class="form-label">{{ form.height.label }}</label>
+                        {{ form.height }}
+                        {% if form.height.errors %}
+                          <div class="invalid-feedback d-block">
+                            {% for error in form.height.errors %}
+                              {{ error }}
+                            {% endfor %}
+                          </div>
+                        {% endif %}
+                      </div>
+                    </div>
+                  </div>
+                  <div class="mb-3">
+                    <label for="{{ form.weight.id_for_label }}" class="form-label">{{ form.weight.label }}</label>
+                    {{ form.weight }}
+                    {% if form.weight.errors %}
+                      <div class="invalid-feedback d-block">
+                        {% for error in form.weight.errors %}
+                          {{ error }}
+                        {% endfor %}
+                      </div>
+                    {% endif %}
+                  </div>
+                  <div class="mb-3">
+                    <label for="{{ form.package_volume.id_for_label }}" class="form-label">CBM (M³)</label>
+                    {{ form.package_volume }}
+                    {% if form.package_volume.errors %}
+                      <div class="invalid-feedback d-block">
+                        {% for error in form.package_volume.errors %}
+                          {{ error }}
+                        {% endfor %}
+                      </div>
+                    {% endif %}
+                  </div>
+                  <div class="mb-3">
+                    <label for="{{ form.pieces_per_box.id_for_label }}" class="form-label">
+                      {{ form.pieces_per_box.label }}
+                    </label>
+                    {{ form.pieces_per_box }}
+                    {% if form.pieces_per_box.errors %}
+                      <div class="invalid-feedback d-block">
+                        {% for error in form.pieces_per_box.errors %}
+                          {{ error }}
+                        {% endfor %}
+                      </div>
+                    {% endif %}
+                  </div>
+                  <small class="text-muted">
+                    Note: All dimension fields must be provided together or left blank.
+                    If dimensions are provided, package volume must be equal to or greater than the calculated volume.
+                  </small>
+                </div>
+              </div>
+
+              <div class="mb-3">
+                <label for="{{ form.description.id_for_label }}" class="form-label">{{ form.description.label }}</label>
+                {{ form.description }}
+                {% if form.description.errors %}
+                  <div class="invalid-feedback d-block">
+                    {% for error in form.description.errors %}
+                      {{ error }}
+                    {% endfor %}
+                  </div>
+                {% endif %}
+              </div>
+
+              <div class="mb-4">
+                <label for="{{ form.notes.id_for_label }}" class="form-label">{{ form.notes.label }}</label>
+                {{ form.notes }}
+                {% if form.notes.errors %}
+                  <div class="invalid-feedback d-block">
+                    {% for error in form.notes.errors %}
+                      {{ error }}
+                    {% endfor %}
+                  </div>
+                {% endif %}
+              </div>
+              
+              <!-- Availability Section -->
+              <div class="card mb-4">
+                <div class="card-header bg-light">
+                  <h6 class="mb-0">
+                    <i class="bi bi-clock-history me-2"></i>Availability Information
+                  </h6>
+                </div>
+                <div class="card-body">
+                  <div class="mb-3">
+                    <label for="{{ form.availability_status.id_for_label }}" class="form-label">
+                      {{ form.availability_status.label }} <span class="text-danger">*</span>
+                    </label>
+                    {{ form.availability_status }}
+                    {% if form.availability_status.errors %}
+                      <div class="invalid-feedback d-block">
+                        {% for error in form.availability_status.errors %}
+                          {{ error }}
+                        {% endfor %}
+                      </div>
+                    {% endif %}
+                    <div class="form-text">
+                      Select whether the item is ready to ship immediately or needs to be made to order.
+                    </div>
+                  </div>
+                  
+                  <div class="mb-3" id="lead-time-container">
+                    <label for="{{ form.lead_time_days.id_for_label }}" class="form-label">
+                      {{ form.lead_time_days.label }}
+                    </label>
+                    {{ form.lead_time_days }}
+                    {% if form.lead_time_days.errors %}
+                      <div class="invalid-feedback d-block">
+                        {% for error in form.lead_time_days.errors %}
+                          {{ error }}
+                        {% endfor %}
+                      </div>
+                    {% endif %}
+                    <div class="form-text">
+                      Enter the production/lead time in days (e.g., 63 days). Only required for Made-to-Order items.
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="mb-3">
+                <label for="{{ form.categories.id_for_label }}" class="form-label">{{ form.categories.label }}</label>
+                {{ form.categories }}
+                <div id="selected-categories-container" class="mt-2 d-flex flex-wrap gap-2"></div>
+                {% if form.categories.help_text %}
+                  <div class="form-text">{{ form.categories.help_text }}</div>
+                {% endif %}
+                {% if form.categories.errors %}
+                  <div class="invalid-feedback d-block">
+                    {% for error in form.categories.errors %}
+                      {{ error }}
+                    {% endfor %}
+                  </div>
+                {% endif %}
+              </div>
+
+              <div class="d-flex justify-content-between">
+                {% if item %}
+                  <a href="{% url 'exposcholar:item_detail' pk=item.pk %}" class="btn btn-outline-secondary">Cancel</a>
+                {% else %}
+                  <a href="{% url 'exposcholar:booth_detail' pk=booth.pk %}" class="btn btn-outline-secondary">Cancel</a>
+                {% endif %}
+                <button type="submit" class="btn btn-primary"><i class="bi bi-save me-2"></i>Save Item</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+{% endblock %}
+
+{% block extra_js %}
+  {{ block.super }}
+  <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+  <script>
+    // Global variables
+    let imageCounter = 0;
+    let cameraStream = null;
+    let currentFacingMode = 'user';
+    let isCameraActive = false;
+    let cameraTimeout = null;
+    const CAMERA_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes
+    const MAX_IMAGE_SIZE = 10 * 1024 * 1024; // 10MB
+    
+    // Security: Stop camera stream properly
+    function stopCameraStream() {
+      if (cameraStream) {
+        cameraStream.getTracks().forEach(track => {
+          track.stop();
+          track.enabled = false;
+        });
+        cameraStream = null;
+      }
+      isCameraActive = false;
+      if (cameraTimeout) {
+        clearTimeout(cameraTimeout);
+        cameraTimeout = null;
+      }
+    }
+    
+    // Security: Check camera permission state
+    async function checkCameraPermission() {
+      try {
+        if (navigator.permissions && navigator.permissions.query) {
+          const result = await navigator.permissions.query({ name: 'camera' });
+          return result.state;
+        }
+      } catch (e) {
+        // Permissions API not supported or camera permission not queryable
+        return null;
+      }
+      return null;
+    }
+    
+    // Security: Get user-friendly error message
+    function getCameraErrorMessage(err) {
+      if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
+        return 'Camera permission denied. Please grant camera access in your browser settings and try again.';
+      } else if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
+        return 'No camera found. Please connect a camera device and try again.';
+      } else if (err.name === 'NotReadableError' || err.name === 'TrackStartError') {
+        return 'Camera is already in use by another application. Please close other applications using the camera and try again.';
+      } else if (err.name === 'OverconstrainedError') {
+        return 'Camera constraints could not be satisfied. Please try a different camera.';
+      } else if (err.name === 'SecurityError') {
+        return 'Camera access blocked for security reasons. Please ensure you are using HTTPS.';
+      } else if (err.name === 'TypeError') {
+        return 'Camera not supported in this browser. Please use a modern browser like Chrome, Firefox, or Safari.';
+      } else {
+        return 'Unable to access camera. Error: ' + (err.message || err.name || 'Unknown error');
+      }
+    }
+    
+    // Security: Log camera events
+    function logCameraEvent(event, details) {
+      console.log('[CAMERA_SECURITY]', event, details || '');
+      // Could send to logging service in production
+    }
+    
+    // Show capture options modal (global function)
+    window.showCaptureOptions = function() {
+      // Security: Prevent opening if camera is already active
+      if (isCameraActive) {
+        alert('Camera is already active. Please close the current camera session first.');
+        logCameraEvent('MODAL_OPEN_BLOCKED_CAMERA_ACTIVE');
+        return;
+      }
+      
+      const modalHtml = `
+        <div class="modal fade" id="captureOptionsModal" tabindex="-1" aria-labelledby="captureOptionsModalLabel" aria-hidden="true">
+          <div class="modal-dialog">
+            <div class="modal-content">
+              <div class="modal-header">
+                <h5 class="modal-title" id="captureOptionsModalLabel">
+                  <i class="bi bi-camera me-2"></i>Capture Media
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+              </div>
+              <div class="modal-body">
+                <div class="d-grid gap-2">
+                  <button type="button" class="btn btn-primary btn-lg" onclick="window.capturePhoto(); bootstrap.Modal.getInstance(document.getElementById('captureOptionsModal')).hide();">
+                    <i class="bi bi-camera me-2"></i>Take Photo
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+      
+      // Remove existing modal if any
+      const existingModal = document.getElementById('captureOptionsModal');
+      if (existingModal) {
+        existingModal.remove();
+      }
+      
+      document.body.insertAdjacentHTML('beforeend', modalHtml);
+      const modal = new bootstrap.Modal(document.getElementById('captureOptionsModal'));
+      modal.show();
+      
+      // Clean up modal when hidden
+      document.getElementById('captureOptionsModal').addEventListener('hidden.bs.modal', function() {
+        this.remove();
+        // Note: Camera cleanup is handled by individual capture functions (startCamera)
+      });
+    };
+    // Also make it available without window prefix for onclick handlers
+    var showCaptureOptions = window.showCaptureOptions;
+    
+    // Capture photo function (global)
+    window.capturePhoto = function() {
+      window.startCamera();
+    };
+    
+    document.addEventListener('DOMContentLoaded', function() {
+      // Initialize Select2 for each category multi-select with AJAX + tagging
+      $('.select2-tags').each(function() {
+        const $el = $(this);
+        // Remove size attribute to avoid native multi-select large box
+        $el.removeAttr('size');
+        $el.select2({
+          theme: 'bootstrap-5',
+          tags: true,
+          width: '100%',
+          minimumInputLength: 1,
+          tokenSeparators: [','],
+          ajax: {
+            url: '{% url "exposcholar:category_list" %}',
+            dataType: 'json',
+            delay: 250,
+            data: function(params) {
+              return {
+                q: params.term,
+                format: 'json'
+              };
+            },
+            processResults: function(data) {
+              return {
+                results: data.categories.map(function(category) {
+                  return {
+                    id: String(category.id),
+                    text: category.name
+                  };
+                })
+              };
+            },
+            cache: true
+          },
+          createTag: function(params) {
+            const term = $.trim(params.term || '');
+            if (term === '') return null;
+            // Avoid creating a duplicate tag when it already exists in options
+            const exists = $el.find('option').toArray().some(function(opt){
+              return $(opt).text().trim().toLowerCase() === term.toLowerCase();
+            });
+            if (exists) return null;
+            return { id: term, text: term, newTag: true };
+          },
+          placeholder: $el.data('placeholder') || 'Search, select, or type to add categories',
+          allowClear: true
+        });
+
+        // Chips UI for selected categories with x to remove
+        const $chips = $('#selected-categories-container');
+        function renderChips() {
+          $chips.empty();
+          const data = $el.select2('data') || [];
+          data.forEach(function(item) {
+            const $chip = $('<span class="badge text-bg-secondary d-inline-flex align-items-center px-2 py-1 me-1 mb-1"></span>');
+            $chip.append($('<span class="me-1"></span>').text(item.text));
+            const $close = $('<button type="button" class="btn-close btn-close-white btn-sm ms-1" aria-label="Remove"></button>');
+            $close.on('click', function(){
+              const current = ($el.val() || []).filter(function(v){ return String(v) !== String(item.id); });
+              $el.val(current).trigger('change');
+            });
+            $chip.append($close);
+            $chips.append($chip);
+          });
+        }
+        // initial and on change
+        renderChips();
+        $el.on('change', renderChips);
+      });
+
+      // Multiple Image Upload Handling
+      const imageInput = document.getElementById('imageInput');
+      const imageGallery = document.getElementById('imageGallery');
+      const uploadArea = document.getElementById('uploadArea');
+      const removedImages = document.getElementById('removedImages');
+
+      // File input change handler
+      imageInput.addEventListener('change', function(e) {
+        handleFiles(e.target.files);
+      });
+
+      // Drag and drop handlers
+      uploadArea.addEventListener('dragover', function(e) {
+        e.preventDefault();
+        uploadArea.classList.add('border-primary', 'bg-light');
+      });
+
+      uploadArea.addEventListener('dragleave', function(e) {
+        e.preventDefault();
+        uploadArea.classList.remove('border-primary', 'bg-light');
+      });
+
+      uploadArea.addEventListener('drop', function(e) {
+        e.preventDefault();
+        uploadArea.classList.remove('border-primary', 'bg-light');
+        handleFiles(e.dataTransfer.files);
+      });
+
+      // Handle uploaded files
+      function handleFiles(files) {
+        Array.from(files).forEach(file => {
+          if (file.type.startsWith('image/')) {
+            window.addImagePreview(file);
+          }
+        });
+      }
+
+      // Remove image handler
+      imageGallery.addEventListener('click', function(e) {
+        if (e.target.closest('.remove-image')) {
+          const button = e.target.closest('.remove-image');
+          const imageId = button.dataset.imageId;
+          const imageItem = button.closest('.image-item');
+          
+          // If it's an existing image (not a new one), mark it for removal
+          if (!imageId.startsWith('new_')) {
+            const hiddenInput = document.createElement('input');
+            hiddenInput.type = 'hidden';
+            hiddenInput.name = 'removed_images';
+            hiddenInput.value = imageId;
+            removedImages.appendChild(hiddenInput);
+          }
+          
+          imageItem.remove();
+        }
+      });
+
+      // Set primary image handler
+      imageGallery.addEventListener('click', function(e) {
+        if (e.target.closest('.set-primary-image')) {
+          const button = e.target.closest('.set-primary-image');
+          const imageId = button.dataset.imageId;
+          const imageItem = button.closest('.image-item');
+          
+          // Remove all existing primary indicators
+          document.querySelectorAll('.badge.bg-success').forEach(badge => badge.remove());
+          
+          // Remove all existing set-primary buttons
+          document.querySelectorAll('.set-primary-image').forEach(btn => btn.remove());
+          
+          // Add primary indicator to selected image
+          const primaryBadge = document.createElement('div');
+          primaryBadge.className = 'position-absolute top-0 start-0 m-1';
+          primaryBadge.innerHTML = '<span class="badge bg-success" style="font-size: 8px;">PRIMARY</span>';
+          imageItem.querySelector('.position-relative').appendChild(primaryBadge);
+          
+          // Store primary image selection
+          const primaryInput = document.createElement('input');
+          primaryInput.type = 'hidden';
+          primaryInput.name = 'primary_image_id';
+          primaryInput.value = imageId;
+          removedImages.appendChild(primaryInput);
+        }
+        });
+
+      // Camera functionality
+      document.getElementById('switchCameraBtn').addEventListener('click', function() {
+        currentFacingMode = currentFacingMode === 'user' ? 'environment' : 'user';
+        window.stopCamera();
+        window.startCamera();
+      });
+
+      document.getElementById('captureBtn').addEventListener('click', function() {
+        window.takePicture();
+      });
+
+      document.getElementById('retakeBtn').addEventListener('click', function() {
+        document.getElementById('previewContainer').classList.add('d-none');
+        document.getElementById('cameraContainer').classList.remove('d-none');
+      });
+
+      document.getElementById('acceptBtn').addEventListener('click', function() {
+        const canvas = document.getElementById('photoCanvas');
+        if (!canvas) {
+          logCameraEvent('ACCEPT_ERROR', 'Canvas not found');
+          return;
+        }
+        
+        canvas.toBlob(function(blob) {
+          if (!blob) {
+            alert('Failed to create image. Please try again.');
+            logCameraEvent('BLOB_CREATION_FAILED');
+            return;
+          }
+          
+          // Security: Validate blob size
+          if (blob.size > MAX_IMAGE_SIZE) {
+            alert('Captured image is too large (' + (blob.size / 1024 / 1024).toFixed(2) + 'MB). Maximum size is ' + (MAX_IMAGE_SIZE / 1024 / 1024) + 'MB. Please capture a smaller image.');
+            logCameraEvent('CAPTURED_IMAGE_TOO_LARGE', { size: blob.size });
+            return;
+          }
+          
+          const file = new File([blob], 'camera_photo.jpg', { type: 'image/jpeg' });
+          window.addImagePreview(file);
+          
+          // Add the camera photo to the form's file input
+          const imageInput = document.getElementById('imageInput');
+          const existingFiles = Array.from(imageInput.files || []);
+          
+          // Create new DataTransfer with existing files plus new camera photo
+          const newDataTransfer = new DataTransfer();
+          existingFiles.forEach(existingFile => newDataTransfer.items.add(existingFile));
+          newDataTransfer.items.add(file);
+          
+          // Update the input files
+          imageInput.files = newDataTransfer.files;
+          
+          document.getElementById('previewContainer').classList.add('d-none');
+          document.getElementById('cameraContainer').classList.add('d-none');
+          window.stopCamera();
+          logCameraEvent('IMAGE_ACCEPTED', { size: blob.size });
+        }, 'image/jpeg', 0.8);
+      });
+
+      // Security: Cleanup camera on page unload
+      window.addEventListener('beforeunload', function() {
+        stopCameraStream();
+        logCameraEvent('PAGE_UNLOAD_CLEANUP');
+      });
+      
+      // Note: Camera cleanup is handled by stopCamera() function and page unload handler
+      // MutationObserver removed as it was interfering with camera startup
+      
+      // Availability Status - Show/Hide Lead Time field
+      const availabilitySelect = document.getElementById('{{ form.availability_status.id_for_label }}');
+      const leadTimeContainer = document.getElementById('lead-time-container');
+      
+      function toggleLeadTimeField() {
+        if (availabilitySelect && leadTimeContainer) {
+          const selectedValue = availabilitySelect.value;
+          if (selectedValue === 'made_to_order') {
+            leadTimeContainer.style.display = 'block';
+          } else {
+            leadTimeContainer.style.display = 'none';
+            // Clear the value when hiding
+            const leadTimeInput = document.getElementById('{{ form.lead_time_days.id_for_label }}');
+            if (leadTimeInput && selectedValue === 'ready_to_ship') {
+              leadTimeInput.value = '';
+            }
+          }
+        }
+      }
+      
+      // Initial toggle on page load
+      toggleLeadTimeField();
+      
+      // CBM Input Validation
+      const cbcInput = document.getElementById('id_package_volume');
+      if (cbcInput) {
+        const cbcErrorDiv = cbcInput.nextElementSibling;
+        if (cbcErrorDiv) {
+          cbcInput.addEventListener('input', function() {
+            const value = parseFloat(this.value);
+            if (isNaN(value) || value <= 0) {
+              this.classList.add('is-invalid');
+              cbcErrorDiv.textContent = "Invalid CBM value.";
+              cbcErrorDiv.classList.add('d-block');
+            } else {
+              this.classList.remove('is-invalid');
+              cbcErrorDiv.textContent = "";
+              cbcErrorDiv.classList.remove('d-block');
+            }
+          });
+        }
+      }
+    });
+    
+    // Add image preview to gallery (global function)
+    window.addImagePreview = function(file) {
+      // Security: Validate image size
+      if (file.size > MAX_IMAGE_SIZE) {
+        alert('Image is too large (' + (file.size / 1024 / 1024).toFixed(2) + 'MB). Maximum size is ' + (MAX_IMAGE_SIZE / 1024 / 1024) + 'MB. Please capture a smaller image.');
+        logCameraEvent('IMAGE_TOO_LARGE', { size: file.size });
+        return;
+      }
+      
+      // Security: Validate file type
+      if (!file.type.startsWith('image/')) {
+        alert('Invalid file type. Only images are allowed.');
+        logCameraEvent('INVALID_FILE_TYPE', { type: file.type });
+        return;
+      }
+      
+      const imageGallery = document.getElementById('imageGallery');
+      if (!imageGallery) {
+        logCameraEvent('GALLERY_NOT_FOUND');
+        return;
+      }
+      
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const imageId = 'new_' + imageCounter++;
+        const imageHtml = `
+          <div class="col-md-3 col-sm-4 col-6 image-item" data-image-id="${imageId}">
+            <div class="position-relative">
+              <img src="${e.target.result}" alt="Preview" class="img-fluid rounded border" style="height: 100px; object-fit: cover; width: 100%;">
+              
+              <!-- Set as primary button for new images -->
+              <button type="button" class="btn btn-primary position-absolute bottom-0 start-0 m-1 set-primary-image" data-image-id="${imageId}" style="width: 20px; height: 20px; padding: 0; font-size: 8px; border-radius: 50%;">
+                <i class="bi bi-star-fill" style="font-size: 8px;"></i>
+              </button>
+              
+              <!-- Remove button -->
+              <button type="button" class="btn btn-danger position-absolute top-0 end-0 m-1 remove-image" data-image-id="${imageId}" style="width: 20px; height: 20px; padding: 0; font-size: 10px; border-radius: 50%;">
+                <i class="bi bi-x" style="font-size: 10px;"></i>
+              </button>
+            </div>
+          </div>
+        `;
+        imageGallery.insertAdjacentHTML('beforeend', imageHtml);
+        logCameraEvent('IMAGE_ADDED', { imageId: imageId, size: file.size });
+      };
+      reader.onerror = function() {
+        alert('Error reading image file.');
+        logCameraEvent('IMAGE_READ_ERROR');
+      };
+      reader.readAsDataURL(file);
+    };
+    
+    // Camera functions (defined outside DOMContentLoaded for global access)
+    window.startCamera = async function() {
+      // Security: Prevent concurrent access
+      if (isCameraActive) {
+        alert('Camera is already active. Please close the current camera session first.');
+        logCameraEvent('CONCURRENT_ACCESS_BLOCKED');
+        return;
+      }
+      
+      // Security: Check if getUserMedia is available
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        const errorMsg = 'Camera not supported in this browser. Please use a modern browser like Chrome, Firefox, or Safari.';
+        alert(errorMsg);
+        logCameraEvent('BROWSER_NOT_SUPPORTED');
+        return;
+      }
+      
+      // Security: Check HTTPS requirement
+      if (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+        const errorMsg = 'Camera access requires HTTPS. Please access this page over HTTPS.';
+        alert(errorMsg);
+        logCameraEvent('HTTPS_REQUIRED');
+        return;
+      }
+      
+      try {
+        // Security: Check permission state first
+        const permissionState = await checkCameraPermission();
+        if (permissionState === 'denied') {
+          alert('Camera permission has been denied. Please enable camera access in your browser settings.');
+          logCameraEvent('PERMISSION_DENIED');
+          return;
+        }
+        
+        logCameraEvent('CAMERA_START_REQUESTED');
+        
+        const mediaStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: currentFacingMode }
+        });
+        
+        cameraStream = mediaStream;
+        isCameraActive = true;
+        
+        const video = document.getElementById('cameraFeed');
+        if (!video) {
+          stopCameraStream();
+          logCameraEvent('VIDEO_ELEMENT_NOT_FOUND');
+          return;
+        }
+        
+        video.srcObject = cameraStream;
+        
+        // Wait for video to be ready before showing container
+        video.addEventListener('loadedmetadata', function() {
+          // Show container AFTER video metadata is loaded
+          document.getElementById('cameraContainer').classList.remove('d-none');
+          // Security: Add visual indicator
+          updateCameraIndicator(true);
+          logCameraEvent('VIDEO_READY');
+        }, { once: true });
+        
+        // Security: Set timeout
+        cameraTimeout = setTimeout(function() {
+          alert('Camera access timed out for security reasons. Please try again.');
+          stopCameraStream();
+          document.getElementById('cameraContainer').classList.add('d-none');
+          logCameraEvent('CAMERA_TIMEOUT');
+        }, CAMERA_TIMEOUT_MS);
+        
+        logCameraEvent('CAMERA_STARTED_SUCCESSFULLY');
+        
+      } catch (err) {
+        stopCameraStream();
+        const errorMsg = getCameraErrorMessage(err);
+        alert(errorMsg);
+        logCameraEvent('CAMERA_ERROR', { name: err.name, message: err.message });
+        console.error('Camera error details:', err);
+      }
+    };
+
+    window.stopCamera = function() {
+      stopCameraStream();
+      const cameraContainer = document.getElementById('cameraContainer');
+      if (cameraContainer) {
+        cameraContainer.classList.add('d-none');
+      }
+      updateCameraIndicator(false);
+      logCameraEvent('CAMERA_STOPPED');
+    };
+    
+    // Security: Update visual camera indicator
+    function updateCameraIndicator(isActive) {
+      const indicator = document.getElementById('cameraActiveIndicator');
+      if (indicator) {
+        if (isActive) {
+          indicator.classList.remove('d-none');
+        } else {
+          indicator.classList.add('d-none');
+        }
+      }
+    }
+
+    window.takePicture = function() {
+      const video = document.getElementById('cameraFeed');
+      const canvas = document.getElementById('photoCanvas');
+      if (!canvas || !video) {
+        console.error('Canvas or video element not found!');
+        logCameraEvent('CAPTURE_ERROR', 'Elements not found');
+        return;
+      }
+      
+      if (video.videoWidth === 0 || video.videoHeight === 0) {
+        alert('Camera not ready. Please wait a moment and try again.');
+        logCameraEvent('CAPTURE_ERROR', 'Video not ready');
+        return;
+      }
+      
+      const ctx = canvas.getContext('2d');
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      ctx.drawImage(video, 0, 0);
+      
+      document.getElementById('cameraContainer').classList.add('d-none');
+      document.getElementById('previewContainer').classList.remove('d-none');
+      logCameraEvent('PICTURE_CAPTURED');
+    };
+  </script>
+{% endblock %}

@@ -1,0 +1,123 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}
+  Contact ExpoScholar
+{% endblock %}
+
+{% block extra_css %}
+  {{ block.super }}
+  <style>
+    .page-hero {
+      background: var(--primary);
+      color: white;
+      padding: var(--space-2xl) 0;
+      margin-bottom: var(--space-2xl);
+    }
+    
+    .page-hero h1,
+    .page-hero p {
+      color: white;
+    }
+    
+    .contact-cards-section {
+      padding: var(--space-2xl) 0;
+    }
+    
+    .contact-card {
+      height: 100%;
+      text-align: center;
+    }
+    
+    .contact-card .card-body {
+      padding: var(--space-xl);
+    }
+    
+    .contact-icon {
+      width: 4rem;
+      height: 4rem;
+      background: var(--primary);
+      color: white;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.75rem;
+      margin: 0 auto var(--space-md);
+    }
+    
+    .contact-card h3 {
+      margin-bottom: var(--space-sm);
+    }
+    
+    .contact-card p {
+      margin-bottom: var(--space-md);
+      color: var(--text-body);
+    }
+    
+    .contact-form-section {
+      padding: var(--space-2xl) 0;
+      background: var(--bg-secondary);
+    }
+    
+    .contact-form-card {
+      max-width: 800px;
+      margin: 0 auto;
+    }
+    
+    .contact-form-card h2 {
+      display: flex;
+      align-items: center;
+      gap: var(--space-sm);
+      margin-bottom: var(--space-sm);
+    }
+    
+    .contact-form-card h2 i {
+      color: var(--primary);
+    }
+    
+    @media (max-width: 768px) {
+      .page-hero {
+        padding: var(--space-xl) 0;
+      }
+      
+      .contact-form-section {
+        padding: var(--space-xl) 0;
+      }
+    }
+  </style>
+{% endblock %}
+
+{% block content %}
+  <!-- Hero Section -->
+  <section class="page-hero">
+    <div class="container">
+      <div class="text-center">
+        <h1>Contact Us</h1>
+        <p class="lead">Have questions about ExpoScholar? We're here to help!</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Contact Form Section -->
+  <section class="contact-form-section">
+    <div class="container">
+      <div class="card contact-form-card">
+        <div class="card-body">
+          <h2>
+            <i class="bi bi-envelope-fill"></i>
+            Contact Us
+          </h2>
+          <p class="text-muted mb-4">Send us an email and we'll get back to you as soon as possible.</p>
+          
+          <div class="text-center">
+            <a href="mailto:support@exposcholar.com?subject=Contact%20from%20ExpoScholar%20Website" class="btn btn-primary btn-lg">
+              <i class="bi bi-envelope-fill me-2"></i>Send Email
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+{% endblock %}

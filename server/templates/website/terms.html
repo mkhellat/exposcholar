@@ -1,0 +1,132 @@
+{% extends 'base.html' %}
+
+{% block title %}
+  Terms of Service
+{% endblock %}
+
+{% block content %}
+  <div class="row">
+    <div class="col-lg-8 mx-auto">
+      <div class="card shadow">
+        <div class="card-body p-4 p-lg-5">
+          <h1 class="display-5 mb-4">Terms of Service</h1>
+
+          <p class="lead mb-4">Please read these terms carefully before using ExpoScholar.</p>
+
+          <p>
+            Last updated: {% now 'F j, Y' %}
+          </p>
+
+          <h2 class="h4 mt-5 mb-3">1. Acceptance of Terms</h2>
+          <p>By accessing or using ExpoScholar, you agree to be bound by these Terms of Service and the software license under which ExpoScholar is distributed. If you do not agree to these terms, you may not access or use our services.</p>
+
+          <h2 class="h4 mt-5 mb-3">2. Software License</h2>
+          <p>ExpoScholar is licensed under the GNU General Public License version 3 (GPLv3) with additional restrictions for non-commercial use only.</p>
+          
+          <h3 class="h5 mt-4 mb-3">2.1 License Terms</h3>
+          <p>This software is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.</p>
+          <p>This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.</p>
+          <p>You should have received a copy of the GNU General Public License along with this program. If not, see <a href="http://www.gnu.org/licenses/" target="_blank" rel="noopener">http://www.gnu.org/licenses/</a>.</p>
+
+          <h3 class="h5 mt-4 mb-3">2.2 Additional Restrictions - Non-Commercial Use</h3>
+          <p><strong>IMPORTANT:</strong> This software is intended for <strong>EDUCATIONAL PURPOSES AND TESTING ONLY</strong>.</p>
+          
+          <h4 class="h6 mt-3 mb-2">Permitted Uses:</h4>
+          <ul>
+            <li><strong>Educational use:</strong> Learning, teaching, research, and academic purposes</li>
+            <li><strong>Testing use:</strong> Software testing, quality assurance, and evaluation</li>
+            <li><strong>Personal use:</strong> Non-commercial personal projects and experimentation</li>
+          </ul>
+
+          <h4 class="h6 mt-3 mb-2">Prohibited Uses:</h4>
+          <p>This software may <strong>NOT</strong> be used for any commercial purposes. Commercial use includes, but is not limited to:</p>
+          <ul>
+            <li>Using the software in any business, commercial, or for-profit activity</li>
+            <li>Selling, licensing, or charging fees for services that use this software</li>
+            <li>Using the software to generate revenue, directly or indirectly</li>
+            <li>Incorporating this software into any commercial product or service</li>
+            <li>Using this software to provide commercial services to third parties</li>
+            <li>Production deployment in any commercial or revenue-generating environment</li>
+          </ul>
+
+          <h4 class="h6 mt-3 mb-2">Redistribution Restrictions:</h4>
+          <p>You may <strong>NOT</strong> redistribute this software, whether in original or modified form, except as explicitly permitted below:</p>
+          <ul>
+            <li>You may share the software with others for non-commercial, personal use</li>
+            <li>You may not distribute copies of this software through any means, including but not limited to: software repositories, package managers, websites, or any other distribution channels</li>
+            <li>You may not include this software in any software collection or distribution</li>
+            <li>The original copyright holder retains exclusive distribution rights</li>
+          </ul>
+
+          <h4 class="h6 mt-3 mb-2">Modification Restrictions:</h4>
+          <p>While you may modify the software for your own educational, testing, or personal non-commercial use, you may <strong>NOT</strong>:</p>
+          <ul>
+            <li>Distribute modified versions of this software</li>
+            <li>Share modifications with others (except for educational/teaching purposes within a classroom or academic setting, where the software remains non-commercial)</li>
+            <li>Create derivative works for distribution</li>
+          </ul>
+
+          <h4 class="h6 mt-3 mb-2">Enforcement:</h4>
+          <p>Violation of these restrictions will result in immediate termination of your rights under this License. The copyright holder reserves the right to take legal action against any party that violates these terms.</p>
+
+          <p class="alert alert-warning mt-3">
+            <strong>Note:</strong> These additional restrictions are NOT compatible with the standard GPLv3 license. This is a custom license based on GPLv3 but with non-commercial and redistribution restrictions. This license does NOT qualify as an open source license under the Open Source Definition, as it discriminates against commercial use.
+          </p>
+
+          <h2 class="h4 mt-5 mb-3">3. Description of Service</h2>
+          <p>ExpoScholar is a comprehensive exhibition management platform that enables users to capture, store, and manage booth items and documentation from expos. This software is provided for educational and testing purposes only. We reserve the right to modify, suspend, or discontinue the service at any time without notice.</p>
+
+          <h2 class="h4 mt-5 mb-3">4. User Accounts</h2>
+          <p>To use certain features of ExpoScholar, you must register for an account. You are responsible for maintaining the confidentiality of your account information and for all activities that occur under your account.</p>
+          <p>We reserve the right to terminate accounts that violate these terms, use the service for commercial purposes, or for any other reason at our sole discretion.</p>
+
+          <h2 class="h4 mt-5 mb-3">5. User Content</h2>
+          <p>You retain all rights to the content you create and store on ExpoScholar. By making content public, you grant us a worldwide, non-exclusive license to host and display that content.</p>
+          <p>You agree not to use ExpoScholar to store or share:</p>
+          <ul>
+            <li>Content that infringes on intellectual property rights</li>
+            <li>Content that violates any laws or regulations</li>
+            <li>Malicious software or harmful code</li>
+            <li>Content that is defamatory, obscene, or harassing</li>
+            <li>Content intended for commercial purposes or revenue generation</li>
+          </ul>
+
+          <h2 class="h4 mt-5 mb-3">6. Privacy</h2>
+          <p>
+            Your privacy is important to us. Please review our <a href="{% url 'website:privacy' %}">Privacy Policy</a>
+            to understand how we collect, use, and disclose information about you.
+          </p>
+
+          <h2 class="h4 mt-5 mb-3">7. Disclaimer of Warranty</h2>
+          <p><strong>THERE IS NO WARRANTY FOR THE PROGRAM, TO THE EXTENT PERMITTED BY APPLICABLE LAW.</strong> EXCEPT WHEN OTHERWISE STATED IN WRITING THE COPYRIGHT HOLDERS AND/OR OTHER PARTIES PROVIDE THE PROGRAM "AS IS" WITHOUT WARRANTY OF ANY KIND, EITHER EXPRESSED OR IMPLIED, INCLUDING, BUT NOT LIMITED TO, IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE. THE ENTIRE RISK AS TO THE QUALITY AND PERFORMANCE OF THE PROGRAM IS WITH YOU. SHOULD THE PROGRAM PROVE DEFECTIVE, YOU ASSUME THE COST OF ALL NECESSARY SERVICING, REPAIR OR CORRECTION.</p>
+
+          <h2 class="h4 mt-5 mb-3">8. Limitation of Liability</h2>
+          <p><strong>IN NO EVENT UNLESS REQUIRED BY APPLICABLE LAW OR AGREED TO IN WRITING WILL ANY COPYRIGHT HOLDER, OR ANY OTHER PARTY WHO MODIFIES AND/OR CONVEYS THE PROGRAM AS PERMITTED ABOVE, BE LIABLE TO YOU FOR DAMAGES, INCLUDING ANY GENERAL, SPECIAL, INCIDENTAL OR CONSEQUENTIAL DAMAGES ARISING OUT OF THE USE OR INABILITY TO USE THE PROGRAM</strong> (INCLUDING BUT NOT LIMITED TO LOSS OF DATA OR DATA BEING RENDERED INACCURATE OR LOSSES SUSTAINED BY YOU OR THIRD PARTIES OR A FAILURE OF THE PROGRAM TO OPERATE WITH ANY OTHER PROGRAMS), EVEN IF SUCH HOLDER OR OTHER PARTY HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGES.</p>
+          <p>We do not guarantee that:</p>
+          <ul>
+            <li>The service will be uninterrupted or error-free</li>
+            <li>Defects will be corrected</li>
+            <li>The service or servers are free of viruses or other harmful components</li>
+          </ul>
+
+          <h2 class="h4 mt-5 mb-3">9. Changes to Terms</h2>
+          <p>We may update these terms from time to time. We will notify users of significant changes by posting a notice on our website or sending an email to the address associated with your account.</p>
+
+          <h2 class="h4 mt-5 mb-3">10. Governing Law</h2>
+          <p>These terms are governed by and construed in accordance with the laws of the jurisdiction in which our company is registered, without regard to its conflict of law principles.</p>
+
+          <h2 class="h4 mt-5 mb-3">11. Contact Information</h2>
+          <p>If you have any questions about these Terms of Service or the software license, please contact us at:</p>
+          <p>
+            <a href="mailto:legal@exposcholar.com">legal@exposcholar.com</a>
+          </p>
+          <p>For questions about licensing or to request permission for commercial use or redistribution, please contact the copyright holder.</p>
+
+          <div class="mt-5 text-center">
+            <a href="{% url 'website:contact' %}" class="btn btn-primary">Contact Us</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+{% endblock %}

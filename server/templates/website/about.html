@@ -1,0 +1,203 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}
+  About ExpoScholar - Exhibition Management Platform
+{% endblock %}
+
+{% block extra_css %}
+  {{ block.super }}
+  <style>
+    .page-hero {
+      background: var(--primary);
+      color: white;
+      padding: var(--space-2xl) 0;
+      margin-bottom: var(--space-2xl);
+    }
+    
+    .page-hero h1,
+    .page-hero p {
+      color: white;
+    }
+    
+    .content-section {
+      padding: var(--space-2xl) 0;
+    }
+    
+    .content-section-alt {
+      background: var(--bg-secondary);
+      padding: var(--space-2xl) 0;
+    }
+    
+    .section-intro {
+      max-width: var(--content-width);
+      margin: 0 auto var(--space-xl);
+      text-align: center;
+    }
+    
+    .feature-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: var(--space-lg);
+      margin-top: var(--space-xl);
+    }
+    
+    .feature-item {
+      padding: var(--space-lg);
+      background: white;
+      border: 1px solid var(--gray-200);
+      border-radius: var(--radius);
+    }
+    
+    .feature-item-number {
+      width: 2.5rem;
+      height: 2.5rem;
+      background: var(--primary);
+      color: white;
+      border-radius: var(--radius);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 1.25rem;
+      margin-bottom: var(--space-md);
+    }
+    
+    .feature-item h3 {
+      margin-bottom: var(--space-sm);
+    }
+    
+    .users-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: var(--space-lg);
+      margin-top: var(--space-xl);
+    }
+    
+    .user-card {
+      padding: var(--space-lg);
+      background: white;
+      border: 1px solid var(--gray-200);
+      border-radius: var(--radius);
+      text-align: center;
+    }
+    
+    .user-card-icon {
+      width: 3rem;
+      height: 3rem;
+      background: var(--primary);
+      color: white;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.5rem;
+      margin: 0 auto var(--space-md);
+    }
+    
+    .user-card h4 {
+      margin-bottom: var(--space-sm);
+    }
+    
+    @media (max-width: 768px) {
+      .page-hero {
+        padding: var(--space-xl) 0;
+      }
+      
+      .content-section,
+      .content-section-alt {
+        padding: var(--space-xl) 0;
+      }
+    }
+  </style>
+{% endblock %}
+
+{% block content %}
+  <!-- Hero Section -->
+  <section class="page-hero">
+    <div class="container">
+      <div class="text-center">
+        <h1>About ExpoScholar</h1>
+        <p class="lead">Your essential companion for efficient exhibition information gathering</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Mission Section -->
+  <section class="content-section">
+    <div class="container">
+      <div class="text-content">
+        <h2>Our Mission</h2>
+        <p>ExpoScholar was born from a simple need: capturing valuable information at busy international exhibitions without missing important details or slowing down your pace.</p>
+        <p>We understand that when you're navigating through hundreds of booths, you don't have time to stop and take detailed notes. ExpoScholar lets you capture everything quickly and organize it later, when you have time to review and analyze.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Features Section -->
+  <section class="content-section-alt">
+    <div class="container">
+      <div class="section-intro">
+        <h2>Key Features</h2>
+        <p>Everything you need to efficiently capture and organize exhibition information</p>
+      </div>
+      
+      <div class="feature-grid">
+        <div class="feature-item">
+          <div class="feature-item-number">1</div>
+          <h3>Instant Capture</h3>
+          <p>Quickly photograph booths and items as you walk through exhibitions. No need to stop and take notes.</p>
+        </div>
+        <div class="feature-item">
+          <div class="feature-item-number">2</div>
+          <h3>Smart Organization</h3>
+          <p>Organize your captures hierarchically by booth and item. Everything stays structured and easy to find.</p>
+        </div>
+        <div class="feature-item">
+          <div class="feature-item-number">3</div>
+          <h3>Rich Metadata</h3>
+          <p>Add titles, prices, notes, and other details to your captures when you have time to review them.</p>
+        </div>
+        <div class="feature-item">
+          <div class="feature-item-number">4</div>
+          <h3>Mobile-First</h3>
+          <p>Designed for mobile devices, perfect for use during exhibitions. Capture on the go, review later.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Who Uses Section -->
+  <section class="content-section">
+    <div class="container">
+      <div class="section-intro">
+        <h2>Who Uses ExpoScholar</h2>
+        <p>Designed for professionals who need to gather information efficiently at exhibitions</p>
+      </div>
+      
+      <div class="users-grid">
+        <div class="user-card">
+          <div class="user-card-icon">
+            <i class="bi bi-briefcase"></i>
+          </div>
+          <h4>Business Professionals</h4>
+          <p>Sales teams, product managers, and executives who need to evaluate vendors and products quickly.</p>
+        </div>
+        <div class="user-card">
+          <div class="user-card-icon">
+            <i class="bi bi-palette"></i>
+          </div>
+          <h4>Designers & Creatives</h4>
+          <p>Designers and creatives who want to capture inspiration and reference materials from exhibitions.</p>
+        </div>
+        <div class="user-card">
+          <div class="user-card-icon">
+            <i class="bi bi-book"></i>
+          </div>
+          <h4>Researchers & Students</h4>
+          <p>Researchers and students who need to document and organize information from academic conferences and exhibitions.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+{% endblock %}

@@ -1,0 +1,194 @@
+### OSX ###
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Icon must end with two \r
+Icon
+
+
+# Thumbnails
+._*
+
+# Files that might appear on external disk
+.Spotlight-V100
+.Trashes
+
+# Directories potentially created on remote AFP share
+.AppleDB
+.AppleDesktop
+Network Trash Folder
+Temporary Items
+.apdisk
+
+
+### Python ###
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+
+# C extensions
+*.so
+
+# Distribution / packaging
+.Python
+env/
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+#lib/
+#lib64/
+parts/
+sdist/
+var/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# PyInstaller
+#  Usually these files are written by a python script from a template
+#  before PyInstaller builds the exe, so as to inject date/other infos into it.
+*.manifest
+*.spec
+
+# Installer logs
+pip-log.txt
+pip-delete-this-directory.txt
+
+# Unit test / coverage reports
+htmlcov/
+.tox/
+.coverage
+.cache
+nosetests.xml
+coverage.xml
+
+# Translations
+*.mo
+*.pot
+
+# Sphinx documentation
+docs/_build/
+
+# PyBuilder
+target/
+
+
+### Django ###
+*.log
+*.pot
+*.pyc
+__pycache__/
+local_settings.py
+
+.env
+db.sqlite3
+.venv/
+.vscode/
+/media/
+/staticfiles/
+
+# Server-specific directories
+server/media/
+server/staticfiles/
+server/db.sqlite3
+server/*.log
+server/logs/
+
+data/poets.ods
+
+### Flutter ###
+# Flutter/Dart/Pub related
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+# Build directories (but preserve Flutter test/web directories)
+**/build/
+!mobile/test/
+!mobile/web/
+
+# Symbolication related
+app.*.symbols
+
+# Obfuscation related
+app.*.map.json
+
+# Android Studio will place build artifacts here
+/android/app/debug
+/android/app/profile
+/android/app/release
+
+# Gradle wrapper files (should be committed to ensure consistent builds)
+# Note: gradlew, gradlew.bat, and gradle-wrapper.properties should be committed
+# Only gradle-wrapper.jar should be ignored as it's regenerated
+**/gradle-wrapper.jar
+
+# iOS/macOS
+**/ios/**/*.mode1v3
+**/ios/**/*.mode2v3
+**/ios/**/*.moved-aside
+**/ios/**/*.pbxuser
+**/ios/**/*.perspectivev3
+**/ios/**/*sync/
+**/ios/**/.sconsign.dblite
+**/ios/**/.tags*
+**/ios/**/.vagrant/
+**/ios/**/DerivedData/
+**/ios/**/Icon?
+**/ios/**/Pods/
+**/ios/**/.symlinks/
+**/ios/**/profile
+**/ios/**/xcuserdata
+**/ios/.generated/
+**/ios/Flutter/App.framework
+**/ios/Flutter/Flutter.framework
+**/ios/Flutter/Flutter.podspec
+**/ios/Flutter/Generated.xcconfig
+**/ios/Flutter/ephemeral/
+**/ios/Flutter/app.flx
+**/ios/Flutter/app.zip
+**/ios/Flutter/flutter_assets/
+**/ios/Flutter/flutter_export_environment.sh
+**/ios/ServiceDefinitions.json
+**/ios/Runner/GeneratedPluginRegistrant.*
+
+# Web related
+lib/generated_plugin_registrant.dart
+
+# Exceptions to above rules.
+!**/ios/**/default.mode1v3
+!**/ios/**/default.mode2v3
+!**/ios/**/default.pbxuser
+!**/ios/**/default.perspectivev3
+
+.codegptmonitor.sock
+mobile/.flutter_pid
+mobile/.qemu_pid
+mobile/.metadata
+builds/
+
+# Invoice files - ignore all generated files (PDFs, LaTeX aux files, etc.)
+docs/invoices/*.pdf
+docs/invoices/*.tex
+docs/invoices/*.aux
+docs/invoices/*.log
+docs/invoices/*.out
+docs/invoices/*.toc
+docs/invoices/*.fdb_latexmk
+docs/invoices/*.fls
+docs/invoices/*.synctex.gz
+docs/invoices/invoice_data.json
+docs/invoices/architecture_stats_*.md
+docs/invoices/combined_invoice_*.tex
+docs/invoices/technical_invoice_*.tex
+docs/invoices/technical_invoice_*.tex~
+# Keep only documentation and source templates
+!docs/invoices/README.md
+!docs/invoices/*.md

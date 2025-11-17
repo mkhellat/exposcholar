@@ -1,0 +1,17 @@
+# Production requirements for ExpoScholar Django backend
+-r base.txt
+
+# Production WSGI server
+gunicorn==21.2.0
+
+# Database (if using PostgreSQL)
+psycopg2-binary==2.9.9
+
+# Static file serving
+whitenoise==6.6.0
+
+# Security
+django-cors-headers==4.3.1
+redis==5.0.1
+python-dotenv==1.0.0
+bleach==6.1.0

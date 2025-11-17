@@ -1,0 +1,6 @@
+# This file is kept for compatibility but should not be used directly
+# Use requirements/base.txt for base dependencies
+# Use requirements/development.txt for development dependencies
+# Use requirements/production.txt for production dependencies
+
+-r requirements/base.txt

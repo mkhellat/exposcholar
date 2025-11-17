@@ -1,0 +1,39 @@
+description: This file stores settings for Dart & Flutter DevTools.
+documentation: https://docs.flutter.dev/tools/devtools/extensions#configure-extension-enablement-states
+
+extensions:
+  # Enable useful DevTools extensions for development
+  inspector:
+    enabled: true
+    # Show widget inspector for debugging UI
+    showWidgetInspector: true
+  
+  performance:
+    enabled: true
+    # Enable performance profiling
+    enableTimeline: true
+  
+  memory:
+    enabled: true
+    # Enable memory profiling
+    enableMemoryProfiler: true
+  
+  network:
+    enabled: true
+    # Enable network monitoring
+    enableNetworkProfiler: true
+  
+  logging:
+    enabled: true
+    # Enable logging view
+    enableLogging: true
+  
+  # Custom extensions for ExpoScholar development
+  custom_extensions:
+    # Database debugging (if available)
+    database_debugger:
+      enabled: true
+    
+    # Camera emulation debugging
+    camera_debugger:
+      enabled: true

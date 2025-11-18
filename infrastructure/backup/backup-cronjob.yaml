@@ -1,0 +1,344 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: postgresql-backup
+  namespace: exposcholar
+spec:
+  schedule: "0 2 * * *"  # Daily at 2 AM
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers:
+          - name: postgresql-backup
+            image: postgres:15
+            env:
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgresql-secret
+                  key: password
+            - name: POSTGRES_DB
+              value: "exposcholar"
+            - name: POSTGRES_USER
+              value: "exposcholar"
+            - name: POSTGRES_HOST
+              value: "postgresql-service"
+            - name: BACKUP_BUCKET
+              value: "exposcholar-backups"
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: aws-secret
+                  key: access-key-id
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aws-secret
+                  key: secret-access-key
+            - name: AWS_DEFAULT_REGION
+              value: "us-west-2"
+            command:
+            - /bin/bash
+            - -c
+            - |
+              set -e
+              
+              # Create backup filename with timestamp
+              BACKUP_FILE="exposcholar-backup-$(date +%Y%m%d-%H%M%S).sql"
+              
+              # Create backup
+              echo "Starting PostgreSQL backup..."
+              pg_dump -h $POSTGRES_HOST -U $POSTGRES_USER -d $POSTGRES_DB > /tmp/$BACKUP_FILE
+              
+              # Compress backup
+              echo "Compressing backup..."
+              gzip /tmp/$BACKUP_FILE
+              
+              # Upload to S3
+              echo "Uploading backup to S3..."
+              aws s3 cp /tmp/$BACKUP_FILE.gz s3://$BACKUP_BUCKET/postgresql/
+              
+              # Clean up local files
+              rm -f /tmp/$BACKUP_FILE.gz
+              
+              # Clean up old backups (keep last 30 days)
+              echo "Cleaning up old backups..."
+              aws s3 ls s3://$BACKUP_BUCKET/postgresql/ | while read -r line; do
+                createDate=$(echo $line | awk '{print $1" "$2}')
+                createDate=$(date -d"$createDate" +%s)
+                olderThan=$(date -d"30 days ago" +%s)
+                if [[ $createDate -lt $olderThan ]]; then
+                  fileName=$(echo $line | awk '{print $4}')
+                  if [[ $fileName != "" ]]; then
+                    aws s3 rm s3://$BACKUP_BUCKET/postgresql/$fileName
+                  fi
+                fi
+              done
+              
+              echo "Backup completed successfully!"
+            resources:
+              requests:
+                memory: "256Mi"
+                cpu: "100m"
+              limits:
+                memory: "512Mi"
+                cpu: "200m"
+          restartPolicy: OnFailure
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: redis-backup
+  namespace: exposcholar
+spec:
+  schedule: "0 3 * * *"  # Daily at 3 AM
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers:
+          - name: redis-backup
+            image: redis:7-alpine
+            env:
+            - name: REDIS_HOST
+              value: "redis-service"
+            - name: REDIS_PORT
+              value: "6379"
+            - name: BACKUP_BUCKET
+              value: "exposcholar-backups"
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: aws-secret
+                  key: access-key-id
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aws-secret
+                  key: secret-access-key
+            - name: AWS_DEFAULT_REGION
+              value: "us-west-2"
+            command:
+            - /bin/sh
+            - -c
+            - |
+              set -e
+              
+              # Install required packages
+              apk add --no-cache aws-cli
+              
+              # Create backup filename with timestamp
+              BACKUP_FILE="redis-backup-$(date +%Y%m%d-%H%M%S).rdb"
+              
+              # Create backup
+              echo "Starting Redis backup..."
+              redis-cli -h $REDIS_HOST -p $REDIS_PORT BGSAVE
+              
+              # Wait for backup to complete
+              while [ "$(redis-cli -h $REDIS_HOST -p $REDIS_PORT LASTSAVE)" = "$(redis-cli -h $REDIS_HOST -p $REDIS_PORT LASTSAVE)" ]; do
+                sleep 1
+              done
+              
+              # Copy backup file
+              redis-cli -h $REDIS_HOST -p $REDIS_PORT --rdb /tmp/$BACKUP_FILE
+              
+              # Compress backup
+              echo "Compressing backup..."
+              gzip /tmp/$BACKUP_FILE
+              
+              # Upload to S3
+              echo "Uploading backup to S3..."
+              aws s3 cp /tmp/$BACKUP_FILE.gz s3://$BACKUP_BUCKET/redis/
+              
+              # Clean up local files
+              rm -f /tmp/$BACKUP_FILE.gz
+              
+              # Clean up old backups (keep last 30 days)
+              echo "Cleaning up old backups..."
+              aws s3 ls s3://$BACKUP_BUCKET/redis/ | while read -r line; do
+                createDate=$(echo $line | awk '{print $1" "$2}')
+                createDate=$(date -d"$createDate" +%s)
+                olderThan=$(date -d"30 days ago" +%s)
+                if [[ $createDate -lt $olderThan ]]; then
+                  fileName=$(echo $line | awk '{print $4}')
+                  if [[ $fileName != "" ]]; then
+                    aws s3 rm s3://$BACKUP_BUCKET/redis/$fileName
+                  fi
+                fi
+              done
+              
+              echo "Backup completed successfully!"
+            resources:
+              requests:
+                memory: "128Mi"
+                cpu: "50m"
+              limits:
+                memory: "256Mi"
+                cpu: "100m"
+          restartPolicy: OnFailure
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: application-backup
+  namespace: exposcholar
+spec:
+  schedule: "0 4 * * *"  # Daily at 4 AM
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers:
+          - name: application-backup
+            image: alpine:latest
+            env:
+            - name: BACKUP_BUCKET
+              value: "exposcholar-backups"
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: aws-secret
+                  key: access-key-id
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aws-secret
+                  key: secret-access-key
+            - name: AWS_DEFAULT_REGION
+              value: "us-west-2"
+            command:
+            - /bin/sh
+            - -c
+            - |
+              set -e
+              
+              # Install required packages
+              apk add --no-cache aws-cli tar gzip
+              
+              # Create backup filename with timestamp
+              BACKUP_FILE="application-backup-$(date +%Y%m%d-%H%M%S).tar.gz"
+              
+              # Create backup of application data
+              echo "Starting application backup..."
+              tar -czf /tmp/$BACKUP_FILE -C /app .
+              
+              # Upload to S3
+              echo "Uploading backup to S3..."
+              aws s3 cp /tmp/$BACKUP_FILE s3://$BACKUP_BUCKET/application/
+              
+              # Clean up local files
+              rm -f /tmp/$BACKUP_FILE
+              
+              # Clean up old backups (keep last 30 days)
+              echo "Cleaning up old backups..."
+              aws s3 ls s3://$BACKUP_BUCKET/application/ | while read -r line; do
+                createDate=$(echo $line | awk '{print $1" "$2}')
+                createDate=$(date -d"$createDate" +%s)
+                olderThan=$(date -d"30 days ago" +%s)
+                if [[ $createDate -lt $olderThan ]]; then
+                  fileName=$(echo $line | awk '{print $4}')
+                  if [[ $fileName != "" ]]; then
+                    aws s3 rm s3://$BACKUP_BUCKET/application/$fileName
+                  fi
+                fi
+              done
+              
+              echo "Backup completed successfully!"
+            resources:
+              requests:
+                memory: "128Mi"
+                cpu: "50m"
+              limits:
+                memory: "256Mi"
+                cpu: "100m"
+          restartPolicy: OnFailure
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: disaster-recovery-test
+  namespace: exposcholar
+spec:
+  schedule: "0 0 * * 0"  # Weekly on Sunday at midnight
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers:
+          - name: disaster-recovery-test
+            image: alpine:latest
+            env:
+            - name: BACKUP_BUCKET
+              value: "exposcholar-backups"
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: aws-secret
+                  key: access-key-id
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aws-secret
+                  key: secret-access-key
+            - name: AWS_DEFAULT_REGION
+              value: "us-west-2"
+            command:
+            - /bin/sh
+            - -c
+            - |
+              set -e
+              
+              # Install required packages
+              apk add --no-cache aws-cli
+              
+              echo "Starting disaster recovery test..."
+              
+              # Test PostgreSQL backup
+              echo "Testing PostgreSQL backup..."
+              LATEST_POSTGRES_BACKUP=$(aws s3 ls s3://$BACKUP_BUCKET/postgresql/ | sort | tail -n 1 | awk '{print $4}')
+              if [ -n "$LATEST_POSTGRES_BACKUP" ]; then
+                echo "Latest PostgreSQL backup: $LATEST_POSTGRES_BACKUP"
+                aws s3 cp s3://$BACKUP_BUCKET/postgresql/$LATEST_POSTGRES_BACKUP /tmp/test-postgres-backup.gz
+                echo "PostgreSQL backup test: PASSED"
+                rm -f /tmp/test-postgres-backup.gz
+              else
+                echo "PostgreSQL backup test: FAILED - No backups found"
+                exit 1
+              fi
+              
+              # Test Redis backup
+              echo "Testing Redis backup..."
+              LATEST_REDIS_BACKUP=$(aws s3 ls s3://$BACKUP_BUCKET/redis/ | sort | tail -n 1 | awk '{print $4}')
+              if [ -n "$LATEST_REDIS_BACKUP" ]; then
+                echo "Latest Redis backup: $LATEST_REDIS_BACKUP"
+                aws s3 cp s3://$BACKUP_BUCKET/redis/$LATEST_REDIS_BACKUP /tmp/test-redis-backup.gz
+                echo "Redis backup test: PASSED"
+                rm -f /tmp/test-redis-backup.gz
+              else
+                echo "Redis backup test: FAILED - No backups found"
+                exit 1
+              fi
+              
+              # Test application backup
+              echo "Testing application backup..."
+              LATEST_APP_BACKUP=$(aws s3 ls s3://$BACKUP_BUCKET/application/ | sort | tail -n 1 | awk '{print $4}')
+              if [ -n "$LATEST_APP_BACKUP" ]; then
+                echo "Latest application backup: $LATEST_APP_BACKUP"
+                aws s3 cp s3://$BACKUP_BUCKET/application/$LATEST_APP_BACKUP /tmp/test-app-backup.tar.gz
+                echo "Application backup test: PASSED"
+                rm -f /tmp/test-app-backup.tar.gz
+              else
+                echo "Application backup test: FAILED - No backups found"
+                exit 1
+              fi
+              
+              echo "All disaster recovery tests passed!"
+            resources:
+              requests:
+                memory: "128Mi"
+                cpu: "50m"
+              limits:
+                memory: "256Mi"
+                cpu: "100m"
+          restartPolicy: OnFailure

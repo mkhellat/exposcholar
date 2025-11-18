@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ExpoScholar Icon Generator</title>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f8fafc;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 16px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #1E3A8A;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .icon-preview {
+            text-align: center;
+            margin: 30px 0;
+        }
+        .icon-preview img {
+            max-width: 200px;
+            border-radius: 20px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.15);
+        }
+        .download-section {
+            margin: 30px 0;
+            padding: 20px;
+            background: #f1f5f9;
+            border-radius: 12px;
+        }
+        button {
+            background: linear-gradient(135deg, #1E3A8A, #0D9488);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            font-weight: 600;
+            cursor: pointer;
+            margin: 5px;
+            transition: transform 0.2s;
+        }
+        button:hover {
+            transform: translateY(-2px);
+        }
+        .instructions {
+            background: #e0f2fe;
+            padding: 20px;
+            border-radius: 12px;
+            margin: 20px 0;
+        }
+        .instructions h3 {
+            color: #0369a1;
+            margin-top: 0;
+        }
+        .instructions ol {
+            color: #0c4a6e;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎨 ExpoScholar App Icon Generator</h1>
+        
+        <div class="icon-preview">
+            <h3>Icon Preview (1024x1024)</h3>
+            <img id="iconPreview" src="../assets/images/app_icon_final.svg" alt="ExpoScholar Icon">
+        </div>
+        
+        <div class="download-section">
+            <h3>📱 Download Icon Sizes</h3>
+            <p>Click the buttons below to download the icon in different sizes:</p>
+            
+            <button onclick="downloadIcon(1024)">1024x1024 (App Store)</button>
+            <button onclick="downloadIcon(512)">512x512 (Web)</button>
+            <button onclick="downloadIcon(256)">256x256 (High-res)</button>
+            <button onclick="downloadIcon(192)">192x192 (Android)</button>
+            <button onclick="downloadIcon(180)">180x180 (iOS)</button>
+            <button onclick="downloadIcon(128)">128x128 (Standard)</button>
+            <button onclick="downloadIcon(64)">64x64 (Small)</button>
+            <button onclick="downloadIcon(32)">32x32 (Tiny)</button>
+        </div>
+        
+        <div class="instructions">
+            <h3>📋 How to Use These Icons</h3>
+            <ol>
+                <li><strong>Download the 1024x1024 version</strong> and save it as <code>app_icon_1024.png</code> in your <code>assets/images/</code> folder</li>
+                <li><strong>Install flutter_launcher_icons</strong> (already added to pubspec.yaml)</li>
+                <li><strong>Run the icon generation command:</strong>
+                    <pre style="background: #1e293b; color: #e2e8f0; padding: 10px; border-radius: 6px; margin: 10px 0;">
+flutter pub get
+flutter pub run flutter_launcher_icons:main -f icon_config.yaml</pre>
+                </li>
+                <li><strong>Build your app</strong> to see the new icons on your device</li>
+            </ol>
+        </div>
+        
+        <div class="instructions">
+            <h3>🎯 Icon Design Features</h3>
+            <ul>
+                <li><strong>Professional Gradient Background:</strong> Deep blue to teal gradient</li>
+                <li><strong>Large Camera Lens:</strong> Prominent central element with exhibition booth inside</li>
+                <li><strong>Readable Text:</strong> "ExpoScholar" in large, bold white text</li>
+                <li><strong>Exhibition Theme:</strong> Booth silhouette with professional colors</li>
+                <li><strong>High Contrast:</strong> Excellent visibility on all backgrounds</li>
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        function downloadIcon(size) {
+            // Create a canvas to render the SVG at the specified size
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = size;
+            canvas.height = size;
+            
+            // Create an image element from the SVG
+            const img = new Image();
+            img.onload = function() {
+                // Draw the image to canvas
+                ctx.drawImage(img, 0, 0, size, size);
+                
+                // Convert canvas to PNG and download
+                canvas.toBlob(function(blob) {
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `app_icon_${size}x${size}.png`;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+                }, 'image/png');
+            };
+            
+            // Load the SVG
+            img.src = '../assets/images/app_icon_final.svg';
+        }
+        
+        // Update preview when page loads
+        window.onload = function() {
+            const preview = document.getElementById('iconPreview');
+            preview.src = '../assets/images/app_icon_final.svg?' + new Date().getTime();
+        };
+    </script>
+</body>
+</html>

@@ -1,7 +1,7 @@
 # Kubernetes Configuration
 
 This directory contains Kubernetes manifests for deploying ExpoScholar on a
-cluster. Documentation follows GNU/FSF guidelines for clarity and accuracy.
+cluster.
 
 ## File Inventory
 
@@ -56,12 +56,6 @@ kubectl apply -f .
 - Set ingress hosts/TLS secrets to real domains
 - Enable monitoring and logging (Prometheus, Grafana, ELK)
 - Configure backups for PostgreSQL/Redis (see `infrastructure/backup`)
-
-## References
-
-- `infrastructure/autoscaling`: HPA/VPA and cluster autoscaler manifests
-- `infrastructure/monitoring`: Monitoring stack definitions
-- `docs/infrastructure/INFRASTRUCTURE_GUIDE.md`: Full deployment guide
 
 ---
 

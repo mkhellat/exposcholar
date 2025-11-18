@@ -1,8 +1,7 @@
 # Docker Configuration
 
 This directory contains Docker build definitions and runtime configuration for
-the ExpoScholar project. All documentation follows GNU/FSF conventions with a
-focus on clarity, reproducibility, and technical depth.
+the ExpoScholar project.
 
 ## File Inventory
 
@@ -124,11 +123,6 @@ curl -I http://localhost:3000/
 docker-compose exec db pg_isready -U exposcholar
 docker-compose exec db psql -U exposcholar -d exposcholar -c "SELECT 1;"
 ```
-
-## Documentation References
-
-- `docs/infrastructure/DOCKER_TESTING_GUIDE.md`: Detailed Docker testing guide
-- `docs/infrastructure/INFRASTRUCTURE_GUIDE.md`: Infrastructure overview
 
 ---
 

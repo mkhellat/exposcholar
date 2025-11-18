@@ -1,0 +1,33 @@
+# Maintenance Mode IP Whitelist Configuration
+# This file contains IP addresses that can bypass maintenance mode
+#
+# Usage:
+# 1. Copy this file to /opt/exposcholar/maintenance/whitelist.conf (production)
+#    or /var/www/maintenance/whitelist.conf (docker)
+# 2. Uncomment and edit IP addresses as needed
+# 3. Use CIDR notation for IP ranges
+# 4. Restart/reload nginx after changes
+#
+# Format:
+# - One IP per line
+# - Use CIDR notation for ranges (e.g., 192.168.1.0/24)
+# - IPv4 and IPv6 supported
+# - Comments start with #
+#
+# IMPORTANT: This file is included in nginx config.
+# If empty or not present, no IPs will be whitelisted.
+
+# Server localhost
+127.0.0.1;
+::1;
+
+# Admin office IP (example - uncomment and modify)
+# 192.168.1.100;
+
+# VPN IP range (example - uncomment and modify)
+# 10.0.0.0/8;
+
+# Specific server IPs (example - uncomment and modify)
+# 203.0.113.42;
+# 2001:db8::1;
+

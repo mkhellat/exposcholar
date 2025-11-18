@@ -1,0 +1,220 @@
+groups:
+  - name: exposcholar-server
+    rules:
+      - alert: ExpoScholarBackendDown
+        expr: up{job="exposcholar-server"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: exposcholar-server
+        annotations:
+          summary: "ExpoScholar Server is down"
+          description: "ExpoScholar Server has been down for more than 1 minute."
+
+      - alert: ExpoScholarBackendHighErrorRate
+        expr: rate(http_requests_total{job="exposcholar-server",status=~"5.."}[5m]) > 0.1
+        for: 2m
+        labels:
+          severity: warning
+          service: exposcholar-server
+        annotations:
+          summary: "High error rate in ExpoScholar Server"
+          description: "ExpoScholar Server is experiencing high error rate: {{ $value }} errors per second."
+
+      - alert: ExpoScholarBackendHighResponseTime
+        expr: histogram_quantile(0.95, rate(http_request_duration_seconds_bucket{job="exposcholar-server"}[5m])) > 2
+        for: 5m
+        labels:
+          severity: warning
+          service: exposcholar-server
+        annotations:
+          summary: "High response time in ExpoScholar Server"
+          description: "95th percentile response time is {{ $value }} seconds."
+
+      - alert: ExpoScholarBackendHighMemoryUsage
+        expr: (container_memory_usage_bytes{job="exposcholar-server"} / container_spec_memory_limit_bytes{job="exposcholar-server"}) > 0.8
+        for: 5m
+        labels:
+          severity: warning
+          service: exposcholar-server
+        annotations:
+          summary: "High memory usage in ExpoScholar Server"
+          description: "Memory usage is {{ $value | humanizePercentage }} of the limit."
+
+      - alert: ExpoScholarBackendHighCPUUsage
+        expr: rate(container_cpu_usage_seconds_total{job="exposcholar-server"}[5m]) > 0.8
+        for: 5m
+        labels:
+          severity: warning
+          service: exposcholar-server
+        annotations:
+          summary: "High CPU usage in ExpoScholar Server"
+          description: "CPU usage is {{ $value | humanizePercentage }}."
+
+  - name: exposcholar-mobile
+    rules:
+      - alert: ExpoScholarFrontendDown
+        expr: up{job="exposcholar-mobile"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: exposcholar-mobile
+        annotations:
+          summary: "ExpoScholar Mobile is down"
+          description: "ExpoScholar Mobile has been down for more than 1 minute."
+
+      - alert: ExpoScholarFrontendHighErrorRate
+        expr: rate(http_requests_total{job="exposcholar-mobile",status=~"5.."}[5m]) > 0.1
+        for: 2m
+        labels:
+          severity: warning
+          service: exposcholar-mobile
+        annotations:
+          summary: "High error rate in ExpoScholar Mobile"
+          description: "ExpoScholar Mobile is experiencing high error rate: {{ $value }} errors per second."
+
+      - alert: ExpoScholarFrontendHighResponseTime
+        expr: histogram_quantile(0.95, rate(http_request_duration_seconds_bucket{job="exposcholar-mobile"}[5m])) > 1
+        for: 5m
+        labels:
+          severity: warning
+          service: exposcholar-mobile
+        annotations:
+          summary: "High response time in ExpoScholar Mobile"
+          description: "95th percentile response time is {{ $value }} seconds."
+
+  - name: database
+    rules:
+      - alert: PostgreSQLDown
+        expr: up{job="postgresql"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: postgresql
+        annotations:
+          summary: "PostgreSQL is down"
+          description: "PostgreSQL has been down for more than 1 minute."
+
+      - alert: PostgreSQLHighConnections
+        expr: pg_stat_database_numbackends{job="postgresql"} > 80
+        for: 5m
+        labels:
+          severity: warning
+          service: postgresql
+        annotations:
+          summary: "High number of PostgreSQL connections"
+          description: "PostgreSQL has {{ $value }} active connections."
+
+      - alert: PostgreSQLHighDiskUsage
+        expr: (pg_database_size_bytes{job="postgresql"} / 1024 / 1024 / 1024) > 10
+        for: 5m
+        labels:
+          severity: warning
+          service: postgresql
+        annotations:
+          summary: "High PostgreSQL disk usage"
+          description: "PostgreSQL database size is {{ $value }} GB."
+
+      - alert: RedisDown
+        expr: up{job="redis"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: redis
+        annotations:
+          summary: "Redis is down"
+          description: "Redis has been down for more than 1 minute."
+
+      - alert: RedisHighMemoryUsage
+        expr: (redis_memory_used_bytes{job="redis"} / redis_memory_max_bytes{job="redis"}) > 0.8
+        for: 5m
+        labels:
+          severity: warning
+          service: redis
+        annotations:
+          summary: "High Redis memory usage"
+          description: "Redis memory usage is {{ $value | humanizePercentage }} of the limit."
+
+  - name: kubernetes
+    rules:
+      - alert: KubernetesNodeDown
+        expr: up{job="kubernetes-nodes"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: kubernetes
+        annotations:
+          summary: "Kubernetes node is down"
+          description: "Kubernetes node {{ $labels.instance }} has been down for more than 1 minute."
+
+      - alert: KubernetesPodCrashLooping
+        expr: rate(kube_pod_container_status_restarts_total[15m]) > 0
+        for: 5m
+        labels:
+          severity: warning
+          service: kubernetes
+        annotations:
+          summary: "Pod is crash looping"
+          description: "Pod {{ $labels.pod }} in namespace {{ $labels.namespace }} is crash looping."
+
+      - alert: KubernetesPodNotReady
+        expr: kube_pod_status_phase{phase!="Running",phase!="Succeeded"} > 0
+        for: 5m
+        labels:
+          severity: warning
+          service: kubernetes
+        annotations:
+          summary: "Pod is not ready"
+          description: "Pod {{ $labels.pod }} in namespace {{ $labels.namespace }} is not ready."
+
+      - alert: KubernetesHighCPUUsage
+        expr: (rate(container_cpu_usage_seconds_total[5m]) * 100) > 80
+        for: 5m
+        labels:
+          severity: warning
+          service: kubernetes
+        annotations:
+          summary: "High CPU usage on node"
+          description: "Node {{ $labels.instance }} has high CPU usage: {{ $value }}%."
+
+      - alert: KubernetesHighMemoryUsage
+        expr: (container_memory_usage_bytes / container_spec_memory_limit_bytes) > 0.8
+        for: 5m
+        labels:
+          severity: warning
+          service: kubernetes
+        annotations:
+          summary: "High memory usage on node"
+          description: "Node {{ $labels.instance }} has high memory usage: {{ $value | humanizePercentage }}."
+
+  - name: infrastructure
+    rules:
+      - alert: HighDiskUsage
+        expr: (node_filesystem_avail_bytes / node_filesystem_size_bytes) < 0.1
+        for: 5m
+        labels:
+          severity: critical
+          service: infrastructure
+        annotations:
+          summary: "High disk usage"
+          description: "Disk usage on {{ $labels.instance }} is {{ $value | humanizePercentage }}."
+
+      - alert: HighNetworkLatency
+        expr: histogram_quantile(0.95, rate(http_request_duration_seconds_bucket[5m])) > 5
+        for: 5m
+        labels:
+          severity: warning
+          service: infrastructure
+        annotations:
+          summary: "High network latency"
+          description: "95th percentile network latency is {{ $value }} seconds."
+
+      - alert: CertificateExpiringSoon
+        expr: (ssl_certificate_expiry_timestamp_seconds - time()) / 86400 < 30
+        for: 1h
+        labels:
+          severity: warning
+          service: infrastructure
+        annotations:
+          summary: "SSL certificate expiring soon"
+          description: "SSL certificate for {{ $labels.instance }} expires in {{ $value }} days."

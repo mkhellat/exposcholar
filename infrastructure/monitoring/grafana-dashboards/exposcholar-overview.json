@@ -1,0 +1,201 @@
+{
+  "dashboard": {
+    "id": null,
+    "title": "ExpoScholar Overview",
+    "tags": ["exposcholar", "overview"],
+    "style": "dark",
+    "timezone": "browser",
+    "panels": [
+      {
+        "id": 1,
+        "title": "System Status",
+        "type": "stat",
+        "targets": [
+          {
+            "expr": "up{job=\"exposcholar-backend\"}",
+            "legendFormat": "Backend"
+          },
+          {
+            "expr": "up{job=\"exposcholar-frontend\"}",
+            "legendFormat": "Frontend"
+          },
+          {
+            "expr": "up{job=\"postgresql\"}",
+            "legendFormat": "PostgreSQL"
+          },
+          {
+            "expr": "up{job=\"redis\"}",
+            "legendFormat": "Redis"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "color": {
+              "mode": "thresholds"
+            },
+            "thresholds": {
+              "steps": [
+                {
+                  "color": "red",
+                  "value": 0
+                },
+                {
+                  "color": "green",
+                  "value": 1
+                }
+              ]
+            }
+          }
+        },
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 0
+        }
+      },
+      {
+        "id": 2,
+        "title": "Request Rate",
+        "type": "graph",
+        "targets": [
+          {
+            "expr": "rate(http_requests_total{job=\"exposcholar-backend\"}[5m])",
+            "legendFormat": "Backend"
+          },
+          {
+            "expr": "rate(http_requests_total{job=\"exposcholar-frontend\"}[5m])",
+            "legendFormat": "Frontend"
+          }
+        ],
+        "yAxes": [
+          {
+            "label": "Requests/sec",
+            "min": 0
+          }
+        ],
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 12,
+          "y": 0
+        }
+      },
+      {
+        "id": 3,
+        "title": "Response Time",
+        "type": "graph",
+        "targets": [
+          {
+            "expr": "histogram_quantile(0.95, rate(http_request_duration_seconds_bucket{job=\"exposcholar-backend\"}[5m]))",
+            "legendFormat": "Backend 95th percentile"
+          },
+          {
+            "expr": "histogram_quantile(0.50, rate(http_request_duration_seconds_bucket{job=\"exposcholar-backend\"}[5m]))",
+            "legendFormat": "Backend 50th percentile"
+          }
+        ],
+        "yAxes": [
+          {
+            "label": "Seconds",
+            "min": 0
+          }
+        ],
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 8
+        }
+      },
+      {
+        "id": 4,
+        "title": "Error Rate",
+        "type": "graph",
+        "targets": [
+          {
+            "expr": "rate(http_requests_total{job=\"exposcholar-backend\",status=~\"5..\"}[5m])",
+            "legendFormat": "Backend 5xx errors"
+          },
+          {
+            "expr": "rate(http_requests_total{job=\"exposcholar-frontend\",status=~\"5..\"}[5m])",
+            "legendFormat": "Frontend 5xx errors"
+          }
+        ],
+        "yAxes": [
+          {
+            "label": "Errors/sec",
+            "min": 0
+          }
+        ],
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 12,
+          "y": 8
+        }
+      },
+      {
+        "id": 5,
+        "title": "CPU Usage",
+        "type": "graph",
+        "targets": [
+          {
+            "expr": "rate(container_cpu_usage_seconds_total{job=\"exposcholar-backend\"}[5m]) * 100",
+            "legendFormat": "Backend"
+          },
+          {
+            "expr": "rate(container_cpu_usage_seconds_total{job=\"exposcholar-frontend\"}[5m]) * 100",
+            "legendFormat": "Frontend"
+          }
+        ],
+        "yAxes": [
+          {
+            "label": "CPU %",
+            "min": 0,
+            "max": 100
+          }
+        ],
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 16
+        }
+      },
+      {
+        "id": 6,
+        "title": "Memory Usage",
+        "type": "graph",
+        "targets": [
+          {
+            "expr": "(container_memory_usage_bytes{job=\"exposcholar-backend\"} / container_spec_memory_limit_bytes{job=\"exposcholar-backend\"}) * 100",
+            "legendFormat": "Backend"
+          },
+          {
+            "expr": "(container_memory_usage_bytes{job=\"exposcholar-frontend\"} / container_spec_memory_limit_bytes{job=\"exposcholar-frontend\"}) * 100",
+            "legendFormat": "Frontend"
+          }
+        ],
+        "yAxes": [
+          {
+            "label": "Memory %",
+            "min": 0,
+            "max": 100
+          }
+        ],
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 12,
+          "y": 16
+        }
+      }
+    ],
+    "time": {
+      "from": "now-1h",
+      "to": "now"
+    },
+    "refresh": "30s"
+  }
+}

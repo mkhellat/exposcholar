@@ -1,0 +1,25 @@
+# Maintenance Mode IP Whitelist (Geo Format)
+# This file uses nginx geo directive format for efficient IP matching
+#
+# Usage:
+# 1. Copy this file to /opt/exposcholar/maintenance/whitelist_geo.conf
+# 2. Add IP addresses or CIDR ranges, one per line
+# 3. Format: IP_ADDRESS/CIDR VALUE;
+# 4. Reload nginx after changes
+#
+# Examples:
+# 192.168.1.100/32 1;
+# 192.168.1.0/24 1;
+# 10.0.0.0/8 1;
+# 2001:db8::1/128 1;
+#
+# Notes:
+# - Use /32 for single IPv4 addresses
+# - Use /128 for single IPv6 addresses
+# - CIDR ranges are supported for both IPv4 and IPv6
+# - Value must be 1 for whitelisted IPs (default is 0)
+
+# Add your whitelisted IPs below:
+# 203.0.113.42/32 1;
+# 198.51.100.0/24 1;
+

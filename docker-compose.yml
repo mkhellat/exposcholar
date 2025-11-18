@@ -1,0 +1,50 @@
+version: '3.8'
+
+services:
+  server:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./server:/app
+      - server_media:/app/media
+      - server_static:/app/staticfiles
+    environment:
+      - DJANGO_SETTINGS_MODULE=config.settings.development
+      - DEBUG=1
+    depends_on:
+      - db
+    command: >
+      sh -c "python manage.py migrate &&
+             python manage.py setup_subscription_plans &&
+             python manage.py runserver 0.0.0.0:8000"
+
+  mobile:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile.mobile
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./mobile:/app
+    environment:
+      - FLUTTER_WEB_AUTO_DETECT=true
+    command: flutter run -d web-server --web-hostname 0.0.0.0 --web-port 3000
+
+  db:
+    image: postgres:15
+    environment:
+      - POSTGRES_DB=exposcholar
+      - POSTGRES_USER=exposcholar
+      - POSTGRES_PASSWORD=exposcholar
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+volumes:
+  postgres_data:
+  server_media:
+  server_static:

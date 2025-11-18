@@ -1,0 +1,45 @@
+# Flutter Frontend Dockerfile
+FROM ubuntu:20.04
+
+# Set environment variables
+ENV DEBIAN_FRONTEND=noninteractive
+ENV FLUTTER_VERSION=3.24.0
+
+# Install dependencies
+RUN apt-get update && apt-get install -y \
+    curl \
+    git \
+    unzip \
+    xz-utils \
+    zip \
+    libglu1-mesa \
+    openjdk-8-jdk \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Flutter
+RUN git clone https://github.com/flutter/flutter.git -b stable /flutter
+ENV PATH="/flutter/bin:${PATH}"
+
+# Enable Flutter web
+RUN flutter config --enable-web
+
+# Set work directory
+WORKDIR /app
+
+# Copy pubspec files
+COPY mobile/pubspec.yaml mobile/pubspec.lock /app/
+
+# Get dependencies
+RUN flutter pub get
+
+# Copy source code
+COPY mobile/ /app/
+
+# Build web app
+RUN flutter build web --release
+
+# Expose port
+EXPOSE 3000
+
+# Serve the web app
+CMD ["python3", "-m", "http.server", "3000", "--directory", "build/web"]

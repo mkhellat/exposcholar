@@ -171,7 +171,6 @@ lib/generated_plugin_registrant.dart
 .codegptmonitor.sock
 mobile/.flutter_pid
 mobile/.qemu_pid
-mobile/.metadata
 builds/
 
 # Invoice files - ignore all generated files (PDFs, LaTeX aux files, etc.)

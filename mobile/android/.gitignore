@@ -1,0 +1,14 @@
+gradle-wrapper.jar
+/.gradle
+/captures/
+# /gradlew  # Commented out - gradlew should be tracked
+# /gradlew.bat  # Commented out - gradlew.bat should be tracked
+/local.properties
+GeneratedPluginRegistrant.java
+.cxx/
+
+# Remember to never publicly share your keystore.
+# See https://flutter.dev/to/reference-keystore
+key.properties
+**/*.keystore
+**/*.jks

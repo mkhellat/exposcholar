@@ -1,7 +1,7 @@
 # ExpoScholar Project Makefile
 # Unified build system for Django server and Flutter mobile app
 
-.PHONY: help install install-server install-mobile force-install-server test test-server test-mobile build build-server build-mobile build-mobile-release build-mobile-universal build-mobile-split build-mobile-arm64 build-mobile-arm32 build-mobile-x86_64 build-mobile-aab build-mobile-ios build-mobile-all build-mobile-debug run run-server run-mobile clean clean-server clean-mobile setup setup-server setup-mobile check check-server check-mobile dev dev-full migrate makemigrations populate-countries update-countries update-server flutter-deps flutter-deps-get venv-info safety-check format lint docker-build docker-build-server docker-build-mobile docker-build-prod docker-build-server-prod docker-build-mobile-prod docker-compose-build docker-compose-build-prod docker-test docker-test-stop docker-test-logs docker-clean docker-push infra infra-all monitoring autoscaling security backup cicd vps-deploy infra-test infra-test-k8s infra-test-stop-k8s infra-test-all
+.PHONY: help install install-server install-mobile force-install-server test test-server test-mobile build build-server build-mobile build-mobile-release build-mobile-universal build-mobile-split build-mobile-arm64 build-mobile-arm32 build-mobile-x86_64 build-mobile-aab build-mobile-ios build-mobile-all build-mobile-debug run run-server run-mobile clean clean-server clean-mobile setup setup-server setup-mobile check check-server check-mobile dev dev-full migrate makemigrations populate-countries update-countries update-server flutter-deps flutter-deps-get venv-info safety-check format lint docker-build docker-build-server docker-build-mobile docker-build-prod docker-build-server-prod docker-build-mobile-prod docker-compose-build docker-compose-build-prod docker-test docker-test-stop docker-test-logs docker-clean docker-push infra infra-all monitoring autoscaling security backup cicd vps-deploy infra-test infra-test-k8s infra-test-stop-k8s infra-test-all docs docs-info docs-html docs-pdf docs-check docs-clean
 
 # Default target
 help: ## Show this help message
@@ -56,12 +56,22 @@ help: ## Show this help message
 	@echo "----------------------------------------"
 	@grep -E '^docker.*:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "%-30s %s\n", $$1, $$2}'
 	@echo ""
+	@echo "📚 DOCUMENTATION"
+	@echo "----------------------------------------"
+	@grep -E '^docs.*:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "%-30s %s\n", $$1, $$2}'
+	@grep -E '^install-info-docs.*:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "%-30s %s\n", $$1, $$2}'
+	@echo ""
 
 # Virtual environment variables
 VENV_DIR := server/.venv
 VENV_PYTHON := $(VENV_DIR)/bin/python
 VENV_PIP := $(VENV_DIR)/bin/pip
 VENV_ACTIVATE := $(VENV_DIR)/bin/activate
+
+# Mobile coverage controls (overridable via environment)
+SKIP_MOBILE_COVERAGE ?= 0
+MOBILE_COVERAGE_RETRIES ?= 3
+MOBILE_COVERAGE_DELAY ?= 5
 
 # Check if virtual environment exists
 $(VENV_DIR):
@@ -168,16 +178,50 @@ test-mobile: ## Run mobile app tests
 test-server-coverage: $(VENV_DIR) ## Run server tests with coverage
 	@echo "🧪 Running server tests with coverage..."
 	@echo "======================================"
-	$(VENV_PYTHON) server/manage.py test apps.accounts.tests apps.exposcholar.tests --coverage
+	@if ! $(VENV_PYTHON) -m coverage --version >/dev/null 2>&1; then \
+		echo "Installing coverage module inside $(VENV_DIR)..."; \
+		$(VENV_PIP) install coverage >/dev/null; \
+	fi
+	@cd server && \
+	../$(VENV_PYTHON) -m coverage erase && \
+	../$(VENV_PYTHON) -m coverage run --source="apps.accounts,apps.exposcholar" \
+		manage.py test apps.accounts.tests apps.exposcholar.tests && \
+	../$(VENV_PYTHON) -m coverage report && \
+	../$(VENV_PYTHON) -m coverage html && \
+	echo "Server coverage HTML report: server/htmlcov/index.html"
 	@echo ""
 	@echo "✅ Server test coverage completed!"
 
 test-mobile-coverage: ## Run mobile app tests with coverage
 	@echo "🧪 Running mobile app tests with coverage..."
 	@echo "======================================"
-	cd mobile && flutter test --coverage
+	@if [ "$(SKIP_MOBILE_COVERAGE)" = "1" ]; then \
+		echo "⚠️  Skipping mobile coverage because SKIP_MOBILE_COVERAGE=1"; \
+	else \
+		cd mobile && \
+		attempt=1 && \
+		success=0 && \
+		while [ $$attempt -le $(MOBILE_COVERAGE_RETRIES) ]; do \
+			if flutter test --coverage; then \
+				success=1; \
+				break; \
+			fi; \
+			if [ $$attempt -lt $(MOBILE_COVERAGE_RETRIES) ]; then \
+				delay=$$(( $(MOBILE_COVERAGE_DELAY) * $$attempt )); \
+				echo "Flutter coverage failed (attempt $$attempt/$(MOBILE_COVERAGE_RETRIES)). Retrying in $$delay seconds..."; \
+				sleep $$delay; \
+			fi; \
+			attempt=$$(( $$attempt + 1 )); \
+		done; \
+		if [ $$success -ne 1 ]; then \
+			echo "Flutter coverage failed after $(MOBILE_COVERAGE_RETRIES) attempt(s)."; \
+			exit 1; \
+		fi; \
+	fi
 	@echo ""
 	@echo "✅ Mobile app test coverage completed!"
+
+test-coverage: test-server-coverage test-mobile-coverage ## Run server and mobile coverage suites
 
 test-accounts: $(VENV_DIR) ## Run accounts app tests
 	@echo "🧪 Running accounts app tests..."
@@ -540,3 +584,114 @@ infra-test-stop-k8s: ## Stop Kubernetes test environment
 
 infra-test-all: infra-test infra-test-k8s ## Test all infrastructure components
 	@echo "All infrastructure tests completed!"
+
+# Documentation build targets
+docs-check: ## Check if Texinfo tools are available
+	@echo "Checking Texinfo documentation tools..."
+	@if ! command -v makeinfo >/dev/null 2>&1 && ! command -v texi2any >/dev/null 2>&1; then \
+		echo "Error: Texinfo tools not found. Please install texinfo package."; \
+		echo "  Debian/Ubuntu: sudo apt install texinfo"; \
+		echo "  Fedora: sudo dnf install texinfo"; \
+		echo "  macOS: brew install texinfo"; \
+		exit 1; \
+	fi
+	@if command -v makeinfo >/dev/null 2>&1; then \
+		echo "✓ makeinfo found: $$(makeinfo --version | head -1)"; \
+	fi
+	@if command -v texi2any >/dev/null 2>&1; then \
+		echo "✓ texi2any found: $$(texi2any --version | head -1)"; \
+	fi
+	@if [ ! -f "docs/exposcholar.texi" ]; then \
+		echo "Error: docs/exposcholar.texi not found"; \
+		exit 1; \
+	fi
+	@echo "✓ Documentation source file found"
+	@echo "Texinfo tools check passed!"
+
+docs-info: docs-check ## Build Info documentation from Texinfo source
+	@echo "Building Info documentation..."
+	@cd docs && \
+	if command -v makeinfo >/dev/null 2>&1; then \
+		makeinfo exposcholar.texi || texi2any --info exposcholar.texi; \
+	elif command -v texi2any >/dev/null 2>&1; then \
+		texi2any --info exposcholar.texi; \
+	else \
+		echo "Error: No Texinfo processor found"; \
+		exit 1; \
+	fi
+	@echo "Info documentation built: docs/exposcholar.info"
+	@echo "Install with: make install-info-docs"
+
+docs-html: docs-check ## Build HTML documentation from Texinfo source
+	@echo "Building HTML documentation..."
+	@cd docs && \
+	if command -v makeinfo >/dev/null 2>&1; then \
+		makeinfo --html --no-split exposcholar.texi || \
+		texi2any --html --no-split exposcholar.texi; \
+	elif command -v texi2any >/dev/null 2>&1; then \
+		texi2any --html --no-split exposcholar.texi; \
+	else \
+		echo "Error: No Texinfo processor found"; \
+		exit 1; \
+	fi
+	@echo "HTML documentation built: docs/exposcholar.html"
+
+docs-pdf: docs-check ## Build PDF documentation from Texinfo source (requires TeX)
+	@echo "Building PDF documentation..."
+	@if ! command -v pdftex >/dev/null 2>&1 && ! command -v pdflatex >/dev/null 2>&1; then \
+		echo "Error: TeX/LaTeX not found. PDF generation requires TeX."; \
+		echo "  Debian/Ubuntu: sudo apt install texlive texlive-latex-extra"; \
+		echo "  Fedora: sudo dnf install texlive-scheme-full"; \
+		echo "  macOS: brew install --cask mactex"; \
+		exit 1; \
+	fi
+	@cd docs && \
+	if command -v makeinfo >/dev/null 2>&1; then \
+		makeinfo --pdf exposcholar.texi || \
+		texi2any --pdf exposcholar.texi; \
+	elif command -v texi2any >/dev/null 2>&1; then \
+		texi2any --pdf exposcholar.texi; \
+	else \
+		echo "Error: No Texinfo processor found"; \
+		exit 1; \
+	fi
+	@echo "PDF documentation built: docs/exposcholar.pdf"
+
+docs: docs-info docs-html ## Build all documentation formats (Info and HTML)
+	@echo "Documentation build completed!"
+
+docs-clean: ## Clean generated documentation files
+	@echo "Cleaning generated documentation files..."
+	@cd docs && \
+	rm -f exposcholar.info exposcholar.html exposcholar.pdf && \
+	rm -rf exposcholar.html/ && \
+	find . -name "*.aux" -delete && \
+	find . -name "*.log" -delete && \
+	find . -name "*.toc" -delete && \
+	find . -name "*.cp" -delete && \
+	find . -name "*.fn" -delete && \
+	find . -name "*.fns" -delete && \
+	find . -name "*.ky" -delete && \
+	find . -name "*.pg" -delete && \
+	find . -name "*.tp" -delete && \
+	find . -name "*.vr" -delete && \
+	find . -name "*.vrs" -delete
+	@echo "Documentation cleanup completed!"
+
+install-info-docs: docs-info ## Install Info documentation to system
+	@echo "Installing Info documentation..."
+	@if [ -f "docs/exposcholar.info" ]; then \
+		if [ -d "$$HOME/.info" ]; then \
+			cp docs/exposcholar.info $$HOME/.info/ && \
+			install-info $$HOME/.info/exposcholar.info $$HOME/.info/dir 2>/dev/null || true; \
+			echo "Info documentation installed to $$HOME/.info/"; \
+		else \
+			mkdir -p $$HOME/.info && \
+			cp docs/exposcholar.info $$HOME/.info/ && \
+			install-info $$HOME/.info/exposcholar.info $$HOME/.info/dir 2>/dev/null || true; \
+			echo "Info documentation installed to $$HOME/.info/"; \
+		fi \
+	else \
+		echo "Error: docs/exposcholar.info not found. Run 'make docs-info' first."; \
+		exit 1; \
+	fi

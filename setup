@@ -100,6 +100,13 @@ COMMANDS:
     backup             Setup backup and disaster recovery
     ci-cd              Setup CI/CD pipelines
     vps-deploy         Deploy to VPS server
+    docs-check         Check if Texinfo documentation tools are available
+    docs-info          Build Info documentation from Texinfo source
+    docs-html          Build HTML documentation from Texinfo source
+    docs-pdf           Build PDF documentation from Texinfo source (requires TeX)
+    docs               Build all documentation formats (Info and HTML)
+    docs-clean         Clean generated documentation files
+    install-info-docs  Install Info documentation to system
 
         OPTIONS:
             --avd-path PATH       Path to Android QCOW2 file (default: \$HOME/avd/qemu/android.qcow2)
@@ -335,6 +342,21 @@ check_system_requirements() {
         warnings+=("Node.js not found (optional for some mobile app tools)")
     else
         info "Node.js: $(node --version)"
+    fi
+    
+    # Check Texinfo tools (optional, for documentation building)
+    if ! command -v makeinfo >/dev/null 2>&1 && ! command -v texi2any >/dev/null 2>&1; then
+        warnings+=("Texinfo tools not found (optional - required for building documentation)")
+        warnings+=("  Install: Debian/Ubuntu: sudo apt install texinfo")
+        warnings+=("           Fedora: sudo dnf install texinfo")
+        warnings+=("           macOS: brew install texinfo")
+    else
+        if command -v makeinfo >/dev/null 2>&1; then
+            info "makeinfo: $(makeinfo --version | head -1)"
+        fi
+        if command -v texi2any >/dev/null 2>&1; then
+            info "texi2any: $(texi2any --version | head -1)"
+        fi
     fi
     
     # Check QEMU/KVM/Android tools (only for mobile app or all)
@@ -2784,6 +2806,34 @@ main() {
             check_project_root
             setup_vps_deploy "$@"
             ;;
+        "docs-check")
+            check_project_root
+            docs_check
+            ;;
+        "docs-info")
+            check_project_root
+            docs_info
+            ;;
+        "docs-html")
+            check_project_root
+            docs_html
+            ;;
+        "docs-pdf")
+            check_project_root
+            docs_pdf
+            ;;
+        "docs")
+            check_project_root
+            docs_build_all
+            ;;
+        "docs-clean")
+            check_project_root
+            docs_clean
+            ;;
+        "install-info-docs")
+            check_project_root
+            install_info_docs
+            ;;
         *)
             error "Unknown command: $command"
             show_help
@@ -2860,29 +2910,91 @@ test_all() {
 }
 
 test_coverage() {
+    local SKIP_MOBILE=false
+    local MOBILE_RETRIES=3
+    local MOBILE_BACKOFF=5
+    
+    while [[ $# -gt 0 ]]; do
+        case $1 in
+            --skip-mobile)
+                SKIP_MOBILE=true
+                shift
+                ;;
+            --mobile-retries=*)
+                MOBILE_RETRIES="${1#*=}"
+                shift
+                ;;
+            --mobile-retry-delay=*)
+                MOBILE_BACKOFF="${1#*=}"
+                shift
+                ;;
+            *)
+                error "Unknown option for test-coverage: $1"
+                echo "Usage: ./setup test-coverage [--skip-mobile] [--mobile-retries=N] [--mobile-retry-delay=SECONDS]"
+                exit 1
+                ;;
+        esac
+    done
+    
     info "🧪 Running tests with coverage reports..."
     echo "========================================="
     
-           # Server coverage
-           info "Running server tests with coverage..."
-           cd server
-           if [ -d ".venv" ]; then
-               source .venv/bin/activate
-               python manage.py test apps.accounts.tests apps.exposcholar.tests --coverage
-               deactivate
-           else
-               error "Server virtual environment not found. Run './setup server' first."
-               exit 1
-           fi
-           cd ..
+    info "Running server tests with coverage..."
+    cd server
+    if [ -d ".venv" ]; then
+        source .venv/bin/activate
+        
+        # Ensure coverage module exists inside the virtual environment
+        if ! python -m coverage --version >/dev/null 2>&1; then
+            info "Installing coverage module inside server virtualenv..."
+            pip install coverage >/dev/null
+        fi
+        
+        coverage erase
+        python -m coverage run --source="apps.accounts,apps.exposcholar" \
+            manage.py test apps.accounts.tests apps.exposcholar.tests
+        python -m coverage report
+        python -m coverage html
+        deactivate
+        info "Server coverage HTML report: server/htmlcov/index.html"
+    else
+        error "Server virtual environment not found. Run './setup server' first."
+        exit 1
+    fi
+    cd ..
+    
+    if [ "$SKIP_MOBILE" = true ]; then
+        warning "Skipping mobile coverage phase per --skip-mobile flag."
+        success "✅ Test coverage reports completed (server only)!"
+        return
+    fi
     
     echo ""
-    
-    # Mobile coverage
     info "Running mobile tests with coverage..."
     cd mobile
-    flutter test --coverage
+    
+    local attempt=1
+    local mobile_success=false
+    while [ "$attempt" -le "$MOBILE_RETRIES" ]; do
+        if flutter test --coverage; then
+            mobile_success=true
+            break
+        fi
+        
+        if [ "$attempt" -lt "$MOBILE_RETRIES" ]; then
+            local delay=$((MOBILE_BACKOFF * attempt))
+            warning "Flutter coverage failed (attempt $attempt/$MOBILE_RETRIES). Retrying in ${delay}s..."
+            sleep "$delay"
+        fi
+        attempt=$((attempt + 1))
+    done
+    
     cd ..
+    
+    if [ "$mobile_success" = false ]; then
+        error "Mobile coverage failed after $MOBILE_RETRIES attempt(s)."
+        exit 1
+    fi
     
     success "✅ Test coverage reports completed!"
 }
@@ -3103,6 +3215,149 @@ uninstall_artifacts() {
     info "💡 To reinstall dependencies:"
     echo "   ./setup install"
     echo ""
+}
+
+# Documentation build functions
+docs_check() {
+    info "Checking Texinfo documentation tools..."
+    
+    if ! command -v makeinfo >/dev/null 2>&1 && ! command -v texi2any >/dev/null 2>&1; then
+        error "Texinfo tools not found. Please install texinfo package."
+        echo "  Debian/Ubuntu: sudo apt install texinfo"
+        echo "  Fedora: sudo dnf install texinfo"
+        echo "  macOS: brew install texinfo"
+        exit 1
+    fi
+    
+    if command -v makeinfo >/dev/null 2>&1; then
+        info "✓ makeinfo found: $(makeinfo --version | head -1)"
+    fi
+    if command -v texi2any >/dev/null 2>&1; then
+        info "✓ texi2any found: $(texi2any --version | head -1)"
+    fi
+    
+    if [ ! -f "docs/exposcholar.texi" ]; then
+        error "docs/exposcholar.texi not found"
+        exit 1
+    fi
+    
+    success "Texinfo tools check passed!"
+}
+
+docs_info() {
+    docs_check
+    info "Building Info documentation..."
+    
+    cd docs
+    if command -v makeinfo >/dev/null 2>&1; then
+        makeinfo exposcholar.texi || texi2any --info exposcholar.texi
+    elif command -v texi2any >/dev/null 2>&1; then
+        texi2any --info exposcholar.texi
+    else
+        error "No Texinfo processor found"
+        cd ..
+        exit 1
+    fi
+    cd ..
+    
+    success "Info documentation built: docs/exposcholar.info"
+    info "Install with: ./setup install-info-docs"
+}
+
+docs_html() {
+    docs_check
+    info "Building HTML documentation..."
+    
+    cd docs
+    if command -v makeinfo >/dev/null 2>&1; then
+        makeinfo --html --no-split exposcholar.texi || \
+        texi2any --html --no-split exposcholar.texi
+    elif command -v texi2any >/dev/null 2>&1; then
+        texi2any --html --no-split exposcholar.texi
+    else
+        error "No Texinfo processor found"
+        cd ..
+        exit 1
+    fi
+    cd ..
+    
+    success "HTML documentation built: docs/exposcholar.html"
+}
+
+docs_pdf() {
+    docs_check
+    info "Building PDF documentation..."
+    
+    if ! command -v pdftex >/dev/null 2>&1 && ! command -v pdflatex >/dev/null 2>&1; then
+        error "TeX/LaTeX not found. PDF generation requires TeX."
+        echo "  Debian/Ubuntu: sudo apt install texlive texlive-latex-extra"
+        echo "  Fedora: sudo dnf install texlive-scheme-full"
+        echo "  macOS: brew install --cask mactex"
+        exit 1
+    fi
+    
+    cd docs
+    if command -v makeinfo >/dev/null 2>&1; then
+        makeinfo --pdf exposcholar.texi || \
+        texi2any --pdf exposcholar.texi
+    elif command -v texi2any >/dev/null 2>&1; then
+        texi2any --pdf exposcholar.texi
+    else
+        error "No Texinfo processor found"
+        cd ..
+        exit 1
+    fi
+    cd ..
+    
+    success "PDF documentation built: docs/exposcholar.pdf"
+}
+
+docs_build_all() {
+    docs_info
+    docs_html
+    success "Documentation build completed!"
+}
+
+docs_clean() {
+    info "Cleaning generated documentation files..."
+    
+    cd docs
+    rm -f exposcholar.info exposcholar.html exposcholar.pdf
+    rm -rf exposcholar.html/
+    find . -name "*.aux" -delete 2>/dev/null || true
+    find . -name "*.log" -delete 2>/dev/null || true
+    find . -name "*.toc" -delete 2>/dev/null || true
+    find . -name "*.cp" -delete 2>/dev/null || true
+    find . -name "*.fn" -delete 2>/dev/null || true
+    find . -name "*.fns" -delete 2>/dev/null || true
+    find . -name "*.ky" -delete 2>/dev/null || true
+    find . -name "*.pg" -delete 2>/dev/null || true
+    find . -name "*.tp" -delete 2>/dev/null || true
+    find . -name "*.vr" -delete 2>/dev/null || true
+    find . -name "*.vrs" -delete 2>/dev/null || true
+    cd ..
+    
+    success "Documentation cleanup completed!"
+}
+
+install_info_docs() {
+    if [ ! -f "docs/exposcholar.info" ]; then
+        error "docs/exposcholar.info not found. Run './setup docs-info' first."
+        exit 1
+    fi
+    
+    info "Installing Info documentation..."
+    
+    if [ -d "$HOME/.info" ]; then
+        cp docs/exposcholar.info "$HOME/.info/"
+        install-info "$HOME/.info/exposcholar.info" "$HOME/.info/dir" 2>/dev/null || true
+        success "Info documentation installed to $HOME/.info/"
+    else
+        mkdir -p "$HOME/.info"
+        cp docs/exposcholar.info "$HOME/.info/"
+        install-info "$HOME/.info/exposcholar.info" "$HOME/.info/dir" 2>/dev/null || true
+        success "Info documentation installed to $HOME/.info/"
+    fi
 }
 
 # Run main function

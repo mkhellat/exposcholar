@@ -423,11 +423,11 @@ venv-info: $(VENV_DIR) ## Show virtual environment information
 	@echo "Pip executable: $(VENV_PIP)"
 	@echo "Activation script: $(VENV_ACTIVATE)"
 
-# Safety checks
-safety-check: ## Check for security vulnerabilities
-	@echo "Running safety checks..."
-	$(VENV_PIP) install safety
-	$(VENV_PYTHON) -m safety check
+# Security vulnerability checks
+safety-check: ## Check for security vulnerabilities using pip-audit (exits with code 1 if vulnerabilities found)
+	@echo "Running security vulnerability checks..."
+	$(VENV_PIP) install pip-audit
+	pip-audit --requirement server/requirements/development.txt --requirement server/requirements/base.txt
 
 # Format code
 format: ## Format all code

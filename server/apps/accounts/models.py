@@ -9,6 +9,11 @@ from django.utils.translation import gettext_lazy as _  # pyright: ignore[report
 from imagekit.models import ProcessedImageField  # pyright: ignore[reportMissingImports]
 from imagekit.processors import ResizeToFill  # pyright: ignore[reportMissingImports]
 
+# Ensure auxiliary models (e.g., AuditLog) are registered with Django's app registry
+# so that migrate/test commands create their tables even though they live outside
+# this module.
+from .audit_logging import AuditLog  # noqa: F401  (re-exported for ORM registration)
+
 
 class CustomUserManager(BaseUserManager):
     """

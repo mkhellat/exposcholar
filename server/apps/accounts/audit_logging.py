@@ -6,10 +6,13 @@ import json
 import logging
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional, List
-from django.contrib.auth import get_user_model  # pyright: ignore[reportMissingImports]
 from django.db import models  # pyright: ignore[reportMissingImports]
 from django.conf import settings  # pyright: ignore[reportMissingImports]
 from django.utils import timezone as django_timezone  # pyright: ignore[reportMissingImports]
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # pragma: no cover - import only for type checkers
+    from .models import CustomUser  # pyright: ignore[reportMissingImports]
 
 
 # Configure audit logger
@@ -132,7 +135,7 @@ class AuditLog(models.Model):
         event_type: str,
         action: str,
         description: str,
-        user: Optional[get_user_model()] = None,
+        user: Optional["CustomUser"] = None,
         severity: str = 'medium',
         resource_type: Optional[str] = None,
         resource_id: Optional[str] = None,
@@ -208,7 +211,7 @@ class AuditLogManager:
     def log_payment_event(
         event_type: str,
         payment,
-        user: Optional[get_user_model()] = None,
+        user: Optional["CustomUser"] = None,
         action: str = None,
         description: str = None,
         metadata: Optional[Dict] = None,
@@ -263,7 +266,7 @@ class AuditLogManager:
     def log_subscription_event(
         event_type: str,
         subscription,
-        user: Optional[get_user_model()] = None,
+        user: Optional["CustomUser"] = None,
         action: str = None,
         description: str = None,
         metadata: Optional[Dict] = None,
@@ -322,7 +325,7 @@ class AuditLogManager:
         event_type: str,
         action: str,
         description: str,
-        user: get_user_model(),
+        user: "CustomUser",
         resource_type: Optional[str] = None,
         resource_id: Optional[str] = None,
         metadata: Optional[Dict] = None,
@@ -371,7 +374,7 @@ class AuditLogManager:
         event_type: str,
         action: str,
         description: str,
-        user: Optional[get_user_model()] = None,
+        user: Optional["CustomUser"] = None,
         severity: str = 'high',
         metadata: Optional[Dict] = None,
         request_data: Optional[Dict] = None,

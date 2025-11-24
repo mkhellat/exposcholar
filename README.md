@@ -44,11 +44,14 @@ infrastructure patterns. The current reference version is
 - `./setup monitoring|autoscaling|security|backup|ci-cd` — infra helpers
 - `./setup test-server`, `./setup test-mobile`, `./setup test` — test
   entry points with graceful handling of known Flutter WebSocket issues
+- `./setup docs`, `./setup docs-info`, `./setup docs-html`, `./setup docs-pdf` — build
+  documentation from Texinfo source
 
 ### Makefile
 - Mirrors the setup CLI for users who prefer GNU Make targets
 - Adds Docker/Kubernetes testing (`make docker-test`, `make infra-test-k8s`)
 - Provides lint/format, dependency refresh, and cleanup commands
+- Documentation build targets (`make docs`, `make docs-info`, `make docs-html`, `make docs-pdf`)
 
 ## Getting Started
 
@@ -57,6 +60,7 @@ infrastructure patterns. The current reference version is
 - Python 3.11+, pip, and virtualenv support
 - Flutter SDK 3.32+, Java 17, Android SDK 36, Android NDK 27.0.12077973
 - Optional: QEMU for Android VM testing, Xcode for iOS builds
+- Optional: Texinfo tools (makeinfo or texi2any) for building documentation
 
 ### Quick Install
 ```bash
@@ -126,6 +130,9 @@ exposcholar/
 ├── infrastructure/    # Docker, Kubernetes, monitoring, Terraform, etc.
 ├── scripts/           # Setup, debug, deployment, utility scripts
 ├── tests/             # Server, mobile, and integration suites
+├── docs/              # Documentation (Texinfo source and generated files)
+│   ├── exposcholar.texi  # Main Texinfo manual source
+│   └── texinfo/       # Organized chapter and appendix files
 ├── Makefile           # Root orchestration targets
 ├── setup              # Guided CLI for installs and operations
 └── README.md          # This file
@@ -152,13 +159,34 @@ exposcholar/
 5. Emulator issues can often be resolved by `./setup stop-mobile` followed
    by `./setup start-mobile`, then inspecting `logs/qemu.log` if created.
 
-## License and Purpose
+## License
 
-ExpoScholar is distributed under the GNU GPLv3 with an **Additional
-Restrictions** section that limits usage to non-commercial educational
-activities and prohibits redistribution outside the terms in `LICENSE`.
-Summary:
+Copyright (C) 2025 ExpoScholar contributors
 
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+**IMPORTANT: Additional Restrictions**
+
+This software includes additional restrictions beyond standard GPLv3.
+These restrictions limit usage to non-commercial educational purposes
+and prohibit redistribution. See the LICENSE file for the complete
+"ADDITIONAL RESTRICTIONS - NON-COMMERCIAL USE" section.
+
+This license does NOT qualify as an open source license under the
+Open Source Definition due to the non-commercial restrictions.
+
+**Summary:**
 - Permitted: learning, teaching, research, QA, and personal experiments
 - Prohibited: revenue-generating deployments, commercial services, and
   arbitrary redistribution of the source or derivatives
@@ -175,6 +203,25 @@ Refer to the `LICENSE` file for the authoritative language.
 4. Add or update tests when altering behavior.
 5. Provide clear commit messages using the established convention
    (Overview, Details, Testing, Files, ≤72 chars per line).
+
+## Documentation
+
+The project includes comprehensive Texinfo documentation that can be built
+into multiple formats:
+
+- **Info format**: View with `info exposcholar` after building and installing
+- **HTML format**: Single-file HTML manual for web viewing
+- **PDF format**: Printable PDF manual (requires TeX/LaTeX)
+
+Build documentation with:
+```bash
+./setup docs              # Build Info and HTML
+make docs                 # Same, using Makefile
+./setup docs-pdf          # Build PDF (requires TeX)
+```
+
+The Texinfo source is in `docs/exposcholar.texi` and organized into
+modular chapter files under `docs/texinfo/chapters/`.
 
 ## Support
 

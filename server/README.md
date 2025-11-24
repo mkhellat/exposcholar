@@ -241,4 +241,29 @@ Community coordination happens through the ExpoScholar GNU working group. Add yo
 
 ---
 
-© ExpoScholar contributors. Released under the GNU General Public License v3.0 or later.
+## License
+
+Copyright (C) 2025 ExpoScholar contributors
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+**IMPORTANT: Additional Restrictions**
+
+This software includes additional restrictions beyond standard GPLv3.
+These restrictions limit usage to non-commercial educational purposes
+and prohibit redistribution. See the LICENSE file for the complete
+"ADDITIONAL RESTRICTIONS - NON-COMMERCIAL USE" section.
+
+This license does NOT qualify as an open source license under the
+Open Source Definition due to the non-commercial restrictions.

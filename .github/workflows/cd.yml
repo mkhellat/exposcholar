@@ -1,0 +1,159 @@
+# ============================================================================
+# CONTINUOUS DEPLOYMENT WORKFLOW (Currently Disabled)
+# ============================================================================
+# 
+# This workflow is DISABLED because:
+# 1. Requires Kubernetes cluster setup
+# 2. Requires 'production' environment configuration in GitHub
+# 3. Requires KUBE_CONFIG_PRODUCTION secret
+# 4. Auto-deployment is risky without proper testing
+#
+# RECOMMENDED APPROACH:
+# - Use manual VPS deployment: ssh your-vps && cd /opt/exposcholar && ./setup vps-deploy
+# - Or use Docker Compose: docker-compose pull && docker-compose up -d
+# - Only enable this after thorough testing in staging environment
+#
+# TO ENABLE THIS WORKFLOW:
+# 1. Set up Kubernetes production cluster
+# 2. Create 'production' environment in GitHub repository settings
+# 3. Add KUBE_CONFIG_PRODUCTION secret
+# 4. Change workflow trigger from 'workflow_run' to 'workflow_dispatch' (manual trigger)
+# 5. Test thoroughly before enabling auto-deployment
+#
+# ============================================================================
+name: Continuous Deployment (DISABLED)
+
+on:
+  # DISABLED: workflow_run triggers automatic deployment (too risky!)
+  # workflow_run:
+  #   workflows: ["Continuous Integration"]
+  #   types:
+  #     - completed
+  #   branches: [main]
+  
+  # Enable this for MANUAL deployments only:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Deployment environment'
+        required: true
+        default: 'production'
+        type: choice
+        options:
+          - production
+          - staging
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  deploy:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    # DISABLED: Uncomment when ready to deploy
+    if: false
+    # Original condition: if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    # environment: production  # Uncomment when environment is configured in GitHub
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v3
+
+    - name: Log in to Container Registry
+      uses: docker/login-action@v3
+      with:
+        registry: ${{ env.REGISTRY }}
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Extract metadata
+      id: meta
+      uses: docker/metadata-action@v5
+      with:
+        images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+        tags: |
+          type=ref,event=branch
+          type=ref,event=pr
+          type=sha,prefix={{branch}}-
+          type=raw,value=latest,enable={{is_default_branch}}
+
+    - name: Build and push server image
+      uses: docker/build-push-action@v5
+      with:
+        context: .
+        file: ./infrastructure/docker/Dockerfile
+        push: true
+        tags: ${{ steps.meta.outputs.tags }}
+        labels: ${{ steps.meta.outputs.labels }}
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
+
+    - name: Build and push mobile image
+      uses: docker/build-push-action@v5
+      with:
+        context: .
+        file: ./infrastructure/docker/Dockerfile.mobile
+        push: true
+        tags: ${{ steps.meta.outputs.tags }}-mobile
+        labels: ${{ steps.meta.outputs.labels }}
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
+
+    - name: Configure kubectl
+      uses: azure/k8s-set-context@v3
+      with:
+        method: kubeconfig
+        # actionlint-ignore[context-access]
+        kubeconfig: ${{ secrets.KUBE_CONFIG_PRODUCTION || 'dummy-config' }}
+      continue-on-error: true
+
+    - name: Deploy to Kubernetes
+      uses: azure/k8s-deploy@v4
+      with:
+        namespace: exposcholar
+        manifests: |
+          infrastructure/kubernetes/namespace.yaml
+          infrastructure/kubernetes/configmap.yaml
+          infrastructure/kubernetes/secrets.yaml
+          infrastructure/kubernetes/deployment.yaml
+          infrastructure/kubernetes/service.yaml
+          infrastructure/kubernetes/ingress.yaml
+        images: |
+          ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
+          ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-mobile:${{ github.sha }}
+      continue-on-error: true
+
+    - name: Verify deployment
+      run: |
+        kubectl rollout status deployment/exposcholar-server -n exposcholar --timeout=600s
+        kubectl rollout status deployment/exposcholar-mobile -n exposcholar --timeout=600s
+        
+        # Health checks
+        kubectl run health-check --image=curlimages/curl --rm -i --restart=Never -- \
+          curl -f http://exposcholar-server-service.exposcholar.svc.cluster.local/health/
+        
+        kubectl run mobile-check --image=curlimages/curl --rm -i --restart=Never -- \
+          curl -f http://exposcholar-mobile-service.exposcholar.svc.cluster.local/
+
+    - name: Run post-deployment tests
+      run: |
+        # Integration tests
+        kubectl run integration-test --image=curlimages/curl --rm -i --restart=Never -- \
+          curl -f http://exposcholar-server-service.exposcholar.svc.cluster.local/api/health/
+        
+        # Performance tests
+        kubectl run performance-test --image=curlimages/curl --rm -i --restart=Never -- \
+          curl -w "@-" -o /dev/null -s http://exposcholar-server-service.exposcholar.svc.cluster.local/health/ <<< "time_total: %{time_total}\ntime_connect: %{time_connect}\ntime_namelookup: %{time_namelookup}"
+
+    - name: Notify deployment
+      if: always()
+      run: |
+        if [ "${{ job.status }}" == "success" ]; then
+          echo "✅ Production deployment successful!"
+        else
+          echo "❌ Production deployment failed!"
+        fi

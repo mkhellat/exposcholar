@@ -3,7 +3,7 @@ FROM ubuntu:20.04
 
 # Set environment variables
 ENV DEBIAN_FRONTEND=noninteractive
-ENV FLUTTER_VERSION=3.24.0
+ENV FLUTTER_VERSION=3.38.3
 
 # Install dependencies
 RUN apt-get update && apt-get install -y \
@@ -16,8 +16,10 @@ RUN apt-get update && apt-get install -y \
     openjdk-8-jdk \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Flutter
-RUN git clone https://github.com/flutter/flutter.git -b stable /flutter
+# Install Flutter (pinned to specific version for reproducibility)
+RUN git clone https://github.com/flutter/flutter.git -b stable /flutter && \
+    cd /flutter && \
+    git checkout ${FLUTTER_VERSION}
 ENV PATH="/flutter/bin:${PATH}"
 
 # Enable Flutter web

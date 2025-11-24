@@ -21,7 +21,7 @@ permissions:
 env:
   PYTHON_VERSION: '3.11'
   NODE_VERSION: '18'
-  FLUTTER_VERSION: '3.32.0'  # Updated to match local development environment
+  FLUTTER_VERSION: '3.38.3'  # Updated to support analyzer ^8.4.1 (requires Dart SDK ^3.9.0)
 
 jobs:
   server-tests:

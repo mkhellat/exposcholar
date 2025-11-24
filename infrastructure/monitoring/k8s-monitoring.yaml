@@ -4,6 +4,10 @@ metadata:
   name: monitoring
   labels:
     name: monitoring
+    # Pod Security Standards: Enforce restricted policy for maximum security
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
 ---
 apiVersion: v1
 kind: ServiceAccount

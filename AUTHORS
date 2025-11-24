@@ -1,0 +1,32 @@
+ExpoScholar Contributors
+=======================
+
+This file lists the contributors to the ExpoScholar project. Contributors
+are listed alphabetically by last name.
+
+Contributors
+------------
+
+Khellat, Mohammadreza <mkhellat@beavernets.com>
+  - Core implementation, sync functionality, UI/UX redesign, video features, security features, admin interface, infrastructure, and documentation (August 2025)
+
+Masoumi, Mohammad <mhmd.masoumi@gmail.com>
+  - Backend API development, sync management, and order/booth/item features (August 2025)
+
+Mohammadi, Hamed <hamed@dehongi.com>
+  - Early Django server creation and website development (April 2025)
+
+
+Adding Contributors
+--------------------
+
+To add yourself to this file, please submit a pull request with your name,
+email (optional), and a brief description of your contributions.
+
+Format: Lastname, Firstname <email>
+  - Brief description of contribution
+
+Note: This file is for recognition purposes. The copyright notice in source
+files uses "ExpoScholar contributors" to acknowledge all contributors
+collectively.
+

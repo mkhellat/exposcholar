@@ -1,7 +1,27 @@
 #!/bin/bash
-
-# ExpoScholar Simple Setup Script
-# Let's start with a minimal working version
+#
+# ExpoScholar setup and development CLI
+#    Copyright (C) 2025 ExpoScholar contributors
+#
+#    This program is free software; you can redistribute it and/or
+#    modify it under the terms of the GNU General Public License as
+#    published by the Free Software Foundation; either version 3, or
+#    (at your option) any later version.
+#
+#    This program is distributed in the hope that it will be useful,
+#    but WITHOUT ANY WARRANTY; without even the implied warranty of
+#    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+#    General Public License for more details.
+#
+#    You should have received a copy of the GNU General Public License
+#    along with this program; if not, write to the Free Software
+#    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA
+#    02111-1307, USA.
+#
+#    See also https://www.gnu.org/licenses/gpl.html
+#
+#    IMPORTANT: This software includes additional non-commercial use
+#    restrictions. See the LICENSE file for complete terms.
 
 set -e
 
@@ -198,11 +218,11 @@ check_project_root() {
     
     # Report results
     if [[ ${#missing_items[@]} -gt 0 ]]; then
-        error "Not in ExpoScholar project root. Missing:"
+        error "Not in ExpoScholar root. Missing:"
         for item in "${missing_items[@]}"; do
             error "  - $item"
         done
-        error "Please run this script from the ExpoScholar project root directory."
+        error "Please run this script from the ExpoScholar root directory."
         exit 1
     fi
     

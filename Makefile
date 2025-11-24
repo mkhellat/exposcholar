@@ -1,12 +1,34 @@
-# ExpoScholar Project Makefile
+# ExpoScholar unified build system
+#    Copyright (C) 2025 ExpoScholar contributors
+#
+#    This program is free software; you can redistribute it and/or
+#    modify it under the terms of the GNU General Public License as
+#    published by the Free Software Foundation; either version 3, or
+#    (at your option) any later version.
+#
+#    This program is distributed in the hope that it will be useful,
+#    but WITHOUT ANY WARRANTY; without even the implied warranty of
+#    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+#    General Public License for more details.
+#
+#    You should have received a copy of the GNU General Public License
+#    along with this program; if not, write to the Free Software
+#    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA
+#    02111-1307, USA.
+#
+#    See also https://www.gnu.org/licenses/gpl.html
+#
+#    IMPORTANT: This software includes additional non-commercial use
+#    restrictions. See the LICENSE file for complete terms.
+#
 # Unified build system for Django server and Flutter mobile app
 
 .PHONY: help install install-server install-mobile force-install-server test test-server test-mobile build build-server build-mobile build-mobile-release build-mobile-universal build-mobile-split build-mobile-arm64 build-mobile-arm32 build-mobile-x86_64 build-mobile-aab build-mobile-ios build-mobile-all build-mobile-debug run run-server run-mobile clean clean-server clean-mobile setup setup-server setup-mobile check check-server check-mobile dev dev-full migrate makemigrations populate-countries update-countries update-server flutter-deps flutter-deps-get venv-info safety-check format lint docker-build docker-build-server docker-build-mobile docker-build-prod docker-build-server-prod docker-build-mobile-prod docker-compose-build docker-compose-build-prod docker-test docker-test-stop docker-test-logs docker-clean docker-push infra infra-all monitoring autoscaling security backup cicd vps-deploy infra-test infra-test-k8s infra-test-stop-k8s infra-test-all docs docs-info docs-html docs-pdf docs-check docs-clean
 
 # Default target
 help: ## Show this help message
-	@echo "ExpoScholar Project - Available Commands:"
-	@echo "======================================"
+	@echo "ExpoScholar - Available Commands:"
+	@echo "================================="
 	@echo ""
 	@echo "📦 INSTALLATION & SETUP"
 	@echo "----------------------------------------"

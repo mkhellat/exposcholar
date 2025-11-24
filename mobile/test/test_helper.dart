@@ -35,11 +35,19 @@ void _setupPlatformChannelMocks() {
       TestDefaultBinaryMessengerBinding.instance;
 
   // Mock connectivity_plus
+  // Note: connectivity_plus v7+ returns List<ConnectivityResult>
+  // The method channel expects a List of connectivity type strings
   binding.defaultBinaryMessenger.setMockMethodCallHandler(
     const MethodChannel('dev.fluttercommunity.plus/connectivity'),
     (final MethodCall methodCall) async {
       if (methodCall.method == 'check') {
-        return 'wifi';
+        // Return List<String> as connectivity_plus v7+ expects List
+        // Format: ['wifi', 'mobile', 'ethernet', etc.]
+        return ['wifi'];
+      }
+      if (methodCall.method == 'onConnectivityChanged') {
+        // Return Stream of connectivity results
+        return null;
       }
       return null;
     },

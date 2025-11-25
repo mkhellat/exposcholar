@@ -21,8 +21,7 @@
 #
 #    See also https://www.gnu.org/licenses/gpl.html
 #
-#    IMPORTANT: This software includes additional non-commercial use
-#    restrictions. See the LICENSE file for complete terms.
+
 
 from django.db import models
 from django.conf import settings

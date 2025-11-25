@@ -18,8 +18,7 @@
 //
 //    See also https://www.gnu.org/licenses/gpl.html
 //
-//    IMPORTANT: This software includes additional non-commercial use
-//    restrictions. See the LICENSE file for complete terms.
+
 
 /// Static list of world countries for dropdown selection.
 /// This list is identical to the one used in the backend.

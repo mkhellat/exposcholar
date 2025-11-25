@@ -18,8 +18,7 @@
 //
 //    See also https://www.gnu.org/licenses/gpl.html
 //
-//    IMPORTANT: This software includes additional non-commercial use
-//    restrictions. See the LICENSE file for complete terms.
+
 
 /// Model class representing an exhibition booth.
 class Booth {

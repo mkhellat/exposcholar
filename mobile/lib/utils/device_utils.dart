@@ -18,8 +18,7 @@
 //
 //    See also https://www.gnu.org/licenses/gpl.html
 //
-//    IMPORTANT: This software includes additional non-commercial use
-//    restrictions. See the LICENSE file for complete terms.
+
 
 import 'dart:io';
 import 'package:device_info_plus/device_info_plus.dart';

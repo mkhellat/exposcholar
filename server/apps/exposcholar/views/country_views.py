@@ -21,8 +21,7 @@
 #
 #    See also https://www.gnu.org/licenses/gpl.html
 #
-#    IMPORTANT: This software includes additional non-commercial use
-#    restrictions. See the LICENSE file for complete terms.
+
 
 """
 Views for Country management.

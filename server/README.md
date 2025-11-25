@@ -257,13 +257,3 @@ GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
-
-**IMPORTANT: Additional Restrictions**
-
-This software includes additional restrictions beyond standard GPLv3.
-These restrictions limit usage to non-commercial educational purposes
-and prohibit redistribution. See the LICENSE file for the complete
-"ADDITIONAL RESTRICTIONS - NON-COMMERCIAL USE" section.
-
-This license does NOT qualify as an open source license under the
-Open Source Definition due to the non-commercial restrictions.

@@ -1,0 +1,1000 @@
+@node Backup
+@chapter Backup and Disaster Recovery
+
+This chapter describes ExpoScholar's backup and disaster recovery
+procedures.  Regular backups are essential for protecting data against loss,
+corruption, or accidental deletion.  Disaster recovery ensures that the
+system can be restored quickly after a catastrophic failure.
+
+@menu
+* Backup Overview::
+* Automated Backups::
+* Manual Backup Procedures::
+* Restore Procedures::
+* Disaster Recovery Testing::
+* Backup Best Practices::
+@end menu
+
+@node Backup Overview
+@section Backup Overview
+
+This chapter provides a user-friendly overview of ExpoScholar's backup and
+disaster recovery procedures.  For detailed infrastructure deployment,
+configuration, troubleshooting, and operational procedures, see
+@ref{Infrastructure Backup}.
+
+ExpoScholar implements automated backups for all critical components:
+
+@itemize
+@item
+@strong{PostgreSQL Database}: Contains all application data (users, booths,
+items, subscriptions, payments).
+
+@item
+@strong{Redis Cache}: Contains session data, rate limiting counters, and
+cached content.
+
+@item
+@strong{Application Data}: User-uploaded media files (images, videos) stored
+in the @file{media/} directory.
+
+@item
+@strong{Configuration}: Environment-specific configuration files and secrets
+(backed up separately for security).
+@end itemize
+
+@strong{What is a backup?}  A backup is a copy of data created at a specific
+point in time.  Backups allow you to restore data to a previous state if
+the original data is lost, corrupted, or accidentally deleted.
+
+@strong{What is disaster recovery?}  Disaster recovery is the process of
+restoring systems and data after a catastrophic failure.  It includes
+backup procedures, restore procedures, and testing to ensure everything
+works when needed.
+
+@strong{Backup strategy}:
+@itemize
+@item
+@strong{Daily automated backups}: All components are backed up daily during
+low-traffic hours (2-4 AM).
+
+@item
+@strong{30-day retention}: Backups are kept for 30 days, then automatically
+deleted to manage storage costs.
+
+@item
+@strong{Off-site storage}: Backups are stored in AWS S3, separate from the
+production infrastructure.
+
+@item
+@strong{Compression}: All backups are compressed (gzip) to reduce storage
+and transfer costs.
+
+@item
+@strong{Weekly testing}: Disaster recovery procedures are tested weekly to
+ensure backups are valid and restores work correctly.
+@end itemize
+
+@node Automated Backups
+@section Automated Backups
+
+ExpoScholar uses Kubernetes CronJobs to automate daily backups.  CronJobs
+are Kubernetes resources that run scheduled tasks at specified intervals.
+
+@strong{What is a CronJob?}  A CronJob is a Kubernetes resource that creates
+jobs on a schedule, similar to the Unix @code{cron} utility.  It allows you
+to run tasks automatically at specified times.
+
+@strong{Note}: For detailed information on deploying backup CronJobs,
+configuring backup schedules, resource limits, and troubleshooting backup
+execution, see @ref{Infrastructure Automated Backups}.
+
+@menu
+* PostgreSQL Backups::
+* Redis Backups::
+* Application Backups::
+* Backup Storage::
+@end menu
+
+@node PostgreSQL Backups
+@subsection PostgreSQL Backups
+
+PostgreSQL backups run daily at 2:00 AM and create a complete database dump.
+
+@strong{Backup process}:
+@enumerate
+@item
+CronJob starts at scheduled time (2:00 AM daily).
+
+@item
+Connects to PostgreSQL using credentials from Kubernetes secrets.
+
+@item
+Runs @code{pg_dump} to create a SQL dump of the entire database.
+
+@item
+Compresses the dump file using gzip.
+
+@item
+Uploads the compressed backup to AWS S3.
+
+@item
+Cleans up local temporary files.
+
+@item
+Deletes backups older than 30 days from S3.
+@end enumerate
+
+@strong{Backup file format}:
+@example
+exposcholar-backup-YYYYMMDD-HHMMSS.sql.gz
+@end example
+
+Example: @code{exposcholar-backup-20240115-020000.sql.gz}
+
+@strong{Configuration}:
+@itemize
+@item
+Schedule: @code{0 2 * * *} (daily at 2:00 AM).
+
+@item
+Storage: AWS S3 bucket @code{exposcholar-backups/postgresql/}.
+
+@item
+Retention: 30 days.
+
+@item
+Resource limits: 256Mi memory, 100m CPU (requests); 512Mi memory, 200m
+CPU (limits).
+@end itemize
+
+@strong{Applying the CronJob}:
+@example
+kubectl apply -f infrastructure/backup/backup-cronjob.yaml
+@end example
+
+@strong{Note}: For detailed deployment instructions, prerequisites,
+and step-by-step deployment workflow, see @ref{Infrastructure Backup
+Deployment Workflow}.
+
+@strong{Checking backup status}:
+@example
+# List recent backups
+kubectl get cronjob postgresql-backup -n exposcholar
+
+# View backup job history
+kubectl get jobs -n exposcholar | grep postgresql-backup
+
+# View backup logs
+kubectl logs -n exposcholar job/postgresql-backup-<timestamp>
+@end example
+
+@node Redis Backups
+@subsection Redis Backups
+
+Redis backups run daily at 3:00 AM and create a snapshot of the Redis
+database.
+
+@strong{Backup process}:
+@enumerate
+@item
+CronJob starts at scheduled time (3:00 AM daily).
+
+@item
+Connects to Redis using the Redis service hostname.
+
+@item
+Runs @code{redis-cli BGSAVE} to create a background snapshot (RDB file).
+
+@item
+Waits for the snapshot to complete.
+
+@item
+Copies the RDB file using @code{redis-cli --rdb}.
+
+@item
+Compresses the RDB file using gzip.
+
+@item
+Uploads the compressed backup to AWS S3.
+
+@item
+Cleans up local temporary files.
+
+@item
+Deletes backups older than 30 days from S3.
+@end enumerate
+
+@strong{Backup file format}:
+@example
+redis-backup-YYYYMMDD-HHMMSS.rdb.gz
+@end example
+
+Example: @code{redis-backup-20240115-030000.rdb.gz}
+
+@strong{Configuration}:
+@itemize
+@item
+Schedule: @code{0 3 * * *} (daily at 3:00 AM).
+
+@item
+Storage: AWS S3 bucket @code{exposcholar-backups/redis/}.
+
+@item
+Retention: 30 days.
+
+@item
+Resource limits: 128Mi memory, 50m CPU (requests); 256Mi memory, 100m CPU
+(limits).
+@end itemize
+
+@strong{Note}: Redis backups use @code{BGSAVE}, which creates a snapshot in
+the background without blocking Redis operations.  This ensures backups
+don't impact application performance.
+
+@node Application Backups
+@subsection Application Backups
+
+Application backups run daily at 4:00 AM and create a tarball of
+user-uploaded media files.
+
+@strong{What gets backed up?}  Application backups create a tarball of the
+entire @file{/app} directory, which includes:
+@itemize
+@item
+User-uploaded images (@file{media/booth_images/}, @file{media/item_images/}).
+
+@item
+User-uploaded videos (@file{media/booth_videos/}).
+
+@item
+Other media files in the @file{media/} directory.
+
+@item
+Other files in the @file{/app} directory (if any).
+@end itemize
+
+@strong{Note}: While the backup includes the entire @file{/app} directory, the
+primary purpose is to preserve user-uploaded media files.  Application code
+should be managed via version control and does not need to be restored from
+backups.  Configuration files should be managed separately through
+Infrastructure as Code or configuration management systems.
+
+@strong{Backup process}:
+@enumerate
+@item
+CronJob starts at scheduled time (4:00 AM daily).
+
+@item
+Creates a tarball of the @file{/app} directory (which includes the
+@file{media/} subdirectory with user-uploaded files).
+
+@item
+Compresses the tarball using gzip.
+
+@item
+Uploads the compressed backup to AWS S3.
+
+@item
+Cleans up local temporary files.
+
+@item
+Deletes backups older than 30 days from S3.
+@end enumerate
+
+@strong{Backup file format}:
+@example
+application-backup-YYYYMMDD-HHMMSS.tar.gz
+@end example
+
+Example: @code{application-backup-20240115-040000.tar.gz}
+
+@strong{Configuration}:
+@itemize
+@item
+Schedule: @code{0 4 * * *} (daily at 4:00 AM).
+
+@item
+Storage: AWS S3 bucket @code{exposcholar-backups/application/}.
+
+@item
+Retention: 30 days.
+
+@item
+Resource limits: 128Mi memory, 50m CPU (requests); 256Mi memory, 100m CPU
+(limits).
+@end itemize
+
+@strong{Note}: Application backups create a tarball of the @file{/app}
+directory.  If your deployment uses a different application directory path,
+update the CronJob configuration accordingly.  The backup includes all files
+in the application directory, with the primary focus on preserving
+user-uploaded media files in the @file{media/} subdirectory.
+
+@node Backup Storage
+@subsection Backup Storage
+
+All backups are stored in AWS S3 for durability, availability, and
+cost-effectiveness.  For detailed S3 bucket setup, encryption configuration,
+and storage optimization, see @ref{Backup Configuration}.
+
+@strong{Why S3?}  AWS S3 provides:
+@itemize
+@item
+@strong{Durability}: 99.999999999% (11 nines) durability, meaning data is
+extremely unlikely to be lost.
+
+@item
+@strong{Availability}: 99.99% availability SLA.
+
+@item
+@strong{Scalability}: Automatically scales to any amount of data.
+
+@item
+@strong{Cost-effective}: Pay only for storage used, with lifecycle policies
+for automatic archival.
+
+@item
+@strong{Geographic distribution}: Can replicate backups across multiple
+regions for disaster recovery.
+@end itemize
+
+@strong{S3 bucket structure}:
+@example
+exposcholar-backups/
++-- postgresql/
+|   +-- exposcholar-backup-20240115-020000.sql.gz
+|   +-- exposcholar-backup-20240116-020000.sql.gz
+|   `-- ...
++-- redis/
+|   +-- redis-backup-20240115-030000.rdb.gz
+|   +-- redis-backup-20240116-030000.rdb.gz
+|   `-- ...
+`-- application/
+    +-- application-backup-20240115-040000.tar.gz
+    +-- application-backup-20240116-040000.tar.gz
+    `-- ...
+@end example
+
+@strong{S3 configuration}:
+@itemize
+@item
+Bucket name: @code{exposcholar-backups} (configurable via environment
+variable).
+
+@item
+Region: @code{us-west-2} (configurable via environment variable).
+
+@item
+Access: Uses AWS IAM credentials stored in Kubernetes secrets.
+
+@item
+Encryption: Consider enabling S3 server-side encryption for additional
+security.
+@end itemize
+
+@strong{Setting up S3}:
+@enumerate
+@item
+Create an S3 bucket (e.g., @code{exposcholar-backups}).
+
+@item
+Create an IAM user with S3 read/write permissions for the bucket.
+
+@item
+Store AWS credentials in Kubernetes secrets:
+@example
+kubectl create secret generic aws-secret \
+  --from-literal=access-key-id=YOUR_ACCESS_KEY \
+  --from-literal=secret-access-key=YOUR_SECRET_KEY \
+  -n exposcholar
+@end example
+
+@item
+Update the CronJob configuration with your bucket name and region.
+@end enumerate
+
+@node Manual Backup Procedures
+@section Manual Backup Procedures
+
+In addition to automated backups, you can create manual backups for
+specific purposes (e.g., before major updates, migrations, or deployments).
+
+@menu
+* Manual PostgreSQL Backup::
+* Manual Redis Backup::
+* Manual Application Backup::
+@end menu
+
+@node Manual PostgreSQL Backup
+@subsection Manual PostgreSQL Backup
+
+To create a manual PostgreSQL backup:
+
+@strong{From Kubernetes pod}:
+@example
+# Get PostgreSQL pod name
+kubectl get pods -n exposcholar | grep postgresql
+
+# Execute backup
+kubectl exec -n exposcholar postgresql-pod-name -- \
+  pg_dump -U exposcholar -d exposcholar > \
+  backup-$(date +%Y%m%d-%H%M%S).sql
+
+# Compress backup
+gzip backup-*.sql
+@end example
+
+@strong{From local machine (if PostgreSQL is accessible)}:
+@example
+pg_dump -h postgresql-host -U exposcholar -d exposcholar \
+  > backup-$(date +%Y%m%d-%H%M%S).sql
+gzip backup-*.sql
+@end example
+
+@strong{Upload to S3}:
+@example
+aws s3 cp backup-*.sql.gz s3://exposcholar-backups/postgresql/manual/
+@end example
+
+@node Manual Redis Backup
+@subsection Manual Redis Backup
+
+To create a manual Redis backup:
+
+@strong{From Kubernetes pod}:
+@example
+# Get Redis pod name
+kubectl get pods -n exposcholar | grep redis
+
+# Trigger background save
+kubectl exec -n exposcholar redis-pod-name -- redis-cli BGSAVE
+
+# Wait for save to complete
+kubectl exec -n exposcholar redis-pod-name -- \
+  sh -c \
+     'while [ "$(redis-cli LASTSAVE)" = \
+      "$(redis-cli LASTSAVE)" ]; do sleep 1; done'
+
+# Copy RDB file
+kubectl cp exposcholar/redis-pod-name:/data/dump.rdb \
+  redis-backup-$(date +%Y%m%d-%H%M%S).rdb
+
+# Compress backup
+gzip redis-backup-*.rdb
+@end example
+
+@strong{From local machine (if Redis is accessible)}:
+@example
+redis-cli -h redis-host BGSAVE
+# Wait for completion, then copy RDB file from Redis data directory
+gzip redis-backup-*.rdb
+@end example
+
+@strong{Upload to S3}:
+@example
+aws s3 cp redis-backup-*.rdb.gz s3://exposcholar-backups/redis/manual/
+@end example
+
+@node Manual Application Backup
+@subsection Manual Application Backup
+
+To create a manual application backup:
+
+@strong{From Kubernetes pod}:
+@example
+# Get application pod name
+kubectl get pods -n exposcholar | grep exposcholar-server
+
+# Create backup (backs up entire /app directory)
+kubectl exec -n exposcholar server-pod-name -- \
+  tar -czf /tmp/app-backup-$(date +%Y%m%d-%H%M%S).tar.gz -C /app .
+
+# Copy backup from pod
+kubectl cp exposcholar/server-pod-name:/tmp/app-backup-*.tar.gz \
+  app-backup-$(date +%Y%m%d-%H%M%S).tar.gz
+@end example
+
+@strong{From local machine (if application directory is accessible)}:
+@example
+# Back up entire application directory
+tar -czf app-backup-$(date +%Y%m%d-%H%M%S).tar.gz -C /path/to/app .
+
+# Or back up only media directory if preferred
+tar -czf media-backup-$(date +%Y%m%d-%H%M%S).tar.gz \
+  -C /path/to/app/media .
+@end example
+
+@strong{Upload to S3}:
+@example
+aws s3 cp app-backup-*.tar.gz \
+  s3://exposcholar-backups/application/manual/
+@end example
+
+@node Restore Procedures
+@section Restore Procedures
+
+Restore procedures allow you to recover data from backups.  Restores
+should be tested regularly to ensure backups are valid and procedures
+work correctly.  For detailed restore script documentation and
+advanced restore scenarios, see @ref{Infrastructure Restore Scripts}.
+
+@strong{Important}: Always create a backup of current data before
+restoring from an older backup.  Restores overwrite existing data and
+cannot be undone.
+
+@menu
+* Restore PostgreSQL::
+* Restore Redis::
+* Restore Application Data::
+@end menu
+
+@node Restore PostgreSQL
+@subsection Restore PostgreSQL
+
+The PostgreSQL restore script
+(@file{infrastructure/backup/restore-scripts/restore-postgresql.sh})
+provides a safe, automated way to restore a database backup.
+
+@strong{Prerequisites}:
+@itemize
+@item
+PostgreSQL client tools (@code{pg_dump}, @code{psql},
+@code{pg_isready}).
+
+@item
+Access to the backup file (local file or downloaded from S3).
+
+@item
+PostgreSQL connection credentials.
+@end itemize
+
+@strong{Usage}:
+@example
+./infrastructure/backup/restore-scripts/restore-postgresql.sh \
+  <backup-file> [database-name]
+@end example
+
+@strong{Example}:
+@example
+# Download backup from S3
+aws s3 cp \
+  s3://exposcholar-backups/postgresql/\
+  exposcholar-backup-20240115-020000.sql.gz \
+    ./backup.sql.gz
+
+# Restore database
+./infrastructure/backup/restore-scripts/restore-postgresql.sh \
+  ./backup.sql.gz exposcholar
+@end example
+
+@strong{What the script does}:
+@enumerate
+@item
+Validates backup file exists and is readable.
+
+@item
+Checks PostgreSQL connection.
+
+@item
+Creates database if it doesn't exist.
+
+@item
+Creates a backup of the current database (if it has data).
+
+@item
+Decompresses backup file (if compressed).
+
+@item
+Restores database from backup.
+
+@item
+Verifies restoration (checks table count).
+
+@item
+Updates database sequences.
+
+@item
+Runs @code{ANALYZE} for optimal performance.
+@end enumerate
+
+@strong{Environment variables}:
+@itemize
+@item
+@code{POSTGRES_HOST}: PostgreSQL host (default: @code{localhost}).
+
+@item
+@code{POSTGRES_PORT}: PostgreSQL port (default: @code{5432}).
+
+@item
+@code{POSTGRES_USER}: PostgreSQL user (default: @code{exposcholar}).
+
+@item
+@code{POSTGRES_PASSWORD}: PostgreSQL password (set via environment variable
+or @code{.pgpass} file).
+@end itemize
+
+@strong{From Kubernetes}:
+@example
+# Download backup from S3 to pod
+kubectl run -it --rm restore-pod --image=postgres:15 \
+  --restart=Never -n exposcholar -- \
+  sh -c 'aws s3 cp s3://exposcholar-backups/postgresql/backup.sql.gz \
+  /tmp/backup.sql.gz && \
+  gunzip /tmp/backup.sql.gz && \
+  psql -h postgresql-service -U exposcholar \
+    -d exposcholar < /tmp/backup.sql'
+@end example
+
+@node Restore Redis
+@subsection Restore Redis
+
+The Redis restore script
+(@file{infrastructure/backup/restore-scripts/restore-redis.sh})
+provides a safe, automated way to restore a Redis backup.
+
+@strong{Prerequisites}:
+@itemize
+@item
+Redis client tools (@code{redis-cli}).
+
+@item
+Access to the backup file (local file or downloaded from S3).
+
+@item
+Redis connection credentials (if password-protected).
+@end itemize
+
+@strong{Usage}:
+@example
+./infrastructure/backup/restore-scripts/restore-redis.sh \
+  <backup-file> [redis-host] [redis-port]
+@end example
+
+@strong{Example}:
+@example
+# Download backup from S3
+aws s3 cp \
+  s3://exposcholar-backups/redis/\
+  redis-backup-20240115-030000.rdb.gz \
+  ./backup.rdb.gz
+
+# Restore Redis
+./infrastructure/backup/restore-scripts/restore-redis.sh \
+  ./backup.rdb.gz localhost 6379
+@end example
+
+@strong{What the script does}:
+@enumerate
+@item
+Validates backup file exists and is readable.
+
+@item
+Checks Redis connection.
+
+@item
+Gets Redis server information (version, mode).  Checks if Redis is in cluster
+mode (not supported by restore script).
+
+@item
+Creates a backup of current Redis data (if it exists).
+
+@item
+Decompresses backup file (if compressed).
+
+@item
+Stops Redis gracefully (or flushes database if stop fails).
+
+@item
+Copies backup file to Redis data directory.
+
+@item
+Restarts Redis to load the backup.
+
+@item
+Verifies restoration (checks key count).
+@end enumerate
+
+@strong{Environment variables}:
+@itemize
+@item
+@code{REDIS_HOST}: Redis host (default: @code{localhost}).
+
+@item
+@code{REDIS_PORT}: Redis port (default: @code{6379}).
+
+@item
+@code{REDIS_PASSWORD}: Redis password (if password-protected).
+@end itemize
+
+@strong{Important}: Redis restores require stopping Redis, which causes
+temporary downtime.  Plan restores during maintenance windows.
+
+@strong{From Kubernetes}:
+@example
+# Download backup from S3
+aws s3 cp s3://exposcholar-backups/redis/backup.rdb.gz ./backup.rdb.gz
+
+# Copy to Redis pod
+kubectl cp backup.rdb.gz exposcholar/redis-pod-name:/data/dump.rdb
+
+# Restart Redis pod to load backup
+kubectl delete pod redis-pod-name -n exposcholar
+@end example
+
+@node Restore Application Data
+@subsection Restore Application Data
+
+Application data can be restored by extracting the backup tarball.  Since the
+backup contains the entire @file{/app} directory, you can restore the full
+directory or extract only the @file{media/} subdirectory.
+
+@strong{Prerequisites}:
+@itemize
+@item
+Access to the backup file (local file or downloaded from S3).
+
+@item
+Write access to the application directory or media directory.
+
+@item
+Sufficient disk space for extracted files.
+@end itemize
+
+@strong{Manual restore (full application directory)}:
+@example
+# Download backup from S3
+aws s3 cp \
+  s3://exposcholar-backups/application/\
+  application-backup-20240115-040000.tar.gz \
+    ./backup.tar.gz
+
+# Extract to application directory (restores entire /app structure)
+tar -xzf backup.tar.gz -C /path/to/app/
+@end example
+
+@strong{Manual restore (media directory only)}:
+@example
+# Download backup from S3
+aws s3 cp \
+  s3://exposcholar-backups/application/\
+  application-backup-20240115-040000.tar.gz \
+    ./backup.tar.gz
+
+# Extract only media subdirectory
+tar -xzf backup.tar.gz -C /tmp/restore
+cp -r /tmp/restore/media/* /path/to/app/media/
+@end example
+
+@strong{From Kubernetes}:
+@example
+# Download backup from S3 to pod
+kubectl run -it --rm restore-pod --image=alpine:latest \
+  --restart=Never -n exposcholar -- \
+  sh -c 'apk add --no-cache aws-cli && \
+  aws s3 cp s3://exposcholar-backups/application/backup.tar.gz \
+  /tmp/backup.tar.gz && \
+  tar -xzf /tmp/backup.tar.gz -C /tmp/restore && \
+  kubectl cp /tmp/restore exposcholar/server-pod-name:/app'
+@end example
+
+@strong{Note}: Restoring application data overwrites existing files
+with the same names.  Consider backing up current application data
+before restoring.  If you only need to restore media files, extract
+the backup to a temporary location and copy only the @file{media/}
+subdirectory.
+
+@node Disaster Recovery Testing
+@section Disaster Recovery Testing
+
+Disaster recovery testing ensures that backups are valid and restore
+procedures work correctly.  ExpoScholar includes an automated weekly
+test that verifies all backup types.  For detailed testing procedures
+and troubleshooting test failures, see @ref{Infrastructure Backup
+Operational Procedures}.
+
+@strong{What is disaster recovery testing?}  Disaster recovery testing
+is the process of verifying that backups can be successfully restored.
+It identifies problems before they're needed in a real disaster
+scenario.
+
+@strong{Automated testing}:
+@itemize
+@item
+Schedule: Weekly on Sunday at midnight (@code{0 0 * * 0}).
+
+@item
+Tests: PostgreSQL, Redis, and application backups.
+
+@item
+Process: Downloads latest backup from S3 for each component (PostgreSQL,
+Redis, application), verifies the file can be downloaded successfully, and
+reports PASSED/FAILED for each backup type.
+@end itemize
+
+@strong{What the test does}:
+@enumerate
+@item
+Downloads the latest PostgreSQL backup from S3 and verifies the download
+succeeds.
+
+@item
+Downloads the latest Redis backup from S3 and verifies the download succeeds.
+
+@item
+Downloads the latest application backup from S3 and verifies the download
+succeeds.
+
+@item
+Reports test results (PASSED or FAILED for each backup type).
+
+@item
+Exits with error code (1) if any backup is missing or download fails.
+
+@item
+Cleans up temporary downloaded files after testing.
+@end enumerate
+
+@strong{Note}: The automated test verifies that backups exist and can be
+downloaded from S3.  It does not verify backup file integrity by extracting
+or restoring the backups.  For full integrity verification, perform manual
+restore tests in a non-production environment.
+
+@strong{Manual testing}:
+@itemize
+@item
+Test PostgreSQL restore in a non-production database.
+
+@item
+Test Redis restore in a non-production Redis instance.
+
+@item
+Test application data restore to a temporary directory.
+
+@item
+Verify restored data matches expectations.
+
+@item
+Document any issues or improvements needed.
+@end itemize
+
+@strong{Testing checklist}:
+@itemize
+@item
+Backups are created successfully (check CronJob logs).
+
+@item
+Backups are uploaded to S3 (check S3 bucket).
+
+@item
+Backup files are not corrupted (test restore).
+
+@item
+Restore scripts work correctly (test restore).
+
+@item
+Restored data is complete and accurate (verify data).
+
+@item
+Restore procedures are documented and accessible.
+
+@item
+Team members know how to perform restores.
+@end itemize
+
+@strong{Best practices}:
+@itemize
+@item
+Test restores monthly in a non-production environment.
+
+@item
+Document any issues encountered during testing.
+
+@item
+Update restore procedures based on test results.
+
+@item
+Train team members on restore procedures.
+
+@item
+Keep restore scripts and documentation up to date.
+@end itemize
+
+@node Backup Best Practices
+@section Backup Best Practices
+
+This section provides recommendations for maintaining effective backup and
+disaster recovery procedures.
+
+@itemize
+@item
+@strong{Automate everything}: Use CronJobs for automated backups.  Manual
+backups are error-prone and easily forgotten.
+
+@item
+@strong{Test regularly}: Test restore procedures monthly to ensure backups
+are valid and procedures work correctly.
+
+@item
+@strong{Store off-site}: Keep backups in a separate location from
+production (e.g., different AWS region or cloud provider).
+
+@item
+@strong{Encrypt backups}: Encrypt backups at rest and in transit for
+additional security.
+
+@item
+@strong{Monitor backup jobs}: Set up alerts for failed backup jobs.  A
+backup that fails silently is worse than no backup.  For detailed monitoring
+and alerting setup, including Prometheus alert rules, see
+@ref{Backup Monitoring and Alerting}.
+
+@item
+@strong{Document procedures}: Document backup and restore procedures clearly.
+In a disaster, you may not have access to the person who set up backups.
+
+@item
+@strong{Version backups}: Keep multiple backup versions (30 days) to recover
+from issues discovered after backup creation.
+
+@item
+@strong{Verify backups}: Periodically verify backup integrity by testing
+restores in a non-production environment.
+
+@item
+@strong{Plan for scale}: As data grows, backup times and storage costs
+increase.  Plan for scaling backup infrastructure.
+
+@item
+@strong{Review retention}: Regularly review backup retention policies to
+balance storage costs with recovery needs.
+
+@item
+@strong{Secure access}: Limit access to backup storage (S3 buckets) to
+prevent unauthorized access or deletion.
+
+@item
+@strong{Test disaster scenarios}: Practice full disaster recovery scenarios
+annually to ensure the entire team knows what to do.
+@end itemize
+
+@strong{Backup monitoring}:
+@itemize
+@item
+Set up alerts for failed CronJob executions.
+
+@item
+Monitor S3 bucket size and costs.
+
+@item
+Track backup completion times and storage usage.
+
+@item
+Review backup logs regularly for errors or warnings.
+
+@item
+Verify backup files are created and uploaded successfully.
+@end itemize
+
+For comprehensive monitoring setup, alerting configuration, and
+troubleshooting procedures, see @ref{Backup Monitoring and Alerting}
+and @ref{Infrastructure Backup Troubleshooting}.
+
+@strong{Recovery time objectives (RTO) and recovery point objectives (RPO)}:
+@itemize
+@item
+@strong{RTO}: Maximum acceptable downtime (e.g., 4 hours).  This determines
+how quickly you need to restore systems.
+
+@item
+@strong{RPO}: Maximum acceptable data loss (e.g., 24 hours).  This determines
+how frequently backups must be created.
+
+@item
+Design backup and restore procedures to meet your RTO and RPO
+requirements.
+@end itemize
+
+For detailed disaster recovery planning, RPO/RTO definitions, and
+advanced backup strategies, see @ref{Infrastructure Backup Best
+Practices}.

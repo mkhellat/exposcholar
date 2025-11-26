@@ -1,0 +1,2125 @@
+@node Kubernetes Orchestration
+@chapter Kubernetes Orchestration
+
+Kubernetes (often abbreviated as K8s) orchestrates containers across multiple
+servers, providing scalability, high availability, and automated management.
+It handles scheduling containers on nodes, load balancing, self-healing, and
+rolling updates.
+
+@menu
+* Core Concepts::
+* Kubernetes Manifests::
+* Kubernetes Prerequisites::
+* Kubernetes Deployment Workflow::
+* Kubernetes Operational Procedures::
+@end menu
+
+@strong{What is Kubernetes?}  Kubernetes is a container orchestration platform
+that automates deployment, scaling, and management of containerized
+applications.  It handles scheduling containers on nodes, load balancing,
+self-healing, and rolling updates.  Kubernetes provides abstractions that
+simplify managing complex distributed systems.
+
+@node Core Concepts
+@section Core Concepts
+
+Understanding Kubernetes requires familiarity with its core concepts:
+
+@strong{Pods}: The smallest deployable unit in Kubernetes.  A pod contains one
+or more containers that share storage and network.  Containers in the same pod
+can communicate via localhost and share volumes.  Pods are ephemeral---they can
+be created, destroyed, and recreated as needed.
+
+@strong{Deployments}: Manage pod replicas and rolling updates.  A deployment
+ensures a specified number of pod replicas are running.  If a pod fails, the
+deployment automatically creates a replacement.  Deployments enable zero-downtime
+updates by gradually replacing old pods with new ones.
+
+@strong{Services}: Expose pods to the network.  Services provide stable IP
+addresses and DNS names for pods, which may have changing IP addresses.  Services
+enable other pods or external clients to access your application reliably.
+
+@strong{Namespaces}: Virtual clusters within a physical cluster.  Used to
+organize resources (e.g., @code{exposcholar} namespace for ExpoScholar
+resources).  Namespaces provide isolation and allow multiple teams or projects
+to share a cluster.
+
+@strong{ConfigMaps}: Store non-sensitive configuration data (environment
+variables, config files).  ConfigMaps allow you to decouple configuration from
+container images, making applications more portable and easier to configure.
+
+@strong{Secrets}: Store sensitive data (passwords, API keys) in encrypted form.
+Secrets are similar to ConfigMaps but are designed for sensitive information.
+They are base64-encoded (not encrypted at rest by default) and should be
+protected with RBAC policies.
+
+@strong{Ingress}: Manages external HTTP/HTTPS access to services, including
+TLS termination and routing rules.  Ingress provides a single entry point for
+external traffic and can route to different services based on hostname or path.
+
+@node Kubernetes Manifests
+@section Kubernetes Manifests
+
+All Kubernetes resources are defined in YAML manifests in
+@file{infrastructure/kubernetes/}.  These files declare the desired state of
+your infrastructure.
+
+@strong{namespace.yaml}:
+@itemize
+@item
+Creates the @code{exposcholar} namespace for organizing resources.
+@item
+Applies labels for resource management and organization.
+@end itemize
+
+@strong{configmap.yaml}:
+@itemize
+@item
+Defines non-sensitive configuration (DEBUG, ALLOWED_HOSTS, CORS settings,
+database host, Redis host).
+@item
+Mounted as environment variables in pods or as files in volumes.
+@item
+Can be updated without rebuilding container images.
+@end itemize
+
+@strong{secrets.yaml}:
+@itemize
+@item
+Template for sensitive data (SECRET_KEY, DATABASE_URL, REDIS_URL, AWS
+credentials).
+@item
+@strong{Important}: Replace placeholder values with Base64-encoded secrets
+before applying.
+@item
+Create secrets with:
+@example
+kubectl create secret generic exposcholar-secrets \
+  --from-literal=SECRET_KEY=...
+@end example
+@item
+Or encode manually: @code{echo -n "password" | base64}
+@end itemize
+
+@strong{deployment.yaml}:
+@itemize
+@item
+Defines Django server deployment with configurable replica count.
+@item
+Specifies container image, resource limits (CPU, memory), and environment
+variables.
+@item
+Configures liveness and readiness probes (health checks) to ensure pods are
+healthy.
+@item
+Sets replica count (number of pod instances) for high availability.
+@item
+Defines volume mounts for ConfigMaps and Secrets.
+@end itemize
+
+@strong{service.yaml}:
+@itemize
+@item
+Exposes deployment pods via ClusterIP (internal cluster access only).
+@item
+Provides stable DNS name:
+@code{exposcholar-server.exposcholar.svc.cluster.local}.
+@item
+Maps service ports to container ports.
+@item
+Enables service discovery within the cluster.
+@end itemize
+
+@strong{ingress.yaml}:
+@itemize
+@item
+Routes external traffic to services based on hostname and path.
+@item
+Configures TLS certificates (via cert-manager for automatic certificate
+management).
+@item
+Defines hostnames and path routing rules.
+@item
+Provides a single entry point for external HTTP/HTTPS access.
+@end itemize
+
+@node Kubernetes Prerequisites
+@section Prerequisites
+
+Before deploying ExpoScholar to Kubernetes, ensure all prerequisites are met.
+Each prerequisite is explained in detail below.
+
+@subsection Kubernetes Cluster
+
+@strong{Kubernetes cluster (version 1.24+) with @code{kubectl} access
+configured}.
+
+A Kubernetes cluster is a set of machines (nodes) running Kubernetes that work
+together to run containerized applications.  The cluster consists of:
+
+@itemize
+@item
+@strong{Control plane}: The brain of the cluster, managing cluster state,
+scheduling pods, and handling API requests.  Typically runs on one or more
+master nodes.
+
+@item
+@strong{Worker nodes}: Machines that run your application containers (pods).
+Worker nodes execute workloads assigned by the control plane.
+
+@item
+@strong{etcd}: A distributed key-value store that holds all cluster data
+(configurations, state, secrets).
+@end itemize
+
+@strong{Version requirement}: Kubernetes version 1.24 or later is required
+because ExpoScholar uses features and APIs that are stable in these versions.
+Earlier versions may lack required features or have deprecated APIs that are
+removed in 1.24+.
+
+@strong{What is kubectl?}  @code{kubectl} (pronounced ``kube-control'') is the
+command-line tool for interacting with Kubernetes clusters.  It allows you to
+deploy applications, inspect resources, view logs, and manage cluster
+configuration.
+
+@strong{Where to run kubectl commands}: All @code{kubectl} commands in
+this documentation are run from your local machine (or any machine
+with @code{kubectl} installed).  You do @strong{not} need to be on a
+cluster node or connect to a specific host.
+
+@itemize
+@item
+@strong{Local machine}: Install @code{kubectl} on your local computer (laptop,
+workstation, or any machine you use for administration).
+
+@item
+@strong{Network connection}: Your machine must have network access to
+the Kubernetes API server.  For cloud-managed clusters, this typically
+means internet access.  For private clusters, you may need VPN access
+or be on the same network.
+
+@item
+@strong{Authentication}: @code{kubectl} uses a configuration file
+(@file{~/.kube/config}) that contains cluster endpoint, certificates,
+and authentication credentials.  This file is created when you
+configure @code{kubectl} to connect to a cluster.
+
+@item
+@strong{No SSH required}: You don't need to SSH into cluster nodes.
+@code{kubectl} communicates with the cluster API server over HTTPS,
+which handles all operations.
+
+@item
+@strong{Multiple clusters}: You can manage multiple clusters from the
+same machine by switching @code{kubectl} contexts (see @code{kubectl
+config use-context}).
+@end itemize
+
+@strong{Example workflow}:
+@enumerate
+@item
+Install @code{kubectl} on your local machine (see installation instructions for
+your operating system).
+
+@item
+Configure @code{kubectl} to connect to your cluster (using cloud provider CLI
+commands or manual kubeconfig setup).
+
+@item
+Run @code{kubectl} commands from your local terminal---they execute against the
+remote cluster.
+
+@item
+All commands in this documentation are executed from this local
+machine, not from cluster nodes.
+@end enumerate
+
+@strong{Checking for a cluster}: Verify you have cluster access:
+
+@example
+# Check kubectl version (should be 1.24+)
+kubectl version --client
+
+# Check cluster connection and version
+kubectl cluster-info
+kubectl get nodes
+
+# View current context (which cluster you're connected to)
+kubectl config current-context
+@end example
+
+If these commands fail, you need to set up a cluster or configure
+@code{kubectl} to connect to an existing cluster.
+
+@strong{Obtaining a Kubernetes cluster}: You have several options:
+
+@itemize
+@item
+@strong{Local development}: Use tools like Minikube, Kind (Kubernetes
+in Docker), or K3s for local testing.  These run a single-node cluster
+on your machine:
+
+@example
+# Minikube example
+minikube start
+kubectl config use-context minikube
+
+# Kind example
+kind create cluster --name exposcholar
+kubectl config use-context kind-exposcholar
+@end example
+
+@item
+@strong{Cloud-managed services}: Use managed Kubernetes services from cloud
+providers:
+
+@itemize
+@item
+@strong{AWS EKS} (Elastic Kubernetes Service): Managed Kubernetes on AWS.
+Create cluster via AWS Console, CLI, or Terraform.
+
+@item
+@strong{Google GKE} (Google Kubernetes Engine): Managed Kubernetes on Google
+Cloud Platform.
+
+@item
+@strong{Azure AKS} (Azure Kubernetes Service): Managed Kubernetes on Microsoft
+Azure.
+
+@item
+@strong{DigitalOcean Kubernetes}: Managed Kubernetes on DigitalOcean.
+@end itemize
+
+These services handle control plane management, updates, and scaling, allowing
+you to focus on applications.
+
+@item
+@strong{Self-managed cluster}: Install and manage Kubernetes yourself on
+physical or virtual machines.  This requires significant operational expertise
+and is typically only for organizations with specific requirements.
+@end itemize
+
+@strong{Configuring kubectl access}: Once you have a cluster, configure
+@code{kubectl} to connect to it:
+
+@itemize
+@item
+@strong{Cloud-managed clusters}: Cloud providers typically provide configuration
+commands:
+
+@example
+# AWS EKS
+aws eks update-kubeconfig --region us-west-2 --name my-cluster
+
+# Google GKE
+gcloud container clusters get-credentials my-cluster \
+  --zone us-west1-a
+
+# Azure AKS
+az aks get-credentials --resource-group my-resource-group \
+  --name my-cluster
+@end example
+
+@item
+@strong{Local clusters}: Local tools automatically configure @code{kubectl} when
+you start the cluster (Minikube, Kind, etc.).
+
+@item
+@strong{Manual configuration}: For self-managed clusters, you may need to
+manually configure the kubeconfig file (@file{~/.kube/config}) with cluster
+endpoint, certificates, and authentication credentials.
+@end itemize
+
+@strong{Verifying access}: After configuration, verify @code{kubectl} can
+communicate with your cluster:
+
+@example
+# Test cluster connection
+kubectl cluster-info
+
+# List nodes (should show your cluster nodes)
+kubectl get nodes
+
+# List namespaces
+kubectl get namespaces
+
+# Test API server connectivity
+kubectl get --raw /healthz
+@end example
+
+If these commands succeed, @code{kubectl} is properly configured and you can
+proceed with deploying ExpoScholar.
+
+@strong{Troubleshooting}: Common issues:
+
+@itemize
+@item
+@strong{``Unable to connect to the server''}: Check that your cluster is running
+and that network connectivity exists.  For cloud clusters, verify your network
+configuration and firewall rules.
+
+@item
+@strong{``The connection to the server ... was refused''}: The cluster may be
+down or the API server endpoint is incorrect.  Verify cluster status in your
+cloud provider console.
+
+@item
+@strong{``You must be logged in''}: Authentication failed.  Re-run the
+configuration command for your cloud provider or refresh credentials.
+
+@item
+@strong{``context deadline exceeded''}: Network timeout.  Check firewall rules
+and ensure you can reach the cluster API server.
+@end itemize
+
+@subsection Cert-manager
+
+@strong{Cert-manager installed (for TLS certificate management)}.
+
+Cert-manager is a Kubernetes add-on that automates the management and issuance
+of TLS certificates from various issuing sources (Let's Encrypt, HashiCorp
+Vault, internal CA, etc.).  It ensures certificates are valid and up-to-date,
+automatically renewing them before expiration.
+
+@strong{What is cert-manager?}  Cert-manager runs as a set of Kubernetes
+controllers that watch for certificate resources and handle the certificate
+lifecycle: requesting certificates from certificate authorities, storing them in
+Kubernetes Secrets, and renewing them automatically before expiration.
+
+@strong{Why is cert-manager needed?}  ExpoScholar uses TLS certificates for
+secure HTTPS connections.  Cert-manager automates certificate provisioning,
+eliminating manual certificate management and ensuring certificates are always
+valid.  Without cert-manager, you would need to manually obtain, install, and
+renew certificates.
+
+@strong{Installing cert-manager}: Install cert-manager using the official
+manifests:
+
+@example
+# Install cert-manager
+kubectl apply -f \
+  https://github.com/cert-manager/cert-manager/releases/download/
+  v1.13.0/cert-manager.yaml
+@end example
+
+This command creates:
+@itemize
+@item
+@code{cert-manager} namespace for cert-manager components.
+@item
+Custom Resource Definitions (CRDs) for Certificate, Issuer, and ClusterIssuer
+resources.
+@item
+Deployments for cert-manager, webhook, and cainjector controllers.
+@item
+ServiceAccounts, ClusterRoles, and ClusterRoleBindings for RBAC.
+@end itemize
+
+@strong{Verifying installation}: After installation, verify cert-manager is
+running:
+
+@example
+# Check cert-manager pods are running
+kubectl get pods -n cert-manager
+
+# Verify CRDs are installed
+kubectl get crd | grep cert-manager
+
+# Check cert-manager logs
+kubectl logs -n cert-manager deployment/cert-manager
+@end example
+
+All pods should be in @code{Running} state.  If pods are not running, check logs
+for errors.
+
+@strong{Configuring a ClusterIssuer}: After installation, configure a
+ClusterIssuer for Let's Encrypt (or your preferred certificate authority):
+
+@example
+# Create Let's Encrypt ClusterIssuer
+cat <<EOF | kubectl apply -f -
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-prod
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    email: your-email@@example.com
+    privateKeySecretRef:
+      name: letsencrypt-prod
+    solvers:
+    - http01:
+        ingress:
+          class: nginx
+EOF
+@end example
+
+This ClusterIssuer uses the HTTP-01 challenge method, which requires your
+ingress controller to be accessible from the internet for domain validation.
+
+@strong{Troubleshooting}: Common issues:
+
+@itemize
+@item
+@strong{Pods not starting}: Check resource limits and node capacity.
+Cert-manager requires sufficient CPU and memory.
+
+@item
+@strong{CRDs not found}: Ensure CRDs are installed before deploying cert-manager
+components.  Re-run the installation command.
+
+@item
+@strong{Certificate not issued}: Check ClusterIssuer/Issuer configuration, DNS
+records, and ingress controller accessibility.  Review cert-manager logs for
+specific errors.
+
+@item
+@strong{Webhook errors}: Cert-manager webhook must be accessible from the API
+server.  Check network policies and firewall rules.
+@end itemize
+
+@subsection Ingress Controller
+
+@strong{Ingress controller installed (Nginx, Traefik, etc.)}.
+
+An ingress controller is a reverse proxy that manages external access to
+services in a Kubernetes cluster, typically via HTTP and HTTPS.  It implements
+the Kubernetes Ingress specification and provides load balancing, SSL/TLS
+termination, and name-based virtual hosting.
+
+@strong{What is an ingress controller?}  An ingress controller is a pod that
+watches the Kubernetes API for Ingress resources and configures a reverse proxy
+(like Nginx or Traefik) accordingly.  It handles routing external traffic to
+internal services based on hostname and path rules defined in Ingress resources.
+
+@strong{Why is an ingress controller needed?}  Kubernetes Services provide
+internal cluster networking, but external access requires an ingress controller.
+The ingress controller:
+@itemize
+@item
+Provides a single entry point for external traffic.
+@item
+Handles SSL/TLS termination (decrypts HTTPS traffic).
+@item
+Routes traffic to services based on hostname and path.
+@item
+Provides load balancing across service endpoints.
+@item
+Supports advanced features like rate limiting, authentication, and request
+rewriting.
+@end itemize
+
+@strong{Choosing an ingress controller}: Several options are available:
+
+@itemize
+@item
+@strong{Nginx Ingress Controller}: Most popular, feature-rich,
+production-ready.  This is recommended for ExpoScholar.
+
+@item
+@strong{Traefik}: Modern, cloud-native, automatic HTTPS with Let's Encrypt
+integration.
+
+@item
+@strong{HAProxy Ingress}: High-performance, enterprise-grade load balancer.
+
+@item
+@strong{Cloud-provider ingress}: AWS ALB Ingress Controller, GKE Ingress, Azure
+Application Gateway (integrated with cloud load balancers).
+@end itemize
+
+@strong{Installing Nginx Ingress Controller}: For ExpoScholar, we recommend the
+Nginx Ingress Controller:
+
+@example
+# Install Nginx Ingress Controller
+kubectl apply -f \
+  https://raw.githubusercontent.com/kubernetes/ingress-nginx/
+  controller-v1.8.1/deploy/static/provider/cloud/deploy.yaml
+@end example
+
+This command creates:
+@itemize
+@item
+@code{ingress-nginx} namespace.
+@item
+Nginx Ingress Controller deployment and service (typically LoadBalancer type).
+@item
+ConfigMap for Nginx configuration.
+@item
+ServiceAccount with necessary RBAC permissions.
+@end itemize
+
+@strong{Verifying installation}: After installation, verify the ingress
+controller is running:
+
+@example
+# Check ingress controller pods
+kubectl get pods -n ingress-nginx
+
+# Check ingress controller service (note the EXTERNAL-IP)
+kubectl get svc -n ingress-nginx
+
+# Check ingress controller logs
+kubectl logs -n ingress-nginx deployment/ingress-nginx-controller
+@end example
+
+The service should have an @code{EXTERNAL-IP} (or @code{EXTERNAL-HOSTNAME} for
+cloud providers).  This is the IP address or hostname you'll use for DNS
+configuration.
+
+@strong{Testing ingress controller}: Create a test ingress to verify
+it's working:
+
+@example
+# Create a test ingress
+cat <<EOF | kubectl apply -f -
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: test-ingress
+  namespace: default
+spec:
+  ingressClassName: nginx
+  rules:
+  - host: test.example.com
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: kubernetes
+            port:
+              number: 443
+EOF
+
+# Check ingress status
+kubectl get ingress test-ingress
+@end example
+
+@strong{Configuring ingress class}: Ensure your Ingress resources specify the
+correct ingress class:
+
+@example
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: exposcholar-ingress
+spec:
+  ingressClassName: nginx  # Required for Nginx Ingress Controller
+  # ... rest of configuration
+@end example
+
+@strong{Troubleshooting}: Common issues:
+
+@itemize
+@item
+@strong{No EXTERNAL-IP assigned}: For cloud providers, this may take a few
+minutes.  For local clusters (Minikube), use @code{minikube tunnel} or
+@code{minikube service ingress-nginx-controller}.
+
+@item
+@strong{Ingress not routing traffic}: Verify ingress class matches controller,
+check service endpoints exist, and verify DNS points to the correct IP.
+
+@item
+@strong{502 Bad Gateway}: Backend service may not be running or endpoints may be
+unavailable.  Check service and pod status.
+
+@item
+@strong{SSL/TLS errors}: Verify cert-manager is installed and ClusterIssuer is
+configured correctly.  Check certificate status with @code{kubectl get
+certificate}.
+@end itemize
+
+@subsection Container Registry Access
+
+@strong{Container registry access: The cluster must be able to pull ExpoScholar
+container images}.
+
+A container registry is a repository for storing and distributing container
+images.  Kubernetes needs access to pull these images to run your application
+pods.
+
+@strong{What is a container registry?}  A container registry stores Docker (or
+OCI) container images.  Popular registries include Docker Hub, Google Container
+Registry (GCR), Amazon Elastic Container Registry (ECR), Azure Container
+Registry (ACR), and GitHub Container Registry (GHCR).  Images are identified by
+a name and tag (e.g., @code{exposcholar-server:v1.0.0}).
+
+@strong{Why is registry access needed?}  When Kubernetes creates a pod, it must
+pull the container image from a registry.  If the cluster cannot access the
+registry, pods will fail to start with @code{ImagePullBackOff} or
+@code{ErrImagePull} errors.
+
+@strong{Public vs. private registries}:
+
+@itemize
+@item
+@strong{Public registries}: Images are publicly accessible (e.g., Docker Hub
+public images).  No authentication required, but may have rate limits.
+
+@item
+@strong{Private registries}: Images require authentication.  You must create a
+Kubernetes Secret with registry credentials.
+@end itemize
+
+@strong{Configuring access to public registries}: For public images, no
+configuration is needed.  However, Docker Hub has rate limits for anonymous
+pulls.  To avoid rate limits, create a Docker Hub account and configure image
+pull secrets.
+
+@strong{Configuring access to private registries}: For private
+registries, create a Secret with registry credentials:
+
+@example
+# Create image pull secret for Docker Hub
+kubectl create secret docker-registry regcred \
+  --docker-server=https://index.docker.io/v1/ \
+  --docker-username=<your-username> \
+  --docker-password=<your-password> \
+  --docker-email=<your-email> \
+  -n exposcholar
+
+# Or for other registries (ECR, GCR, ACR, etc.)
+kubectl create secret docker-registry regcred \
+  --docker-server=<registry-url> \
+  --docker-username=<username> \
+  --docker-password=<password> \
+  -n exposcholar
+@end example
+
+Then reference the secret in your deployment:
+
+@example
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: exposcholar-server
+spec:
+  template:
+    spec:
+      imagePullSecrets:
+      - name: regcred
+      containers:
+      - name: server
+        image: your-registry/exposcholar-server:latest
+        # ... rest of configuration
+@end example
+
+@strong{Cloud provider registries}: Cloud providers offer integrated container
+registries:
+
+@itemize
+@item
+@strong{AWS ECR}: Use IAM roles for service accounts (IRSA) for automatic
+authentication.  No secrets needed if using IRSA.
+
+@item
+@strong{Google GCR}: Use Workload Identity for automatic authentication.
+
+@item
+@strong{Azure ACR}: Use managed identity or service principal for
+authentication.
+@end itemize
+
+@strong{Verifying registry access}: Test that your cluster can pull images:
+
+@example
+# Test pulling an image (replace with your image)
+kubectl run test-pull --image=your-registry/exposcholar-server:latest \
+  --restart=Never --rm -it -- /bin/sh
+
+# Or check if image exists and is accessible
+docker pull your-registry/exposcholar-server:latest
+@end example
+
+@strong{Troubleshooting}: Common issues:
+
+@itemize
+@item
+@strong{ImagePullBackOff}: Image cannot be pulled.  Check image name/tag is
+correct, registry is accessible, and credentials are valid (for private
+registries).
+
+@item
+@strong{ErrImagePull}: Authentication failed or image doesn't exist.  Verify
+registry credentials and image path.
+
+@item
+@strong{Rate limit exceeded}: Docker Hub rate limits for anonymous
+pulls.  Create a Docker Hub account and use image pull secrets.
+
+@item
+@strong{Network connectivity}: Ensure cluster nodes can reach the registry
+(check firewall rules and network policies).
+@end itemize
+
+@subsubsection Persistent Storage
+
+@strong{Persistent storage: If using persistent volumes for media files, ensure
+a StorageClass is configured}.
+
+Persistent storage allows data to survive pod restarts and deletions.  For
+ExpoScholar, persistent storage is used for user-uploaded media files (images,
+videos) that must persist across pod recreations.
+
+@strong{What is persistent storage?}  Persistent storage in Kubernetes uses
+PersistentVolumes (PVs) and PersistentVolumeClaims (PVCs) to provide
+storage that persists beyond the lifecycle of individual pods.  StorageClasses
+define different types of storage (SSD, HDD, network-attached, etc.) and
+provisioning policies.
+
+@strong{Why is persistent storage needed?}  By default, container filesystems
+are ephemeral---data is lost when a pod is deleted.  For ExpoScholar media
+files, you need persistent storage to ensure user uploads are not lost when
+pods are recreated during updates or failures.
+
+@strong{StorageClass}: A StorageClass defines a ``class'' of storage (e.g.,
+fast SSD, slow HDD, network-attached).  It specifies the provisioner (how
+storage is created), parameters (size, type, etc.), and reclaim policy
+(delete or retain when PVC is deleted).
+
+@strong{Checking available StorageClasses}: List StorageClasses in your cluster:
+
+@example
+# List all StorageClasses
+kubectl get storageclass
+
+# Get details of a specific StorageClass
+kubectl describe storageclass <storageclass-name>
+@end example
+
+Common StorageClasses:
+@itemize
+@item
+@strong{Cloud providers}: AWS EBS (@code{gp3}, @code{io1}), Google Persistent
+Disk (@code{pd-standard}, @code{pd-ssd}), Azure Disk (@code{managed-premium}).
+
+@item
+@strong{Local clusters}: May require manual configuration or use local-path
+provisioner.
+
+@item
+@strong{Default StorageClass}: One StorageClass is typically marked as default
+(used when no StorageClass is specified in PVC).
+@end itemize
+
+@strong{Creating a StorageClass} (if needed): For local development or custom
+storage, you may need to create a StorageClass:
+
+@example
+# Example: Local storage class for development
+cat <<EOF | kubectl apply -f -
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: local-storage
+provisioner: kubernetes.io/no-provisioner
+volumeBindingMode: WaitForFirstConsumer
+EOF
+@end example
+
+@strong{Using persistent storage in deployments}: Create a PersistentVolumeClaim
+and mount it in your deployment:
+
+@example
+# Create PVC for media files
+cat <<EOF | kubectl apply -f -
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: exposcholar-media-pvc
+  namespace: exposcholar
+spec:
+  accessModes:
+  - ReadWriteOnce
+  storageClassName: gp3  # Or your StorageClass name
+  resources:
+    requests:
+      storage: 100Gi
+EOF
+
+# Reference PVC in deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: exposcholar-server
+spec:
+  template:
+    spec:
+      containers:
+      - name: server
+        volumeMounts:
+        - name: media-storage
+          mountPath: /app/media
+      volumes:
+      - name: media-storage
+        persistentVolumeClaim:
+          claimName: exposcholar-media-pvc
+@end example
+
+@strong{Verifying persistent storage}: Check PVC status and mounted volumes:
+
+@example
+# Check PVC status
+kubectl get pvc -n exposcholar
+
+# Check PV status
+kubectl get pv
+
+# Verify volume is mounted in pod
+kubectl describe pod <pod-name> -n exposcholar | grep -A 5 Mounts
+@end example
+
+@strong{Troubleshooting}: Common issues:
+
+@itemize
+@item
+@strong{Pending PVC}: StorageClass may not exist or provisioner is not
+available.  Check StorageClass and provisioner status.
+
+@item
+@strong{Volume mount errors}: Check pod has necessary permissions and volume
+is in correct access mode (ReadWriteOnce vs. ReadWriteMany).
+
+@item
+@strong{Storage not persistent}: Ensure you're using PersistentVolumeClaims,
+not emptyDir volumes (which are ephemeral).
+
+@item
+@strong{Insufficient storage}: Requested storage size may exceed available
+capacity.  Check cluster storage limits.
+@end itemize
+
+@subsubsection DNS Configuration
+
+@strong{DNS configuration: For external access, configure DNS records
+pointing to your ingress controller's external IP or load balancer}.
+
+DNS (Domain Name System) translates human-readable domain names or
+more accurately FQDNs (e.g., @code{exposcholar.example.com}) to IP
+addresses.  For external access to ExpoScholar, you must configure DNS
+records so users can access your application via a domain name.
+
+@strong{What is DNS?}  DNS is a distributed naming system that maps domain names
+to IP addresses.  When a user visits @code{https://exposcholar.example.com},
+their browser queries DNS servers to find the IP address, then connects to that
+IP.
+
+@strong{Why is DNS configuration needed?}  While you can access your application
+using the ingress controller's IP address directly, DNS provides:
+@itemize
+@item
+Human-readable domain names (easier to remember and share).
+@item
+SSL/TLS certificates (cert-manager requires valid DNS for Let's Encrypt
+validation).
+@item
+Professional appearance (users expect domain names, not IP addresses).
+@item
+Flexibility (change backend IP without changing domain name).
+@end itemize
+
+@strong{Obtaining the ingress IP}: First, get your ingress controller's external
+IP or hostname:
+
+@example
+# Get ingress controller service external IP
+kubectl get svc -n ingress-nginx
+
+# Look for EXTERNAL-IP or EXTERNAL-HOSTNAME
+# Example output:
+# NAME                       TYPE           EXTERNAL-IP
+# ingress-nginx-controller   LoadBalancer   203.0.113.42
+@end example
+
+For cloud providers, this may be a hostname instead of an IP (e.g.,
+@code{a1b2c3d4e5f6g7h8.us-west-2.elb.amazonaws.com} for AWS).
+
+@strong{Configuring DNS records}: Create DNS records pointing to the ingress IP:
+
+@itemize
+@item
+@strong{A record}: Maps domain name to IPv4 address.  Use this for IP addresses.
+
+@item
+@strong{AAAA record}: Maps domain name to IPv6 address (if your ingress supports
+IPv6).
+
+@item
+@strong{CNAME record}: Maps domain name to another domain name.  Use this for
+hostnames (e.g., AWS ELB hostnames).
+@end itemize
+
+Example DNS configuration:
+@itemize
+@item
+Domain: @code{exposcholar.example.com}
+@item
+Type: A record (or CNAME if using hostname)
+@item
+Value: @code{203.0.113.42} (your ingress controller IP) or
+@code{a1b2c3d4e5f6g7h8.us-west-2.elb.amazonaws.com} (your load
+balancer hostname)
+@item
+TTL: 300 seconds (5 minutes) for quick updates, or 3600 (1 hour) for stability
+@end itemize
+
+@strong{DNS providers}: Common DNS providers and configuration methods:
+
+@itemize
+@item
+@strong{Cloud provider DNS}: AWS Route 53, Google Cloud DNS, Azure DNS
+(integrated with cloud infrastructure).
+
+@item
+@strong{Third-party DNS}: Cloudflare, Namecheap, GoDaddy, etc.  Configure via
+provider's web interface or API.
+
+@item
+@strong{Self-hosted DNS}: BIND, PowerDNS (for advanced users).
+@end itemize
+
+@strong{Verifying DNS configuration}: Test that DNS resolves correctly:
+
+@example
+# Check DNS resolution
+nslookup exposcholar.example.com
+dig exposcholar.example.com
+
+# Or using host command
+host exposcholar.example.com
+
+# Test HTTP access
+curl -I http://exposcholar.example.com
+curl -I https://exposcholar.example.com
+@end example
+
+DNS propagation can take a few minutes to several hours, depending on
+TTL values and DNS server caching.
+
+@strong{Configuring Ingress with domain}: Update your Ingress resource with the
+domain name:
+
+@example
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: exposcholar-ingress
+  namespace: exposcholar
+spec:
+  ingressClassName: nginx
+  rules:
+  - host: exposcholar.example.com  # Your domain name
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: exposcholar-server-service
+            port:
+              number: 8000
+  tls:
+  - hosts:
+    - exposcholar.example.com
+    secretName: exposcholar-tls  # Created by cert-manager
+@end example
+
+@strong{Troubleshooting}: Common issues:
+
+@itemize
+@item
+@strong{DNS not resolving}: Check DNS records are created correctly, wait for
+propagation (can take up to 48 hours, typically 5-30 minutes), and verify TTL
+is not too high.
+
+@item
+@strong{SSL/TLS certificate not issued}: Cert-manager requires DNS to resolve
+correctly for Let's Encrypt validation.  Ensure DNS is working before
+requesting certificates.
+
+@item
+@strong{Connection refused}: DNS resolves but connection fails.  Check ingress
+controller is running, firewall rules allow traffic, and ingress resource is
+configured correctly.
+
+@item
+@strong{Wrong IP address}: If ingress IP changes (e.g., after recreation),
+update DNS records to point to the new IP.
+@end itemize
+
+@node Kubernetes Deployment Workflow
+@section Deployment Workflow
+
+This section provides a comprehensive, step-by-step guide to deploying
+ExpoScholar to Kubernetes.  Each step includes detailed explanations, expected
+outputs, verification commands, and troubleshooting guidance.
+
+@strong{Important}: All @code{kubectl} commands in this section are
+executed from your local machine (where @code{kubectl} is installed
+and configured).  You do not need to SSH into cluster nodes or connect
+to specific hosts.  @code{kubectl} communicates with the cluster API
+server over the network from your local machine.  Ensure
+@code{kubectl} is properly configured to connect to your target
+cluster (see the Kubernetes Cluster prerequisite section above for
+configuration instructions).
+
+@subsection High-Level Deployment Flow
+
+The deployment process follows a logical sequence that ensures dependencies are
+met before proceeding to the next step:
+
+@enumerate
+@item
+@strong{Namespace creation}: Establishes an isolated environment for
+ExpoScholar resources.
+
+@item
+@strong{Secrets configuration}: Sets up sensitive data (passwords, API keys)
+required by the application.
+
+@item
+@strong{ConfigMap creation}: Defines non-sensitive configuration (environment
+variables, feature flags).
+
+@item
+@strong{Application deployment}: Deploys the Django server, creates services
+for internal access, and configures ingress for external access.
+
+@item
+@strong{Verification}: Confirms all components are running correctly and
+accessible.
+@end enumerate
+
+@strong{Why this order?}  Resources must be created in dependency order:
+@itemize
+@item
+Namespace must exist before creating resources in it.
+
+@item
+Secrets and ConfigMaps must exist before pods can reference them.
+
+@item
+Deployment needs Secrets and ConfigMaps to start pods successfully.
+
+@item
+Service must exist for Ingress to route traffic to it.
+
+@item
+Verification ensures everything works before considering deployment complete.
+@end itemize
+
+@strong{Estimated time}: A complete deployment typically takes 5-10 minutes,
+depending on:
+@itemize
+@item
+Image pull time (first deployment may take longer if images aren't cached).
+
+@item
+Database initialization (if setting up a new database).
+
+@item
+Resource provisioning (persistent volumes, load balancers).
+
+@item
+DNS propagation (for external access).
+@end itemize
+
+@subsubsection Step 1: Create Namespace
+
+@strong{Purpose}: Create an isolated namespace for ExpoScholar
+resources, preventing conflicts with other applications and enabling
+resource organization.
+
+@strong{What is a namespace?}  A namespace is a virtual cluster within a
+physical Kubernetes cluster.  It provides isolation and organization, allowing
+multiple applications to share a cluster without interfering with each other.
+
+@strong{Why create a namespace?}  Namespaces enable:
+@itemize
+@item
+Resource isolation: Resources in different namespaces are isolated from each
+other.
+
+@item
+Access control: RBAC policies can be scoped to namespaces.
+
+@item
+Resource quotas: Limit resource usage per namespace.
+
+@item
+Organization: Group related resources together.
+@end itemize
+
+@strong{Deployment command}:
+
+@example
+kubectl apply -f infrastructure/kubernetes/namespace.yaml
+@end example
+
+This command reads the namespace manifest and creates the @code{exposcholar}
+namespace in your cluster.
+
+@strong{Expected output}:
+
+@example
+namespace/exposcholar created
+@end example
+
+@strong{Verification}: Verify the namespace was created successfully:
+
+@example
+# Check namespace exists
+kubectl get namespace exposcholar
+
+# Expected output:
+# NAME           STATUS   AGE
+# exposcholar    Active   5s
+
+# Get detailed namespace information
+kubectl describe namespace exposcholar
+@end example
+
+The namespace should show @code{Active} status.  If it shows
+@code{Terminating}, the namespace is being deleted (wait for deletion
+to complete before recreating).
+
+@strong{Common issues}:
+
+@itemize
+@item
+@strong{``namespace already exists''}: The namespace was created previously.
+This is not an error---you can proceed to the next step.  If you want to start
+fresh, delete the namespace first: @code{kubectl delete namespace exposcholar}
+(WARNING: This deletes all resources in the namespace).
+
+@item
+@strong{``forbidden''}: You don't have permission to create namespaces.  Check
+your RBAC permissions or contact your cluster administrator.
+
+@item
+@strong{``context deadline exceeded''}: Network timeout.  Verify cluster
+connectivity with @code{kubectl cluster-info}.
+@end itemize
+
+@subsubsection Step 2: Configure Secrets
+
+@strong{Purpose}: Create Kubernetes Secrets containing sensitive data
+(passwords, API keys, TLS certificates) required by the application.
+
+@strong{What are Secrets?}  Secrets are Kubernetes objects for storing and
+managing sensitive information.  They are base64-encoded (not encrypted at rest
+by default) and should be protected with RBAC policies.
+
+@strong{Why configure secrets first?}  Pods reference secrets in their
+specifications.  If secrets don't exist when pods start, pods will fail to
+start or run with missing configuration.
+
+@strong{Critical security note}: The @file{secrets.yaml} file in the repository
+contains placeholder values.  @strong{Never commit real secrets to version
+control}.  Always replace placeholders with actual Base64-encoded values before
+applying.
+
+@strong{Step 2.1: Generate Base64-encoded values}: Encode your secrets:
+
+@example
+# Generate Base64-encoded secret key
+echo -n "your-actual-secret-key-here" | base64
+
+# Generate Base64-encoded database password
+echo -n "your-database-password" | base64
+
+# Generate Base64-encoded Redis password (if using)
+echo -n "your-redis-password" | base64
+
+# Generate Base64-encoded AWS access key ID
+echo -n "your-aws-access-key-id" | base64
+
+# Generate Base64-encoded AWS secret access key
+echo -n "your-aws-secret-access-key" | base64
+@end example
+
+Copy the output (the Base64-encoded string) for each secret.  The @code{-n}
+flag prevents adding a newline character, which would change the encoded value.
+
+@strong{Step 2.2: Update secrets.yaml}: Edit
+@file{infrastructure/kubernetes/secrets.yaml} and replace placeholder values:
+
+@example
+# Before (placeholder):
+data:
+  django-secret-key:
+    cGxhY2Vob2xkZXItcmVwbGFjZS1tZQ==  # Placeholder
+
+# After (real value):
+data:
+  django-secret-key:
+    eW91ci1hY3R1YWwtc2VjcmV0LWtleS1oZXJl  # Your encoded secret
+@end example
+
+Replace all placeholder values with your actual Base64-encoded secrets.
+
+@strong{Step 2.3: Apply secrets}: Create the secrets in Kubernetes:
+
+@example
+kubectl apply -f infrastructure/kubernetes/secrets.yaml
+@end example
+
+@strong{Expected output}:
+
+@example
+secret/exposcholar-secrets created
+@end example
+
+@strong{Verification}: Verify secrets were created (without exposing values):
+
+@example
+# List secrets in namespace
+kubectl get secrets -n exposcholar
+
+# Expected output:
+# NAME                  TYPE     DATA   AGE
+# exposcholar-secrets   Opaque   5      10s
+
+# Verify secret exists (does not show values)
+kubectl describe secret exposcholar-secrets -n exposcholar
+
+# Check secret keys (shows key names, not values)
+kubectl get secret exposcholar-secrets -n exposcholar \
+  -o jsonpath='@{.data@}' | jq 'keys'
+@end example
+
+The secret should show @code{Opaque} type and list all data keys.  If keys are
+missing, verify your @file{secrets.yaml} file is correct.
+
+@strong{Common issues}:
+
+@itemize
+@item
+@strong{``invalid character''}: Base64 encoding error.  Ensure you used
+@code{echo -n} (not just @code{echo}) and didn't include newlines in the
+original value.
+
+@item
+@strong{``secret already exists''}: Secret was created previously.  To update,
+edit the file and reapply, or delete first: @code{kubectl delete secret
+exposcholar-secrets -n exposcholar}.
+
+@item
+@strong{``forbidden''}: Insufficient permissions.  Check RBAC policies or
+contact cluster administrator.
+
+@item
+@strong{Missing keys}: Some secrets may be optional.  Check which secrets your
+deployment actually requires by reviewing @file{deployment.yaml}.
+@end itemize
+
+@strong{Best practices}:
+
+@itemize
+@item
+Use strong, unique passwords for each environment (development, staging,
+production).
+
+@item
+Rotate secrets regularly (quarterly or after security incidents).
+
+@item
+Use external secret management systems (HashiCorp Vault, AWS Secrets Manager)
+for production environments.
+
+@item
+Never log or print secret values in application code or logs.
+
+@item
+Limit access to secrets using RBAC policies.
+@end itemize
+
+@subsubsection Step 3: Create ConfigMap
+
+@strong{Purpose}: Create a ConfigMap containing non-sensitive configuration
+data (environment variables, feature flags, application settings).
+
+@strong{What is a ConfigMap?}  A ConfigMap is a Kubernetes object for storing
+non-sensitive configuration data.  It allows you to decouple configuration from
+container images, making applications more portable and easier to configure.
+
+@strong{Why create ConfigMap?}  ConfigMaps enable:
+@itemize
+@item
+Environment-specific configuration: Use different ConfigMaps for development,
+staging, and production.
+
+@item
+Configuration updates: Update configuration without rebuilding
+container images.
+
+@item
+Configuration sharing: Multiple pods can reference the same ConfigMap.
+
+@item
+Version control: Configuration is stored in version control (unlike secrets).
+@end itemize
+
+@strong{Step 3.1: Review ConfigMap}: Before applying, review
+@example
+@file{infrastructure/kubernetes/configmap.yaml}
+@end example
+and update values as needed:
+
+@example
+# Common values to update:
+data:
+  DEBUG: "False"  # Set to "True" for development
+  ALLOWED_HOSTS: "exposcholar.example.com,www.exposcholar.example.com"
+  DATABASE_HOST: "postgresql-service.exposcholar.svc.cluster.local"
+  REDIS_HOST: "redis-service.exposcholar.svc.cluster.local"
+  # ... other configuration values
+@end example
+
+Update values to match your environment and requirements.
+
+@strong{Step 3.2: Apply ConfigMap}: Create the ConfigMap in Kubernetes:
+
+@example
+kubectl apply -f infrastructure/kubernetes/configmap.yaml
+@end example
+
+@strong{Expected output}:
+
+@example
+configmap/exposcholar-config created
+@end example
+
+@strong{Verification}: Verify ConfigMap was created:
+
+@example
+# List ConfigMaps in namespace
+kubectl get configmap -n exposcholar
+
+# Expected output:
+# NAME                DATA   AGE
+# exposcholar-config  10     5s
+
+# View ConfigMap contents (shows all key-value pairs)
+kubectl get configmap exposcholar-config -n exposcholar -o yaml
+
+# View specific key value
+kubectl get configmap exposcholar-config -n exposcholar \
+  -o jsonpath='@{.data.DEBUG@}'
+@end example
+
+The ConfigMap should list all data keys.  Verify important values are set
+correctly.
+
+@strong{Common issues}:
+
+@itemize
+@item
+@strong{``configmap already exists''}: ConfigMap was created previously.  To
+update, edit the file and reapply.  Note: Pods using the ConfigMap may need to
+be restarted to pick up changes.
+
+@item
+@strong{Invalid YAML}: Syntax error in ConfigMap file.  Validate YAML syntax
+before applying.
+
+@item
+@strong{Missing values}: Some configuration may be optional.  Check deployment
+requirements.
+@end itemize
+
+@strong{Updating ConfigMap}: To update configuration after deployment:
+
+@example
+# Edit configmap.yaml
+# Then reapply
+kubectl apply -f infrastructure/kubernetes/configmap.yaml
+
+# Restart pods to pick up changes
+kubectl rollout restart deployment/exposcholar-server -n exposcholar
+@end example
+
+@subsubsection Step 4: Deploy Application
+
+@strong{Purpose}: Deploy the ExpoScholar application components (Deployment,
+Service, Ingress) to make the application accessible.
+
+This step creates three Kubernetes resources:
+@itemize
+@item
+@strong{Deployment}: Manages pod replicas running the Django server.
+
+@item
+@strong{Service}: Provides stable network access to pods (internal cluster
+access).
+
+@item
+@strong{Ingress}: Routes external HTTP/HTTPS traffic to the service.
+@end itemize
+
+@strong{Step 4.1: Deploy Deployment}: Create the Django server deployment:
+
+@example
+kubectl apply -f infrastructure/kubernetes/deployment.yaml
+@end example
+
+@strong{Expected output}:
+
+@example
+deployment.apps/exposcholar-server created
+@end example
+
+@strong{What happens}: Kubernetes will:
+@itemize
+@item
+Pull the container image from the registry (may take time on first deployment).
+
+@item
+Create pods according to the replica count specified in the deployment.
+
+@item
+Mount ConfigMaps and Secrets as environment variables or files.
+
+@item
+Start containers and run health checks (liveness and readiness probes).
+@end itemize
+
+@strong{Verification}: Monitor deployment progress:
+
+@example
+# Check deployment status
+kubectl get deployment exposcholar-server -n exposcholar
+
+# Expected output (initially):
+# NAME                READY   UP-TO-DATE   AVAILABLE   AGE
+# exposcholar-server  0/2     2            0           10s
+
+# Watch deployment until ready
+kubectl rollout status deployment/exposcholar-server -n exposcholar
+
+# Check pod status
+kubectl get pods -n exposcholar
+
+# Expected output (when ready):
+# NAME                                 READY   STATUS    RESTARTS   AGE
+# exposcholar-server-7d4b8f9c6-abc12   1/1     Running   0          30s
+# exposcholar-server-7d4b8f9c6-def34   1/1     Running   0          30s
+@end example
+
+Pods should show @code{Running} status and @code{READY 1/1}.  If pods show
+@code{Pending}, @code{ImagePullBackOff}, or @code{CrashLoopBackOff}, see
+troubleshooting below.
+
+@strong{Step 4.2: Deploy Service}: Create the service for internal cluster
+access:
+
+@example
+kubectl apply -f infrastructure/kubernetes/service.yaml
+@end example
+
+@strong{Expected output}:
+
+@example
+service/exposcholar-server-service created
+@end example
+
+@strong{Verification}: Verify service was created:
+
+@example
+# Check service status
+kubectl get service exposcholar-server-service -n exposcholar
+
+# Expected output:
+# NAME                       TYPE      CLUSTER-IP   >
+# exposcholar-server-service ClusterIP 10.96.123.45 >
+
+ ... EXTERNAL-IP PORT(S)   AGE
+ ... <none>      8000/TCP  5s
+ 
+# Check service endpoints (pods the service routes to)
+kubectl get endpoints exposcholar-server-service \
+  -n exposcholar
+
+# Expected output:
+# NAME                        ENDPOINTS                           AGE
+# exposcholar-server-service  10.244.1.5:8000,10.244.1.6:8000     10s
+@end example
+
+The service should have a @code{CLUSTER-IP} and list endpoints (pod
+IPs).  If endpoints are empty, pods may not be ready or labels don't
+match.
+
+@strong{Step 4.3: Deploy Ingress}: Create the ingress for external access:
+
+@example
+kubectl apply -f infrastructure/kubernetes/ingress.yaml
+@end example
+
+@strong{Expected output}:
+
+@example
+ingress.networking.k8s.io/exposcholar-ingress created
+@end example
+
+@strong{Verification}: Verify ingress was created:
+
+@example
+# Check ingress status
+kubectl get ingress exposcholar-ingress -n exposcholar
+
+# Expected output:
+# NAME                CLASS HOSTS                   >
+# exposcholar-ingress nginx exposcholar.example.com >
+
+... ADDRESS      PORTS   AGE
+... 203.0.113.42 80,443  30s
+
+# Get detailed ingress information
+kubectl describe ingress exposcholar-ingress -n exposcholar
+@end example
+
+The ingress should show an @code{ADDRESS} (IP or hostname) and list
+@code{PORTS}
+(80 for HTTP, 443 for HTTPS).  If @code{ADDRESS} is empty, the ingress
+controller may still be provisioning a load balancer (wait a few minutes).
+
+@strong{Common issues}:
+
+@itemize
+@item
+@strong{Pods in ImagePullBackOff}: Container image cannot be pulled.  Check:
+@itemize
+@item
+Image name and tag are correct in @file{deployment.yaml}.
+
+@item
+Container registry is accessible from cluster nodes.
+
+@item
+Image pull secrets are configured (for private registries).
+
+@item
+Registry credentials are valid.
+@end itemize
+
+@item
+@strong{Pods in CrashLoopBackOff}: Containers are crashing.  Check:
+@example
+# View pod logs
+kubectl logs <pod-name> -n exposcholar
+
+# View previous container logs (if pod restarted)
+kubectl logs <pod-name> -n exposcholar --previous
+
+# Describe pod for events
+kubectl describe pod <pod-name> -n exposcholar
+@end example
+
+Common causes: Missing secrets/ConfigMaps, database connection errors, invalid
+configuration.
+
+@item
+@strong{Pods in Pending}: Pods cannot be scheduled.  Check:
+@example
+# Describe pod to see why it's pending
+kubectl describe pod <pod-name> -n exposcholar
+
+# Check for resource constraints
+kubectl describe nodes
+@end example
+
+Common causes: Insufficient resources (CPU, memory), no nodes available,
+persistent volume claims pending.
+
+@item
+@strong{Service has no endpoints}: Service cannot find pods.  Check:
+@itemize
+@item
+Pods are running: @code{kubectl get pods -n exposcholar}
+
+@item
+Pod labels match service selector: Compare labels in deployment and service
+manifests.
+
+@item
+Pods are ready: Readiness probes must pass for pods to be included as
+endpoints.
+@end itemize
+
+@item
+@strong{Ingress has no address}: Ingress controller may still be provisioning.
+Wait 2-5 minutes, then check again.  For cloud providers, check load balancer
+status in cloud console.
+
+@item
+@strong{SSL/TLS certificate not issued}: Cert-manager may be waiting for DNS
+validation.  Check:
+@example
+# Check certificate status
+kubectl get certificate -n exposcholar
+
+# Describe certificate for details
+kubectl describe certificate exposcholar-tls -n exposcholar
+
+# Check cert-manager logs
+kubectl logs -n cert-manager deployment/cert-manager
+@end example
+@end itemize
+
+@subsubsection Step 5: Post-Deployment Verification
+
+@strong{Purpose}: Comprehensive verification that all components are working
+correctly and the application is accessible.
+
+After deployment, perform thorough verification to ensure everything is
+functioning as expected before considering the deployment complete.
+
+@strong{5.1: Verify Pod Status}: Check all pods are running:
+
+@example
+# List all pods
+kubectl get pods -n exposcholar
+
+# Expected output (all pods Running and Ready):
+# NAME                                READY   STATUS    RESTARTS   AGE
+# exposcholar-server-xxx-abc12        1/1     Running   0          5m
+# exposcholar-server-xxx-def34        1/1     Running   0          5m
+
+# Check for any pods not ready
+kubectl get pods -n exposcholar | grep -v Running
+
+# View pod events
+kubectl get events -n exposcholar --sort-by='.lastTimestamp'
+@end example
+
+All pods should show @code{STATUS Running} and @code{READY 1/1} (or
+@code{2/2} if multiple containers).  Any pods not running need investigation.
+
+@strong{5.2: Verify Application Logs}: Check application logs for errors:
+
+@example
+# View logs from deployment (all pods)
+kubectl logs -f deployment/exposcholar-server -n exposcholar
+
+# View logs from specific pod
+kubectl logs <pod-name> -n exposcholar
+
+# View last 100 lines
+kubectl logs --tail=100 deployment/exposcholar-server -n exposcholar
+
+# Search logs for errors
+kubectl logs deployment/exposcholar-server -n exposcholar | \
+  grep -i error
+@end example
+
+Look for:
+@itemize
+@item
+Application startup messages (Django migrations, server started).
+
+@item
+Database connection success.
+
+@item
+No critical errors or exceptions.
+
+@item
+Health check endpoints responding.
+@end itemize
+
+@strong{5.3: Verify Service Connectivity}: Test internal service access:
+
+@example
+# Port-forward service for testing
+kubectl port-forward svc/exposcholar-server-service \
+  -n exposcholar 8000:8000
+
+# In another terminal, test connectivity
+curl http://localhost:8000/health/
+curl http://localhost:8000/api/
+
+# Or test from within cluster
+kubectl run -it --rm test --image=curlimages/curl --restart=Never -- \
+  curl http://exposcholar-server-service.exposcholar
+       .svc.cluster.local:8000/health/
+@end example
+
+Health endpoint should return @code{200 OK}.  API endpoint should return API
+response or authentication required message.
+
+@strong{5.4: Verify Ingress and External Access}: Test external access:
+
+@example
+# Get ingress address
+INGRESS_IP=$(kubectl get ingress exposcholar-ingress -n exposcholar \
+  -o jsonpath='@{.status.loadBalancer.ingress[0].ip@}')
+
+# Test HTTP access (if DNS not configured yet)
+curl -H "Host: exposcholar.example.com" http://$INGRESS_IP/
+
+# Test HTTPS access (if certificate issued)
+curl -k https://exposcholar.example.com/health/
+
+# Or test via domain name (if DNS configured)
+curl https://exposcholar.example.com/health/
+@end example
+
+@strong{5.5: Verify Database Connectivity}: Ensure application can
+connect to database:
+
+@example
+# Check if database pods are running (if database is in cluster)
+kubectl get pods -n exposcholar | grep postgres
+
+# Test database connection from application pod
+kubectl exec -it <server-pod-name> -n exposcholar -- \
+  python manage.py dbshell
+
+# Or check application logs for database connection messages
+kubectl logs deployment/exposcholar-server -n exposcholar | \
+  grep -i database
+@end example
+
+@strong{5.6: Verify Redis Connectivity}: Ensure application can
+connect to Redis:
+
+@example
+# Check if Redis pods are running (if Redis is in cluster)
+kubectl get pods -n exposcholar | grep redis
+
+# Test Redis connection from application pod
+kubectl exec -it <server-pod-name> -n exposcholar -- \
+  redis-cli -h redis-service.exposcholar.svc.cluster.local ping
+
+# Should return: PONG
+@end example
+
+@strong{5.7: Verify Resource Usage}: Check resource consumption:
+
+@example
+# Check pod resource usage
+kubectl top pods -n exposcholar
+
+# Check node resource usage
+kubectl top nodes
+
+# Describe pods to see resource requests/limits
+kubectl describe pod <pod-name> -n exposcholar | \
+  grep -A 5 "Limits\|Requests"
+@end example
+
+Ensure resource usage is within expected ranges and no pods are being
+throttled.
+
+@strong{5.8: Verify Security}: Check security configurations:
+
+@example
+# Verify secrets are mounted (without exposing values)
+kubectl describe pod <pod-name> -n exposcholar | \
+  grep -A 10 "Environment"
+
+# Verify network policies are applied
+kubectl get networkpolicies -n exposcholar
+
+# Verify RBAC is configured
+kubectl get roles,rolebindings -n exposcholar
+@end example
+
+@strong{Deployment Checklist}: Use this checklist to ensure deployment is
+complete:
+
+@itemize
+@item
+[ ] All pods are running and ready.
+
+@item
+[ ] Application logs show no critical errors.
+
+@item
+[ ] Health endpoint responds with 200 OK.
+
+@item
+[ ] API endpoints are accessible.
+
+@item
+[ ] Database connection is established.
+
+@item
+[ ] Redis connection is established.
+
+@item
+[ ] Ingress is configured and has an address.
+
+@item
+[ ] DNS is configured (if using domain name).
+
+@item
+[ ] SSL/TLS certificate is issued (if using HTTPS).
+
+@item
+[ ] External access works (via IP or domain).
+
+@item
+[ ] Resource usage is within limits.
+
+@item
+[ ] Security configurations are applied.
+@end itemize
+
+@subsubsection Troubleshooting Deployment Issues
+
+This section covers common deployment issues and their solutions.
+
+@strong{Issue: Pods Not Starting}
+
+@strong{Symptoms}: Pods remain in @code{Pending} or @code{ContainerCreating}
+state.
+
+@strong{Diagnosis}:
+
+@example
+# Check pod status
+kubectl get pods -n exposcholar
+
+# Describe pod for details
+kubectl describe pod <pod-name> -n exposcholar
+
+# Check events
+kubectl get events -n exposcholar --sort-by='.lastTimestamp'
+@end example
+
+@strong{Solutions}:
+@itemize
+@item
+@strong{ImagePullBackOff}: Image cannot be pulled.  Verify image name, registry
+access, and credentials.
+
+@item
+@strong{Insufficient resources}: Cluster doesn't have enough CPU/memory.
+Scale cluster or reduce resource requests.
+
+@item
+@strong{PersistentVolumeClaim pending}: Storage cannot be provisioned.  Check
+StorageClass exists and provisioner is available.
+
+@item
+@strong{Node selector/affinity}: Pod requirements don't match any nodes.
+Review node labels and pod selectors.
+@end itemize
+
+@strong{Issue: Pods Crashing}
+
+@strong{Symptoms}: Pods show @code{CrashLoopBackOff} status.
+
+@strong{Diagnosis}:
+
+@example
+# View current logs
+kubectl logs <pod-name> -n exposcholar
+
+# View previous container logs
+kubectl logs <pod-name> -n exposcholar --previous
+
+# Describe pod for events
+kubectl describe pod <pod-name> -n exposcholar
+@end example
+
+@strong{Solutions}:
+@itemize
+@item
+@strong{Missing secrets/ConfigMaps}: Verify all referenced secrets and
+ConfigMaps exist.
+
+@item
+@strong{Database connection errors}: Check database is running and credentials
+are correct.
+
+@item
+@strong{Application errors}: Review application logs for specific error
+messages.
+
+@item
+@strong{Resource limits}: Pods may be killed due to memory limits.  Check
+resource usage and adjust limits.
+@end itemize
+
+@strong{Issue: Service Not Accessible}
+
+@strong{Symptoms}: Service exists but cannot be reached.
+
+@strong{Diagnosis}:
+
+@example
+# Check service endpoints
+kubectl get endpoints <service-name> -n exposcholar
+
+# Check service selector matches pod labels
+kubectl get service <service-name> -n exposcholar -o yaml | \
+  grep selector
+kubectl get pods -n exposcholar --show-labels
+@end example
+
+@strong{Solutions}:
+@itemize
+@item
+@strong{No endpoints}: Pods may not be ready or labels don't match.  Verify
+pod labels match service selector.
+
+@item
+@strong{Network policies}: Network policies may be blocking traffic.  Check
+and update network policies.
+
+@item
+@strong{Port mismatch}: Service port doesn't match container port.  Verify
+port configuration.
+@end itemize
+
+@strong{Issue: Ingress Not Working}
+
+@strong{Symptoms}: Ingress exists but external access fails.
+
+@strong{Diagnosis}:
+
+@example
+# Check ingress status
+kubectl describe ingress <ingress-name> -n exposcholar
+
+# Check ingress controller logs
+kubectl logs -n ingress-nginx deployment/ingress-nginx-controller
+
+# Test ingress from within cluster
+curl -H "Host: <your-domain>" http://<ingress-controller-ip>/
+@end example
+
+@strong{Solutions}:
+@itemize
+@item
+@strong{No address}: Ingress controller may still be provisioning load
+balancer.  Wait a few minutes and check again.
+
+@item
+@strong{404 Not Found}: Service may not exist or path is incorrect.
+Verify service name and path in ingress configuration.
+
+@item
+@strong{502 Bad Gateway}: Backend service may not be accessible.
+Check service endpoints and pod status.
+
+@item
+@strong{SSL/TLS errors}: Certificate may not be issued.  Check
+cert-manager and certificate status.
+@end itemize
+
+@strong{Issue: Application Not Responding}
+
+@strong{Symptoms}: Pods are running but application doesn't respond.
+
+@strong{Diagnosis}:
+
+@example
+# Check application logs
+kubectl logs deployment/exposcholar-server -n exposcholar
+
+# Test health endpoint
+kubectl exec -it <pod-name> -n exposcholar -- \
+  curl localhost:8000/health/
+
+# Check readiness probe
+kubectl describe pod <pod-name> -n exposcholar | \
+  grep -A 5 "Readiness"
+@end example
+
+@strong{Solutions}:
+@itemize
+@item
+@strong{Application not started}: Check logs for startup errors.
+Verify database and Redis connections.
+
+@item
+@strong{Readiness probe failing}: Application may not be ready.  Check
+readiness probe configuration and application startup time.
+
+@item
+@strong{Port mismatch}: Application may be listening on wrong port.  Verify
+container port matches service port.
+@end itemize
+
+@strong{Getting Help}: If issues persist:
+
+@itemize
+@item
+Review all pod logs:
+@example
+kubectl logs --all-containers=true -n exposcholar
+@end example
+
+@item
+Check cluster events:
+@example
+kubectl get events --all-namespaces --sort-by='.lastTimestamp'
+@end example
+
+@item
+Review resource status:
+@example
+kubectl get all -n exposcholar
+@end example
+
+@item
+Check ingress controller logs:
+@example
+kubectl logs -n ingress-nginx deployment/ingress-nginx-controller
+@end example
+
+@item
+Verify prerequisites: Ensure all prerequisites from earlier sections
+are met.
+@end itemize
+
+@node Kubernetes Operational Procedures
+@section Operational Procedures
+
+Common operational tasks:
+
+@strong{Scaling deployment}:
+@example
+kubectl scale deployment exposcholar-server \
+  -n exposcholar --replicas=5
+@end example
+
+@strong{Updating container image}:
+@example
+kubectl set image deployment/exposcholar-server  \
+  server=your-registry/exposcholar-server:v1.2.0 \
+  -n exposcholar
+kubectl rollout status deployment/exposcholar-server \
+  -n exposcholar
+@end example
+
+@strong{Rolling back deployment}:
+@example
+kubectl rollout undo deployment/exposcholar-server \
+  -n exposcholar
+@end example
+
+@strong{Updating ConfigMap}:
+@example
+# Edit configmap.yaml, then apply
+kubectl apply -f infrastructure/kubernetes/configmap.yaml
+# Restart pods to pick up changes
+kubectl rollout restart deployment/exposcholar-server \
+  -n exposcholar
+@end example
+
+@strong{Port forwarding for local access}:
+@example
+kubectl port-forward svc/exposcholar-server-service \
+  -n exposcholar 8000:8000
+# Access at http://localhost:8000
+@end example
+

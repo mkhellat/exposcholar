@@ -1,0 +1,84 @@
+@node Android SDK Emulator Guide
+@appendixsec Android SDK Emulator Guide
+
+Some developers prefer the official Android SDK emulator (AVD) rather
+than the QEMU disk image.  This guide summarizes the Android Studio / SDK
+workflow, including installation, emulator creation, and troubleshooting
+tips.
+
+@subheading Requirements
+@itemize
+@item Android Studio or the command-line tools package
+@item @code{sdkmanager} and @code{avdmanager} on @code{PATH}
+@item System image such as
+@code{"system-images;android-34;google_apis_playstore;x86_64"}
+@item Adequate disk space (at least 10 GB per AVD)
+@end itemize
+
+@subheading Install SDK Components
+@example
+yes | sdkmanager --licenses
+sdkmanager "platform-tools" "platforms;android-36" "build-tools;35.0.1"
+sdkmanager "emulator" \
+  "system-images;android-34;google_apis_playstore;x86_64"
+@end example
+
+@subheading Create an AVD
+@itemize
+@item @strong{Android Studio}: open Device Manager → Create Device →
+choose a profile (Pixel 6), download the desired system image, and click
+Create.
+@item @strong{Command line}:
+@example
+avdmanager create avd -n ExpoScholarAVD \
+  -k "system-images;android-34;google_apis_playstore;x86_64" \
+  -d "pixel_6"
+@end example
+@end itemize
+
+@subheading Launch the Emulator
+@example
+emulator -avd ExpoScholarAVD \
+  -gpu host \
+  -camera-back webcam0 -camera-front emulator
+@end example
+Useful flags include @code{-netdelay none -netspeed full} for faster
+networking, @code{-no-snapshot-load} to start cleanly, and
+@code{-feature Vulkan} on newer GPUs.  On GNU/Linux you may need to start
+@code{qemu-android-emulator-headless} inside Android Studio if the GUI
+fails.
+
+@subheading Connect Flutter
+Once the emulator boots, it appears in @code{flutter devices} as a named
+device (for example @code{emulator-5554}).
+@example
+flutter devices
+flutter run -d emulator-5554
+@end example
+Use @code{10.0.2.2} to access services running on the host (for example
+@code{http://10.0.2.2:8000}).  ADB commands target the emulator without
+additional port forwarding: @code{adb shell}, @code{adb logcat}, etc.
+
+@subheading File Sharing and Sensors
+@itemize
+@item Drag-and-drop APKs or media into the emulator window to copy files.
+@item Enable extended controls (three dots menu) for camera, location,
+and network conditioning.
+@item For camera passthrough, use the Android Studio settings or run
+@code{emulator -avd ExpoScholarAVD -camera-back webcam0}.
+@end itemize
+
+@subheading Troubleshooting
+@itemize
+@item @strong{emulator command not found}: ensure
+@code{$ANDROID_HOME/emulator} is on @code{PATH}.
+@item @strong{Graphics issues}: try @code{-gpu swiftshader_indirect} or
+disable hardware acceleration with @code{-gpu off}.
+@item @strong{Slow performance}: disable snapshots, allocate more RAM in
+the AVD profile, or use @code{-accel on} to force KVM on GNU/Linux.
+@item @strong{Network errors}: restart ADB
+(@code{adb kill-server && adb start-server}), then re-run the emulator.
+@item @strong{Host services unreachable}: confirm you are using
+@code{10.0.2.2} rather than @code{localhost} from inside the emulator.
+@end itemize
+

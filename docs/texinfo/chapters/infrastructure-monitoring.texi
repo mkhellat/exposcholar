@@ -1,0 +1,1459 @@
+@node Monitoring Stack
+@chapter Monitoring Stack
+
+Monitoring provides visibility into system health, performance, and errors.
+ExpoScholar uses Prometheus for metrics collection, Alertmanager for alert
+routing, and Grafana for visualization.
+
+@menu
+* Monitoring Prerequisites::
+* Monitoring Deployment Workflow::
+* Prometheus Configuration::
+* Alertmanager Configuration::
+* Alert Rules::
+* Grafana Configuration::
+* Configuration Management::
+* Monitoring Operational Procedures::
+* Monitoring Troubleshooting::
+* Monitoring Best Practices::
+@end menu
+
+@strong{What is monitoring?}  Monitoring is the practice of observing system
+behavior to detect problems, understand performance, and make informed
+decisions.  It includes metrics (numerical measurements), logs (text events),
+and traces (request flows).  Effective monitoring enables proactive problem
+detection and performance optimization.
+
+The monitoring stack consists of:
+@itemize
+@item
+@strong{Prometheus}: Time-series database and metrics collection engine that
+scrapes metrics from all ExpoScholar components and Kubernetes infrastructure.
+
+@item
+@strong{Alertmanager}: Alert routing and notification management that sends
+alerts to email, Slack, and other channels based on severity and service.
+
+@item
+@strong{Grafana}: Metrics visualization and dashboard platform for creating
+custom dashboards and analyzing metrics.
+
+@item
+@strong{Node Exporter}: System metrics exporter providing CPU, memory, disk,
+and network metrics from cluster nodes.
+
+@item
+@strong{Blackbox Exporter}: HTTP/HTTPS endpoint health checker for probing
+ExpoScholar services.
+@end itemize
+
+All components run in the @code{monitoring} namespace and are configured via
+Kubernetes manifests in @file{infrastructure/monitoring/k8s-monitoring.yaml}.
+
+@node Monitoring Prerequisites
+@section Prerequisites
+
+Before deploying the monitoring stack, ensure all prerequisites are met.  Each
+prerequisite is explained in detail below.
+
+@subsection Kubernetes Cluster
+
+@strong{Kubernetes cluster (version 1.24+) with @code{kubectl} access
+configured}.
+
+The monitoring stack requires a Kubernetes cluster to deploy Prometheus,
+Alertmanager, Grafana, and supporting exporters.  See @ref{Kubernetes
+Orchestration} for cluster setup and @code{kubectl} configuration
+instructions.
+
+@strong{Verifying cluster access}:
+@example
+# Check kubectl version
+kubectl version --client
+
+# Verify cluster connection
+kubectl cluster-info
+kubectl get nodes
+@end example
+
+@subsection Metrics Server
+
+@strong{Metrics Server installed (required for Kubernetes metrics)}.
+
+Metrics Server collects resource metrics (CPU, memory) from Kubernetes nodes
+and pods.  Prometheus uses these metrics for Kubernetes infrastructure
+monitoring and alerting.
+
+@strong{What is Metrics Server?}  Metrics Server is a cluster-wide aggregator
+of resource usage data.  It collects metrics from each node's kubelet and
+exposes them via the Kubernetes metrics API.  Prometheus can scrape these
+metrics for monitoring and alerting.
+
+@strong{Checking if Metrics Server is installed}:
+@example
+# Check if Metrics Server is running
+kubectl get deployment metrics-server -n kube-system
+
+# Test if metrics are available
+kubectl top nodes
+kubectl top pods -n exposcholar
+@end example
+
+If Metrics Server is not installed, install it:
+@example
+# For most Kubernetes distributions
+kubectl apply -f \
+  https://github.com/kubernetes-sigs/metrics-server/releases/
+  latest/download/components.yaml
+
+# For Minikube
+minikube addons enable metrics-server
+@end example
+
+@strong{Verifying installation}:
+@example
+# Check Metrics Server pod status
+kubectl get pods -n kube-system | grep metrics-server
+
+# Check Metrics Server logs
+kubectl logs -n kube-system deployment/metrics-server
+
+# Test metrics API
+kubectl top nodes
+@end example
+
+All pods should be in @code{Running} state.  If metrics are unavailable, wait
+1-2 minutes for Metrics Server to collect initial data.
+
+@subsection RBAC Enabled
+
+@strong{RBAC (Role-Based Access Control) enabled (required for Prometheus
+service discovery)}.
+
+Prometheus uses Kubernetes service discovery to automatically find and scrape
+metrics from services.  This requires RBAC permissions to query the Kubernetes
+API for service endpoints, pods, and nodes.
+
+@strong{What is RBAC?}  RBAC controls access to Kubernetes resources based on
+roles.  Prometheus needs permissions to list and watch services, endpoints,
+pods, and nodes to discover scrape targets.
+
+@strong{Checking RBAC status}:
+@example
+# Check if RBAC is enabled (should show ClusterRole resources)
+kubectl get clusterrole | head -5
+
+# Check if API server has RBAC enabled
+kubectl api-resources | grep rbac
+@end example
+
+RBAC is enabled by default in most Kubernetes distributions.  If RBAC is
+disabled, you must enable it before deploying the monitoring stack.
+
+@subsection Network Access
+
+@strong{Network access to scrape targets (within cluster)}.
+
+Prometheus must be able to reach all scrape targets (services, exporters) via
+the cluster network.  This includes:
+@itemize
+@item
+ExpoScholar services (server, mobile) in the @code{exposcholar} namespace.
+@item
+Database and Redis services in the @code{exposcholar} namespace.
+@item
+Kubernetes API server and node metrics endpoints.
+@item
+Node Exporter and Blackbox Exporter services in the @code{monitoring} namespace.
+@end itemize
+
+@strong{Verifying network access}:
+@example
+# Test connectivity from Prometheus pod (after deployment)
+kubectl exec -n monitoring deployment/prometheus -- \
+  wget -qO- \
+    http://exposcholar-server-service.exposcholar
+    .svc.cluster.local:8000/metrics
+
+# Check service endpoints exist
+kubectl get endpoints -n exposcholar
+kubectl get endpoints -n monitoring
+@end example
+
+If services are not accessible, check:
+@itemize
+@item
+Services are running: @code{kubectl get pods -n exposcholar}
+@item
+Services expose metrics endpoints: Check service annotations and port names.
+@item
+Network policies: Ensure network policies allow Prometheus to reach targets.
+@end itemize
+
+@node Monitoring Deployment Workflow
+@section Deployment Workflow
+
+This section provides a comprehensive, step-by-step guide to deploying the
+monitoring stack.  Each step includes detailed explanations, expected outputs,
+verification commands, and troubleshooting guidance.
+
+@strong{Important}: All @code{kubectl} commands in this section are executed
+from your local machine (where @code{kubectl} is installed and configured).
+You do not need to SSH into cluster nodes.  See the Kubernetes Orchestration
+section for @code{kubectl} configuration instructions.
+
+@subsection High-Level Deployment Flow
+
+The deployment process follows a logical sequence:
+
+@enumerate
+@item
+@strong{Review configuration}: Review and customize monitoring configuration
+files (Prometheus, Alertmanager, alert rules) for your environment.
+
+@item
+@strong{Deploy monitoring stack}: Apply Kubernetes manifests to create all
+monitoring components.
+
+@item
+@strong{Verify deployment}: Confirm all pods are running and services are
+accessible.
+
+@item
+@strong{Configure Grafana}: Import dashboards and configure data sources.
+
+@item
+@strong{Test alerting}: Verify alerts are firing and notifications are working.
+@end enumerate
+
+@strong{Estimated time}: A complete deployment typically takes 3-5 minutes,
+depending on:
+@itemize
+@item
+Image pull time (first deployment may take longer if images aren't cached).
+@item
+Resource provisioning (persistent volumes, if configured).
+@item
+Initial metrics collection (Prometheus needs time to scrape targets).
+@end itemize
+
+@subsubsection Step 1: Review Configuration
+
+@strong{Purpose}: Review and customize monitoring configuration files before
+deployment to ensure they match your environment and requirements.
+
+@strong{Configuration files to review}:
+@itemize
+@item
+@file{infrastructure/monitoring/prometheus.yml}: Prometheus scrape jobs,
+intervals, and external labels.
+
+@item
+@file{infrastructure/monitoring/alertmanager.yml}: Alert routing rules,
+receivers (email, Slack), and SMTP configuration.
+
+@item
+@file{infrastructure/monitoring/rules/exposcholar.yml}: Alert rules and
+thresholds for ExpoScholar components.
+@end itemize
+
+@strong{Step 1.1: Review Prometheus configuration}: Edit
+@example
+@file{infrastructure/monitoring/prometheus.yml}
+@end example
+and update:
+@itemize
+@item
+External labels: Set @code{cluster} and @code{environment} labels to match
+your setup.
+@item
+Scrape intervals: Adjust @code{scrape_interval} and
+@code{evaluation_interval} based on your requirements (default: 15
+seconds).
+@item
+Scrape jobs: Verify all ExpoScholar services are included and service names
+match your deployment.
+@end itemize
+
+@strong{Step 1.2: Review Alertmanager configuration}: Edit
+@example
+@file{infrastructure/monitoring/alertmanager.yml}
+@end example
+and update:
+@itemize
+@item
+SMTP settings: Configure SMTP server, authentication, and from address.
+@item
+Email recipients: Update email addresses for critical, warning, server, and
+mobile alerts.
+@item
+Slack webhook URLs: Set @code{YOUR_SLACK_WEBHOOK_URL} for each receiver.
+@item
+Routing rules: Verify alert routing matches your team structure.
+@end itemize
+
+@strong{Step 1.3: Review alert rules}: Edit
+@example
+@file{infrastructure/monitoring/rules/exposcholar.yml}
+@end example
+and adjust:
+@itemize
+@item
+Alert thresholds: Modify CPU, memory, error rate, and response time thresholds
+based on your requirements.
+@item
+Alert durations: Adjust @code{for} durations to control alert sensitivity.
+@item
+Alert annotations: Customize alert messages and descriptions.
+@end itemize
+
+@strong{Step 1.4: Update ConfigMaps in k8s-monitoring.yaml}: After
+editing standalone configuration files, update the corresponding
+ConfigMap sections in
+@example
+@file{infrastructure/monitoring/k8s-monitoring.yaml}
+@end example
+to keep them synchronized.  See @ref{Configuration Management} for
+details.
+
+@subsubsection Step 2: Deploy Monitoring Stack
+
+@strong{Purpose}: Deploy all monitoring components (Prometheus, Alertmanager,
+Grafana, exporters) to the Kubernetes cluster.
+
+@strong{Deployment command}:
+@example
+kubectl apply -f infrastructure/monitoring/k8s-monitoring.yaml
+@end example
+
+This command creates:
+@itemize
+@item
+@code{monitoring} namespace for organizing monitoring resources.
+@item
+ServiceAccounts with appropriate RBAC permissions for service
+discovery and metrics collection.
+@item
+Prometheus, Alertmanager, Grafana deployments and services.
+@item
+Node Exporter and Blackbox Exporter deployments for infrastructure and
+endpoint monitoring.
+@item
+ConfigMaps for Prometheus configuration, Alertmanager configuration,
+and alert rules.
+@end itemize
+
+@strong{Expected output}:
+@example
+namespace/monitoring created
+serviceaccount/prometheus created
+clusterrole.rbac.authorization.k8s.io/prometheus created
+clusterrolebinding.rbac.authorization.k8s.io/prometheus created
+configmap/prometheus-config created
+configmap/prometheus-rules created
+deployment.apps/prometheus created
+service/prometheus created
+serviceaccount/alertmanager created
+configmap/alertmanager-config created
+deployment.apps/alertmanager created
+service/alertmanager created
+deployment.apps/grafana created
+service/grafana created
+deployment.apps/node-exporter created
+service/node-exporter created
+deployment.apps/blackbox-exporter created
+service/blackbox-exporter created
+@end example
+
+@strong{What happens}: Kubernetes will:
+@itemize
+@item
+Create the @code{monitoring} namespace.
+@item
+Create ServiceAccounts and RBAC resources (ClusterRole, ClusterRoleBinding).
+@item
+Create ConfigMaps from embedded configuration files.
+@item
+Pull container images from registries (may take time on first deployment).
+@item
+Create pods for all monitoring components.
+@item
+Start containers and run health checks.
+@end itemize
+
+@subsubsection Step 3: Verify Deployment
+
+@strong{Purpose}: Comprehensive verification that all monitoring
+components are running correctly and accessible.
+
+@strong{3.1: Verify Pod Status}: Check all pods are running:
+@example
+# List all pods in monitoring namespace
+kubectl get pods -n monitoring
+
+# Expected output (all pods Running and Ready):
+# NAME                              READY   STATUS    RESTARTS   AGE
+# prometheus-xxx-abc12              1/1     Running   0          2m
+# alertmanager-xxx-def34            1/1     Running   0          2m
+# grafana-xxx-ghi56                 1/1     Running   0          2m
+# node-exporter-xxx-jkl78           1/1     Running   0          2m
+# blackbox-exporter-xxx-mno90       1/1     Running   0          2m
+
+# Check for any pods not ready
+kubectl get pods -n monitoring | grep -v Running
+
+# View pod events
+kubectl get events -n monitoring --sort-by='.lastTimestamp'
+@end example
+
+All pods should show @code{STATUS Running} and @code{READY 1/1}.  Any pods not
+running need investigation (see @ref{Monitoring Troubleshooting}).
+
+@strong{3.2: Verify Services}: Check services are created and have
+endpoints:
+@example
+# List all services
+kubectl get svc -n monitoring
+
+# Expected output:
+# NAME                TYPE        CLUSTER-IP      EXTERNAL-IP  >
+# prometheus          ClusterIP   10.96.123.45    <none>       >
+# alertmanager        ClusterIP   10.96.123.46    <none>       >
+# grafana             ClusterIP   10.96.123.47    <none>       >
+# node-exporter       ClusterIP   10.96.123.48    <none>       >
+# blackbox-exporter   ClusterIP   10.96.123.49    <none>       >
+
+... PORT(S)    AGE
+... 9090/TCP   2m 
+... 9093/TCP   2m 
+... 3000/TCP   2m 
+... 9100/TCP   2m 
+... 9115/TCP   2m 
+
+# Check service endpoints
+kubectl get endpoints -n monitoring
+@end example
+
+Services should have @code{CLUSTER-IP} addresses and list endpoints (pod IPs).
+
+@strong{3.3: Verify Prometheus Targets}: Check Prometheus is scraping all
+targets:
+@example
+# Port-forward Prometheus
+kubectl port-forward svc/prometheus -n monitoring 9090:9090
+
+# In another terminal or browser, access:
+# http://localhost:9090/targets
+
+# Or check targets via API
+curl http://localhost:9090/api/v1/targets | \
+  jq '.data.activeTargets[] | select(.health != "up")'
+@end example
+
+All targets should show @code{State: up}.  If targets are down, see
+@ref{Monitoring Troubleshooting}.
+
+@strong{3.4: Verify Alert Rules}: Check alert rules are loaded:
+@example
+# Port-forward Prometheus (if not already done)
+kubectl port-forward svc/prometheus -n monitoring 9090:9090
+
+# Access http://localhost:9090/rules in browser
+
+# Or check rules via API
+curl http://localhost:9090/api/v1/rules | \
+  jq '.data.groups[].rules[].name'
+@end example
+
+All alert rules should be listed.  If rules are missing, check ConfigMap
+mounting and Prometheus logs.
+
+@strong{3.5: Verify Alertmanager}: Check Alertmanager is receiving alerts from
+Prometheus:
+@example
+# Port-forward Alertmanager
+kubectl port-forward svc/alertmanager -n monitoring 9093:9093
+
+# Access http://localhost:9093 in browser
+
+# Check Alertmanager status via API
+curl http://localhost:9093/api/v2/status
+@end example
+
+Alertmanager should show it's connected to Prometheus and ready to
+receive alerts.
+
+@strong{3.6: Verify Grafana}: Check Grafana is accessible and can query
+Prometheus:
+@example
+# Port-forward Grafana
+kubectl port-forward svc/grafana -n monitoring 3000:3000
+
+# Access http://localhost:3000 in browser
+# Default credentials: admin/admin (change on first login)
+
+# After login, verify Prometheus data source:
+# Configuration → Data Sources → Prometheus
+# Should show "Data source is working"
+@end example
+
+@strong{Deployment Checklist}: Use this checklist to ensure deployment
+is complete:
+@itemize
+@item
+[ ] All pods are running and ready.
+@item
+[ ] All services have ClusterIP addresses and endpoints.
+@item
+[ ] Prometheus is scraping all targets (check /targets).
+@item
+[ ] Alert rules are loaded (check /rules).
+@item
+[ ] Alertmanager is accessible and connected to Prometheus.
+@item
+[ ] Grafana is accessible and Prometheus data source is working.
+@item
+[ ] Node Exporter and Blackbox Exporter are running.
+@end itemize
+
+@subsubsection Step 4: Configure Grafana
+
+@strong{Purpose}: Import pre-built dashboards and configure Grafana for
+monitoring ExpoScholar.
+
+@strong{4.1: Access Grafana}: Port-forward Grafana service:
+@example
+kubectl port-forward svc/grafana -n monitoring 3000:3000
+# Open http://localhost:3000 in browser
+@end example
+
+@strong{4.2: Login and Change Password}: 
+@itemize
+@item
+Login with default credentials: @code{admin/admin}
+@item
+Change password when prompted (required on first login).
+@end itemize
+
+@strong{4.3: Verify Prometheus Data Source}: 
+@itemize
+@item
+Navigate to Configuration → Data Sources.
+@item
+Click on Prometheus data source.
+@item
+Verify URL is set to @code{http://prometheus:9090} (internal cluster
+DNS).
+@item
+Click "Save & Test" - should show "Data source is working".
+@end itemize
+
+@strong{4.4: Import ExpoScholar Dashboard}:
+@enumerate
+@item
+Navigate to Dashboards → Import.
+@item
+Click "Upload JSON file".
+@item
+Select
+@example
+@file{infrastructure/monitoring/grafana-dashboards/}
+@file{exposcholar-overview.json}.
+@end example
+@item
+Select Prometheus as data source.
+@item
+Click "Import".
+@end enumerate
+
+The dashboard should display with metrics from ExpoScholar services.
+
+@strong{4.5: Create Custom Dashboards} (optional):
+@itemize
+@item
+Navigate to Dashboards → New Dashboard.
+@item
+Add panels with Prometheus queries (PromQL).
+@item
+Save dashboard and export JSON for version control.
+@end itemize
+
+@node Prometheus Configuration
+@section Prometheus Configuration
+
+Prometheus is the core metrics collection engine.  This section explains its
+configuration in detail.
+
+@subsection Configuration Files
+
+@strong{Source of truth}: The standalone
+@file{infrastructure/monitoring/prometheus.yml} file is the source of
+truth.  Its content is embedded in the @code{prometheus-config}
+ConfigMap in @file{k8s-monitoring.yaml}.  When editing, update both
+files to keep them synchronized.
+
+@strong{Configuration structure}:
+@itemize
+@item
+@strong{global}: Global settings (scrape interval, evaluation interval,
+external labels).
+@item
+@strong{rule_files}: Paths to alert rule files (loaded from ConfigMap).
+@item
+@strong{alerting}: Alertmanager configuration (where to send alerts).
+@item
+@strong{scrape_configs}: List of scrape jobs (what to monitor and how).
+@end itemize
+
+@subsection Scrape Jobs
+
+Prometheus scrapes metrics from various targets via scrape jobs.  Each job
+defines:
+@itemize
+@item
+@strong{job_name}: Unique identifier for the scrape job.
+@item
+@strong{kubernetes_sd_configs}: Kubernetes service discovery configuration
+(auto-discovers targets).
+@item
+@strong{relabel_configs}: Rules for relabeling metrics (filtering, renaming).
+@end itemize
+
+@strong{Kubernetes Infrastructure Jobs}:
+@itemize
+@item
+@strong{prometheus}: Self-monitoring on @code{localhost:9090}.
+@item
+@strong{kubernetes-apiservers}: Metrics from Kubernetes API server endpoints.
+@item
+@strong{kubernetes-nodes}: Node-level metrics via Kubernetes API proxy.
+@item
+@strong{kubernetes-cadvisor}: Container metrics (CPU, memory, I/O)
+from nodes.
+@item
+@strong{kubernetes-service-endpoints}: Auto-discovery of services with
+@example
+@code{prometheus.io/scrape=true}
+@end example
+annotation.
+@end itemize
+
+@strong{ExpoScholar Component Jobs}:
+@itemize
+@item
+@strong{exposcholar-server}: Django server metrics from
+@code{exposcholar-server-service} in @code{exposcholar} namespace.
+@item
+@strong{exposcholar-mobile}: Flutter mobile app metrics from
+@code{exposcholar-mobile-service} in @code{exposcholar} namespace.
+@item
+@strong{postgresql}: PostgreSQL metrics from @code{postgresql-service} in
+@code{exposcholar} namespace.
+@item
+@strong{redis}: Redis metrics from @code{redis-service} in @code{exposcholar}
+namespace.
+@end itemize
+
+@strong{Supporting Service Jobs}:
+@itemize
+@item
+@strong{node-exporter}: System metrics (CPU, memory, disk, network) from node
+exporter endpoints.
+@item
+@strong{blackbox}: HTTP/HTTPS health checks for ExpoScholar server and mobile
+endpoints.
+@end itemize
+
+@subsubsection Scrape Intervals
+
+@strong{Global scrape interval}: 15 seconds (default).  Prometheus scrapes all
+targets every 15 seconds.
+
+@strong{Evaluation interval}: 15 seconds (default).  Prometheus evaluates
+alert rules every 15 seconds.
+
+@strong{Adjusting intervals}: Modify in @file{prometheus.yml}:
+@itemize
+@item
+@strong{Lower intervals} (5-10s): More granular metrics, higher resource usage.
+@item
+@strong{Higher intervals} (30-60s): Lower resource usage, less granular metrics.
+@end itemize
+
+@strong{Trade-offs}:
+@itemize
+@item
+Faster intervals: Better detection of short-lived issues, higher Prometheus
+resource usage, more storage required.
+@item
+Slower intervals: Lower resource usage, may miss brief spikes, less storage
+required.
+@end itemize
+
+@subsubsection External Labels
+
+Prometheus adds external labels to all metrics:
+@itemize
+@item
+@code{cluster: 'exposcholar'}: Identifies the cluster.
+@item
+@code{environment: 'production'}: Identifies the environment.
+@end itemize
+
+These labels enable:
+@itemize
+@item
+Multi-cluster monitoring: Distinguish metrics from different clusters.
+@item
+Multi-environment monitoring: Distinguish metrics from development, staging,
+production.
+@item
+Prometheus federation: Aggregate metrics from multiple Prometheus instances.
+@end itemize
+
+@subsubsection Service Discovery
+
+Prometheus uses Kubernetes service discovery to automatically find scrape
+targets.  This eliminates manual target configuration.
+
+@strong{How it works}:
+@itemize
+@item
+Prometheus queries the Kubernetes API for services, endpoints, pods, and nodes.
+@item
+Relabeling rules filter and transform discovered targets.
+@item
+Prometheus scrapes metrics from discovered targets.
+@end itemize
+
+@strong{Service annotations}: Services can be auto-discovered by adding
+annotations:
+@example
+apiVersion: v1
+kind: Service
+metadata:
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "8000"
+    prometheus.io/path: "/metrics"
+@end example
+
+@node Alertmanager Configuration
+@section Alertmanager Configuration
+
+Alertmanager routes alerts to notification channels based on severity and
+service.  This section explains its configuration in detail.
+
+@subsection Configuration Files
+
+@strong{Source of truth}: The standalone
+@file{infrastructure/monitoring/alertmanager.yml} file is the source
+of truth.  Its content is embedded in the @code{alertmanager-config}
+ConfigMap in @file{k8s-monitoring.yaml}.  When editing, update both
+files to keep them synchronized.
+
+@strong{Configuration structure}:
+@itemize
+@item
+@strong{global}: Global settings (SMTP server, from address).
+@item
+@strong{route}: Alert routing tree (how alerts are routed to receivers).
+@item
+@strong{receivers}: Notification channels (email, Slack, webhooks).
+@item
+@strong{inhibit_rules}: Rules for suppressing alerts.
+@end itemize
+
+@subsection Alert Routing
+
+Alertmanager routes alerts based on labels (severity, service, instance, etc.).
+
+@strong{Routing tree}:
+@itemize
+@item
+@strong{Critical alerts}: Routed to @code{critical-alerts} receiver (email to
+admin, Slack to #alerts-critical).
+@item
+@strong{Warning alerts}: Routed to @code{warning-alerts} receiver (email to
+devops, Slack to #alerts-warning).
+@item
+@strong{Server-specific alerts}: Routed to @code{server-alerts} receiver
+(email to server team, Slack to #server-alerts).
+@item
+@strong{Mobile-specific alerts}: Routed to @code{mobile-alerts} receiver
+(email to mobile team, Slack to #mobile-alerts).
+@item
+@strong{Default}: All other alerts go to @code{web.hook} receiver.
+@end itemize
+
+@strong{Routing configuration}:
+@example
+route:
+  group_by: ['alertname']
+  group_wait: 10s
+  group_interval: 10s
+  repeat_interval: 1h
+  receiver: 'web.hook'
+  routes:
+    - match:
+        severity: critical
+      receiver: 'critical-alerts'
+    - match:
+        severity: warning
+      receiver: 'warning-alerts'
+@end example
+
+@subsubsection Receivers
+
+Receivers define notification channels.  Configured receivers:
+@itemize
+@item
+@strong{web.hook}: Generic webhook receiver (default).
+@item
+@strong{critical-alerts}: Email + Slack for critical issues.
+@item
+@strong{warning-alerts}: Email + Slack for warnings.
+@item
+@strong{server-alerts}: Email + Slack for server-specific issues.
+@item
+@strong{mobile-alerts}: Email + Slack for mobile-specific issues.
+@end itemize
+
+@strong{Email configuration}:
+@itemize
+@item
+SMTP server: @code{localhost:587} (update in @file{alertmanager.yml}).
+@item
+SMTP authentication: Configured via @code{smtp_auth_username} and
+@code{smtp_auth_password}.
+@item
+From address: @code{alerts@@exposcholar.com}.
+@end itemize
+
+@strong{Slack configuration}:
+@itemize
+@item
+Webhook URL: Set @code{YOUR_SLACK_WEBHOOK_URL} in @file{alertmanager.yml}.
+@item
+Channels: Configured per receiver (#alerts-critical, #alerts-warning, etc.).
+@end itemize
+
+@subsubsection Inhibition Rules
+
+Inhibition rules suppress warning alerts when critical alerts are firing for
+the same service/instance.
+
+@strong{Example}:
+@example
+inhibit_rules:
+  - source_match:
+      severity: 'critical'
+    target_match:
+      severity: 'warning'
+    equal: ['alertname', 'dev', 'instance']
+@end example
+
+This prevents warning alerts from being sent when a critical alert is already
+firing for the same alert name, service, and instance.
+
+@node Alert Rules
+@section Alert Rules
+
+Alert rules define conditions that trigger alerts when metrics exceed
+thresholds or services become unavailable.
+
+@subsection Configuration Files
+
+@strong{Source of truth}: Alert rules in @file{infrastructure/monitoring/rules/exposcholar.yml}
+are embedded in the @code{prometheus-rules} ConfigMap.  Update both when
+modifying alert conditions.
+
+@strong{Alert rule structure}:
+@itemize
+@item
+@strong{groups}: Groups of related alerts.
+@item
+@strong{alert}: Alert name and condition.
+@item
+@strong{expr}: PromQL expression that evaluates to true when alert should fire.
+@item
+@strong{for}: Duration alert must be active before firing.
+@item
+@strong{labels}: Labels attached to the alert (severity, service, etc.).
+@item
+@strong{annotations}: Human-readable alert messages (summary, description).
+@end itemize
+
+@subsection Alert Groups
+
+Alert rules are organized into groups:
+
+@strong{ExpoScholar Server Alerts}:
+@itemize
+@item
+@strong{ExpoScholarBackendDown}: Server is down (critical, 1 minute).
+@item
+@strong{ExpoScholarBackendHighErrorRate}: High 5xx error rate
+(warning, 2 minutes).
+@item
+@strong{ExpoScholarBackendHighResponseTime}: 95th percentile response time > 2s
+(warning, 5 minutes).
+@item
+@strong{ExpoScholarBackendHighMemoryUsage}: Memory usage > 80% of limit
+(warning, 5 minutes).
+@item
+@strong{ExpoScholarBackendHighCPUUsage}: CPU usage > 80% (warning, 5 minutes).
+@end itemize
+
+@strong{ExpoScholar Mobile Alerts}:
+@itemize
+@item
+@strong{ExpoScholarFrontendDown}: Mobile app is down (critical, 1 minute).
+@item
+@strong{ExpoScholarFrontendHighErrorRate}: High 5xx error rate
+(warning, 2 minutes).
+@item
+@strong{ExpoScholarFrontendHighResponseTime}: 95th percentile response
+time > 1s (warning, 5 minutes).
+@end itemize
+
+@strong{Database Alerts}:
+@itemize
+@item
+@strong{PostgreSQLDown}: PostgreSQL is down (critical, 1 minute).
+@item
+@strong{PostgreSQLHighConnections}: Active connections > 80 (warning,
+5 minutes).
+@item
+@strong{PostgreSQLHighDiskUsage}: Database size > 10GB (warning, 5 minutes).
+@item
+@strong{RedisDown}: Redis is down (critical, 1 minute).
+@item
+@strong{RedisHighMemoryUsage}: Memory usage > 80% of limit (warning, 5
+minutes).
+@end itemize
+
+@strong{Kubernetes Infrastructure Alerts}:
+@itemize
+@item
+@strong{KubernetesNodeDown}: Node is down (critical, 1 minute).
+@item
+@strong{KubernetesPodCrashLooping}: Pod is crash looping (warning, 5 minutes).
+@item
+@strong{KubernetesPodNotReady}: Pod is not ready (warning, 5 minutes).
+@item
+@strong{KubernetesHighCPUUsage}: Node CPU usage > 80% (warning, 5 minutes).
+@item
+@strong{KubernetesHighMemoryUsage}: Node memory usage > 80% (warning,
+5 minutes).
+@end itemize
+
+@strong{Infrastructure Alerts}:
+@itemize
+@item
+@strong{HighDiskUsage}: Disk usage > 90% (critical, 5 minutes).
+@item
+@strong{HighNetworkLatency}: 95th percentile latency > 5s (warning, 5 minutes).
+@item
+@strong{CertificateExpiringSoon}: SSL certificate expires in < 30 days
+(warning, 1 hour).
+@end itemize
+
+@subsubsection Customizing Alert Thresholds
+
+Edit @file{rules/exposcholar.yml} to adjust alert thresholds:
+@example
+- alert: ExpoScholarBackendHighErrorRate
+  expr: rate(http_requests_total
+              @{job="exposcholar-server",
+                status=~"5.."@}[5m]) > 0.05
+  # Changed from 0.1 to 0.05 for more sensitive alerting
+  for: 2m
+  labels:
+    severity: warning
+    service: exposcholar-server
+  annotations:
+    summary: "High error rate on ExpoScholar server"
+    description: "Error rate is @{@{ $value @}@} errors per second"
+@end example
+
+After editing, update the ConfigMap in @file{k8s-monitoring.yaml} and apply:
+@example
+kubectl apply -f infrastructure/monitoring/k8s-monitoring.yaml
+kubectl rollout restart deployment/prometheus -n monitoring
+@end example
+
+@node Grafana Configuration
+@section Grafana Configuration
+
+Grafana provides dashboards for visualizing metrics with charts, graphs, and
+tables.
+
+@subsection Pre-built Dashboards
+
+Pre-built dashboards in @file{infrastructure/monitoring/grafana-dashboards/}:
+@itemize
+@item
+@strong{exposcholar-overview.json}: ExpoScholar overview dashboard showing
+key metrics at a glance, including request rates, error rates, response times,
+and resource utilization.
+@end itemize
+
+@strong{Dashboard features}:
+@itemize
+@item
+Request metrics: Total requests, requests per second, error rates.
+@item
+Response times: P50, P95, P99 latency percentiles.
+@item
+Resource utilization: CPU, memory usage for server and mobile.
+@item
+Database metrics: Connection counts, query performance, disk usage.
+@item
+Redis metrics: Memory usage, hit rates, command statistics.
+@item
+Kubernetes metrics: Pod status, node utilization, cluster health.
+@end itemize
+
+@subsubsection Creating Custom Dashboards
+
+@strong{Step 1: Access Grafana UI}: Port-forward Grafana service:
+@example
+kubectl port-forward svc/grafana -n monitoring 3000:3000
+# Open http://localhost:3000
+@end example
+
+@strong{Step 2: Create new dashboard}:
+@itemize
+@item
+Navigate to Dashboards → New Dashboard.
+@item
+Click "Add visualization" to add panels.
+@end itemize
+
+@strong{Step 3: Add panels with Prometheus queries}:
+@itemize
+@item
+Select Prometheus as data source.
+@item
+Enter PromQL query (e.g., @code{rate(http_requests_total[5m])}).
+@item
+Configure visualization type (graph, table, stat, etc.).
+@item
+Set panel title and description.
+@end itemize
+
+@strong{Step 4: Export dashboard JSON}:
+@itemize
+@item
+Click dashboard settings (gear icon).
+@item
+Click "JSON Model".
+@item
+Copy JSON and save to @file{grafana-dashboards/} for version control.
+@end itemize
+
+@subsubsection Data Sources
+
+Grafana is configured to query Prometheus for metrics.  The Prometheus data
+source is pre-configured with URL @code{http://prometheus:9090} (internal
+cluster DNS).
+
+@strong{Verifying data source}:
+@itemize
+@item
+Navigate to Configuration → Data Sources.
+@item
+Click on Prometheus data source.
+@item
+Click "Save & Test" - should show "Data source is working".
+@end itemize
+
+@node Configuration Management
+@section Configuration Management
+
+The standalone configuration files
+@example
+@file{prometheus.yml},
+@file{alertmanager.yml},
+@file{rules/exposcholar.yml}
+@end example
+are the source of truth.  When editing these files, you must update
+the corresponding ConfigMap sections in @file{k8s-monitoring.yaml} to
+keep them synchronized.
+
+@subsection Update Workflow
+
+@strong{Method 1: Update via k8s-monitoring.yaml (Recommended for
+version control)}:
+@enumerate
+@item
+Edit the standalone config file (e.g., @file{prometheus.yml}).
+@item
+Update the corresponding ConfigMap section in @file{k8s-monitoring.yaml} to
+match the standalone file content.
+@item
+Apply the updated manifest:
+@example
+kubectl apply -f infrastructure/monitoring/k8s-monitoring.yaml
+kubectl rollout restart deployment/prometheus -n monitoring
+@end example
+@end enumerate
+
+@strong{Method 2: Quick update via kubectl (For rapid testing)}:
+@example
+# Update Prometheus config
+kubectl create configmap prometheus-config \
+  --from-file=prometheus.yml \
+  -n monitoring \
+  --dry-run=client -o yaml | kubectl apply -f -
+kubectl rollout restart deployment/prometheus -n monitoring
+
+# Update Alertmanager config
+kubectl create configmap alertmanager-config \
+  --from-file=alertmanager.yml \
+  -n monitoring \
+  --dry-run=client -o yaml | kubectl apply -f -
+kubectl rollout restart deployment/alertmanager -n monitoring
+
+# Update Prometheus rules
+kubectl create configmap prometheus-rules \
+  --from-file=rules/exposcholar.yml \
+  -n monitoring \
+  --dry-run=client -o yaml | kubectl apply -f -
+kubectl rollout restart deployment/prometheus -n monitoring
+@end example
+
+@strong{Note}: Method 2 updates the ConfigMap directly but does not update
+@file{k8s-monitoring.yaml}.  For consistency, always sync
+@file{k8s-monitoring.yaml} after using Method 2.
+
+@node Monitoring Operational Procedures
+@section Operational Procedures
+
+Common operational tasks for managing the monitoring stack.
+
+@subsection Reloading Prometheus Configuration
+
+Prometheus supports configuration reload via API (when
+@code{--web.enable-lifecycle} is enabled):
+@example
+# Reload configuration
+curl -X POST http://localhost:9090/-/reload
+
+# Or via kubectl
+kubectl exec -n monitoring deployment/prometheus -- \
+  wget -qO- --post-data="" http://localhost:9090/-/reload
+@end example
+
+@strong{Note}: Configuration changes that require a full restart
+(e.g., storage settings) still require pod restart:
+@example
+kubectl rollout restart deployment/prometheus -n monitoring
+@end example
+
+@subsubsection Testing Alerts
+
+@strong{Trigger test alert}:
+@example
+# Create a test alert rule that always fires
+# (Add to rules/exposcholar.yml temporarily)
+- alert: TestAlert
+  expr: vector(1)
+  for: 1m
+  labels:
+    severity: warning
+  annotations:
+    summary: "Test alert"
+
+# Update ConfigMap and reload
+kubectl apply -f infrastructure/monitoring/k8s-monitoring.yaml
+kubectl rollout restart deployment/prometheus -n monitoring
+
+# Check Alertmanager for received alerts
+kubectl port-forward svc/alertmanager -n monitoring 9093:9093
+# Open http://localhost:9093 to view alerts
+@end example
+
+@subsubsection Viewing Metrics
+
+@strong{PromQL queries} (in Prometheus UI):
+@example
+# Request rate
+rate(http_requests_total@{job="exposcholar-server"@}[5m])
+
+# Error rate
+rate(http_requests_total@{job="exposcholar-server",status=~"5.."@}[5m])
+
+# Response time (95th percentile)
+histogram_quantile(0.95, \
+  rate(
+    http_request_duration_seconds_bucket@{
+      job="exposcholar-server"@}[5m]
+  )
+)
+
+# Memory usage
+container_memory_usage_bytes@{job="exposcholar-server"@} / \
+  container_spec_memory_limit_bytes@{job="exposcholar-server"@}
+@end example
+
+@subsubsection Backup and Restore
+
+@strong{Backup Prometheus data}:
+@example
+# Prometheus data is stored in emptyDir volume (ephemeral)
+# For persistent storage, configure PersistentVolume in deployment
+# Backup current data:
+kubectl exec -n monitoring deployment/prometheus -- \
+  tar czf - /prometheus/ | \
+  gzip > prometheus-backup-$(date +%Y%m%d).tar.gz
+@end example
+
+@strong{Restore Prometheus data}:
+@example
+# Extract and copy to pod
+gunzip prometheus-backup-YYYYMMDD.tar.gz
+kubectl cp prometheus-backup-YYYYMMDD.tar \
+  monitoring/prometheus-pod:/prometheus/restore.tar
+kubectl exec -n monitoring deployment/prometheus -- \
+  tar xzf /prometheus/restore.tar -C /prometheus/
+@end example
+
+@node Monitoring Troubleshooting
+@section Troubleshooting
+
+This section covers common monitoring issues and their solutions.
+
+@subsection Prometheus Not Scraping Targets
+
+@strong{Symptoms}: Targets show as "DOWN" in Prometheus UI.
+
+@strong{Diagnosis}:
+@example
+# Check Prometheus targets
+kubectl port-forward svc/prometheus -n monitoring 9090:9090
+# Open http://localhost:9090/targets
+
+# Check Prometheus logs
+kubectl logs -n monitoring deployment/prometheus
+
+# Verify targets are accessible
+kubectl get endpoints -n exposcholar
+kubectl exec -n monitoring deployment/prometheus -- \
+  wget -O- \
+    http://exposcholar-server-service.exposcholar
+    .svc.cluster.local:8000/metrics
+@end example
+
+@strong{Solutions}:
+@itemize
+@item
+@strong{Service annotations missing}: Services must have
+@code{prometheus.io/scrape: "true"} annotation.  Add annotation to service
+manifests.
+@item
+@strong{RBAC permissions}: Verify Prometheus ServiceAccount has necessary
+permissions.  Check ClusterRole and ClusterRoleBinding.
+@item
+@strong{Network connectivity}: Ensure Prometheus can reach targets.  Check
+network policies and service endpoints.
+@item
+@strong{Metrics endpoint not exposed}: Verify services expose @code{/metrics}
+endpoint on the correct port.
+@end itemize
+
+@subsubsection Alerts Not Firing
+
+@strong{Symptoms}: Conditions are met but alerts don't appear.
+
+@strong{Diagnosis}:
+@example
+# Verify alert rules are loaded
+kubectl port-forward svc/prometheus -n monitoring 9090:9090
+# Open http://localhost:9090/rules
+
+# Review rule syntax
+promtool check rules infrastructure/monitoring/rules/exposcholar.yml
+
+# Check Prometheus logs
+kubectl logs -n monitoring deployment/prometheus | grep -i alert
+@end example
+
+@strong{Solutions}:
+@itemize
+@item
+@strong{Alert rules not loaded}: Verify ConfigMap is mounted correctly and
+Prometheus can read rule files.  Check Prometheus logs for rule loading errors.
+@item
+@strong{Invalid rule syntax}: Use @code{promtool check rules} to validate rule
+syntax.  Fix any syntax errors.
+@item
+@strong{Metric names don't match}: Ensure alert expressions match actual
+metric names.  Check available metrics in Prometheus UI.
+@item
+@strong{Alertmanager connectivity}: Verify Prometheus can reach Alertmanager.
+Check Alertmanager service and Prometheus configuration.
+@end itemize
+
+@subsubsection Alertmanager Not Sending Notifications
+
+@strong{Symptoms}: Alerts appear in Alertmanager but no emails/Slack messages.
+
+@strong{Diagnosis}:
+@example
+# Check Alertmanager logs
+kubectl logs -n monitoring deployment/alertmanager
+
+# Test SMTP connection (if using email)
+kubectl exec -n monitoring deployment/alertmanager -- \
+  telnet smtp.example.com 587
+
+# Check Alertmanager UI
+kubectl port-forward svc/alertmanager -n monitoring 9093:9093
+# Open http://localhost:9093
+@end example
+
+@strong{Solutions}:
+@itemize
+@item
+@strong{SMTP configuration}: Verify SMTP server, port, and authentication
+credentials in @file{alertmanager.yml}.  Test SMTP connection manually.
+@item
+@strong{Slack webhook URL}: Ensure webhook URL is valid and not expired.  Test
+webhook URL manually.
+@item
+@strong{Routing rules}: Verify alert labels match route matchers in
+@file{alertmanager.yml}.  Check Alertmanager UI for routing decisions.
+@item
+@strong{Receiver configuration}: Verify receiver configuration (email
+addresses, Slack channels) is correct.
+@end itemize
+
+@subsubsection Grafana Cannot Query Prometheus
+
+@strong{Symptoms}: Grafana shows "Data source error" or no data.
+
+@strong{Diagnosis}:
+@example
+# Verify Prometheus data source URL in Grafana settings
+# Configuration → Data Sources → Prometheus
+
+# Test Prometheus API
+kubectl exec -n monitoring deployment/grafana -- \
+  wget -qO- \
+    http://prometheus.monitoring.svc.cluster.local:9090/
+    api/v1/query?query=up
+
+# Check Grafana logs
+kubectl logs -n monitoring deployment/grafana
+@end example
+
+@strong{Solutions}:
+@itemize
+@item
+@strong{Data source URL incorrect}: Verify Prometheus data source URL is set to
+@code{http://prometheus:9090} (internal cluster DNS).
+@item
+@strong{Network connectivity}: Ensure Grafana can reach Prometheus service.
+Test connectivity from Grafana pod.
+@item
+@strong{Prometheus not running}: Verify Prometheus is running and accessible.
+Check pod status and logs.
+@end itemize
+
+@subsubsection High Resource Usage
+
+@strong{Symptoms}: Monitoring stack consumes excessive CPU/memory.
+
+@strong{Diagnosis}:
+@example
+# Check resource usage
+kubectl top pods -n monitoring
+
+# Check Prometheus storage size
+kubectl exec -n monitoring deployment/prometheus -- \
+  du -sh /prometheus/
+@end example
+
+@strong{Solutions}:
+@itemize
+@item
+@strong{Reduce scrape interval}: Increase @code{scrape_interval} in
+@file{prometheus.yml} to reduce collection frequency.
+@item
+@strong{Limit metrics retention}: Adjust @code{--storage.tsdb.retention.time}
+in deployment to reduce storage requirements.
+@item
+@strong{Reduce number of targets}: Remove unnecessary scrape jobs from
+@file{prometheus.yml}.
+@item
+@strong{Increase resource limits}: Adjust CPU/memory limits in deployment
+manifests.
+@item
+@strong{Use recording rules}: Pre-compute expensive queries to reduce load.
+@end itemize
+
+@node Monitoring Best Practices
+@section Best Practices
+
+Follow these best practices for effective monitoring.
+
+@subsection Metrics Collection
+
+@itemize
+@item
+@strong{Label cardinality}: Avoid high-cardinality labels (e.g., user IDs) that
+cause metric explosion.  Use low-cardinality labels (service, environment,
+instance).
+@item
+@strong{Recording rules}: Use recording rules for frequently queried
+expressions to improve performance and reduce load.
+@item
+@strong{Metric naming}: Follow Prometheus naming conventions (@code{snake_case},
+units in suffix, e.g., @code{http_requests_total}, @code{memory_usage_bytes}).
+@item
+@strong{Scrape intervals}: Balance granularity with resource usage (15-30s is
+typical).  Don't scrape too frequently unless necessary.
+@end itemize
+
+@subsubsection Alerting
+
+@itemize
+@item
+@strong{Alert fatigue}: Avoid too many alerts; focus on actionable conditions.
+Only alert on issues that require human intervention.
+@item
+@strong{Alert grouping}: Use Alertmanager grouping to reduce notification spam.
+Group related alerts together.
+@item
+@strong{Runbooks}: Document alert response procedures for each alert.  Include
+steps to diagnose and resolve issues.
+@item
+@strong{Testing}: Regularly test alerting to ensure notifications work.  Use
+test alerts to verify email and Slack integration.
+@item
+@strong{Threshold tuning}: Adjust thresholds based on actual behavior, not
+arbitrary values.  Monitor alert firing frequency and adjust accordingly.
+@end itemize
+
+@subsubsection Dashboard Design
+
+@itemize
+@item
+@strong{Key metrics first}: Place most important metrics at the top of
+dashboards.  Organize panels by importance and logical grouping.
+@item
+@strong{Consistent units}: Use consistent time ranges and units across panels.
+Standardize on seconds, bytes, percentages, etc.
+@item
+@strong{Color coding}: Use consistent colors (red=critical, yellow=warning,
+green=ok) across all dashboards.
+@item
+@strong{Annotations}: Add annotations for deployments and incidents to provide
+context for metric changes.
+@item
+@strong{Refresh intervals}: Set appropriate auto-refresh intervals (30s-5m)
+based on scrape interval and dashboard purpose.
+@end itemize
+

@@ -1,0 +1,2340 @@
+@node Infrastructure as Code
+@chapter Infrastructure as Code
+
+Infrastructure as Code (IaC) defines infrastructure using code, enabling version
+control, automation, and reproducibility.  ExpoScholar uses Terraform to
+provision AWS infrastructure.  This chapter provides comprehensive documentation
+for deploying, managing, and troubleshooting the Terraform infrastructure.
+
+@strong{Scope of Terraform Usage}: ExpoScholar currently uses Terraform in a
+limited scope to provision AWS foundational infrastructure, including VPC,
+networking, RDS PostgreSQL database, ElastiCache Redis, S3 buckets, CloudFront
+CDN, and security groups.  Kubernetes cluster creation, application
+deployments, monitoring stack, security policies, and backup CronJobs are
+currently deployed manually using @code{kubectl} commands.  For a detailed plan
+on extending Terraform to orchestrate the complete infrastructure stack
+(including Kubernetes deployments and all supporting components), see
+@ref{Terraform Full Automation Plan}.
+
+@menu
+* Infrastructure IaC Prerequisites::
+* Terraform::
+* Terraform Workflow::
+* Variables::
+* AWS Resources::
+* Terraform State Management::
+* Infrastructure IaC Operational Procedures::
+* Infrastructure IaC Deployment Workflow::
+* Infrastructure IaC Troubleshooting::
+* Infrastructure IaC Best Practices::
+@end menu
+
+@node Infrastructure IaC Prerequisites
+@section Prerequisites
+
+Before deploying infrastructure with Terraform, ensure all prerequisites are
+met.  Each prerequisite is explained in detail below.
+
+@subsection Terraform Installation
+
+@strong{Terraform version 1.0+ installed}.
+
+Terraform must be installed on your local machine or CI/CD system.  The
+configuration requires Terraform 1.0 or later.
+
+@strong{Installing Terraform}:
+@example
+# On GNU/Linux (using package manager)
+sudo apt-get update && sudo apt-get install terraform
+
+# Or download from HashiCorp
+wget https://releases.hashicorp.com/terraform/1.6.0/\
+             terraform_1.6.0_linux_amd64.zip
+unzip terraform_1.6.0_linux_amd64.zip
+sudo mv terraform /usr/local/bin/
+
+# Verify installation
+terraform version
+@end example
+
+@strong{Verifying Terraform installation}:
+@example
+terraform version
+@end example
+
+Expected output: @code{Terraform v1.x.x}
+
+@subsection AWS Account and Credentials
+
+@strong{AWS account with appropriate service quotas and IAM permissions}.
+
+Terraform requires AWS credentials to provision resources.  The AWS account
+must have sufficient service quotas and the IAM user/role must have
+permissions to create the required resources.
+
+@strong{Required IAM permissions}: The IAM user or role must have permissions
+to create and manage:
+@itemize
+@item
+VPC and networking resources (VPC, subnets, route tables, internet gateways,
+NAT gateways).
+
+@item
+EC2 instances and ECS clusters.
+
+@item
+RDS databases.
+
+@item
+ElastiCache clusters.
+
+@item
+S3 buckets and CloudFront distributions.
+
+@item
+IAM roles and policies.
+
+@item
+Security groups and network ACLs.
+@end itemize
+
+@strong{Configuring AWS credentials}: AWS credentials can be configured via:
+@itemize
+@item
+Environment variables: @code{AWS_ACCESS_KEY_ID} and
+@code{AWS_SECRET_ACCESS_KEY}.
+
+@item
+AWS credentials file: @file{~/.aws/credentials}.
+
+@item
+IAM role (when running on EC2).
+
+@item
+AWS SSO (Single Sign-On).
+@end itemize
+
+@strong{Verifying AWS credentials}:
+@example
+# Test AWS credentials
+aws sts get-caller-identity
+
+# Verify region
+aws configure get region
+@end example
+
+@strong{Setting AWS region}:
+@example
+# Set default region
+export AWS_DEFAULT_REGION=us-west-2
+
+# Or configure in AWS CLI
+aws configure set region us-west-2
+@end example
+
+@subsection AWS Service Quotas
+
+@strong{Sufficient AWS service quotas for resource creation}.
+
+AWS enforces service quotas (formerly limits) on various resources.  Ensure
+your account has sufficient quotas for:
+@itemize
+@item
+VPCs per region (default: 5).
+
+@item
+Subnets per VPC (default: 200).
+
+@item
+EC2 instances (varies by instance type).
+
+@item
+RDS instances (default: 40).
+
+@item
+ElastiCache clusters (default: 50).
+
+@item
+S3 buckets (default: 100 per account).
+
+@item
+CloudFront distributions (default: 200).
+@end itemize
+
+@strong{Checking service quotas}:
+@example
+# Check EC2 instance quota
+aws service-quotas get-service-quota \
+  --service-code ec2 \
+  --quota-code L-0263D0A3
+
+# Check VPC quota
+aws service-quotas get-service-quota \
+  --service-code vpc \
+  --quota-code L-F678F1CE
+@end example
+
+@strong{Requesting quota increases}: If quotas are insufficient, request
+increases via AWS Service Quotas console or CLI:
+@example
+aws service-quotas request-service-quota-increase \
+  --service-code ec2 \
+  --quota-code L-0263D0A3 \
+  --desired-value 20
+@end example
+
+@subsection Git and Version Control
+
+@strong{Git installed and repository cloned}.
+
+Terraform configurations should be version-controlled in Git.  Ensure Git is
+installed and the repository is cloned.
+
+@strong{Verifying Git installation}:
+@example
+git --version
+@end example
+
+@node Terraform
+@section Terraform
+
+ExpoScholar uses Terraform to provision AWS infrastructure declaratively.  This
+section explains Terraform concepts and configuration structure, which you
+should understand before deploying infrastructure.
+
+@strong{What is Terraform?}  Terraform is a tool for building, changing, and
+versioning infrastructure safely and efficiently.  It supports multiple cloud
+providers (AWS, GCP, Azure) and on-premises systems.  Terraform uses a
+declarative language (HCL - HashiCorp Configuration Language) to describe
+desired infrastructure state, then plans and applies changes to match that
+state.
+
+@subsection Terraform Concepts
+
+Understanding these concepts will help you work with Terraform effectively:
+
+@strong{Declarative configuration}: Terraform uses declarative syntax to
+describe the desired state of infrastructure, not the steps to achieve it.
+Terraform determines the necessary changes automatically.  You describe
+@emph{what} you want, not @emph{how} to create it.
+
+@strong{State management}: Terraform maintains a state file that tracks the
+current state of managed resources.  This state is used to plan changes and
+detect drift (when actual resources differ from state).  State enables
+Terraform to know what already exists and what needs to be created or modified.
+
+@strong{Providers}: Providers are plugins that Terraform uses to interact with
+cloud platforms and services.  ExpoScholar uses the AWS provider to manage AWS
+resources.  Providers translate Terraform configuration into API calls to the
+cloud platform.
+
+@strong{Resources}: Resources are the infrastructure components Terraform
+manages (VPCs, instances, databases, etc.).  Each resource has a type (e.g.,
+@code{aws_vpc}, @code{aws_db_instance}) and configuration.  Resources are
+declared in @file{.tf} files.
+
+@strong{Modules}: Modules are reusable Terraform configurations that can be
+called multiple times.  They enable code reuse and organization.  ExpoScholar's
+configuration could be organized into modules (e.g., networking module, database
+module), but currently uses a flat structure for simplicity.
+
+@strong{Variables}: Variables allow customization without modifying core
+configuration.  They can be set via command line, files, or environment
+variables.  Variables enable the same configuration to be used for multiple
+environments with different values.
+
+@strong{Outputs}: Outputs expose important resource information (IDs,
+endpoints, DNS names) for use by other configurations or external systems.
+Outputs are defined in @file{outputs.tf} and can be viewed with @code{terraform
+output}.
+
+@strong{Data sources}: Data sources allow Terraform to fetch information about
+existing resources that are not managed by Terraform.  They enable you to
+reference external resources (e.g., existing VPCs, AMIs, secrets from AWS
+Secrets Manager) in your configuration.  Data sources are read-only and do not
+create or modify resources.  They are declared using @code{data} blocks and
+can be referenced using @code{data.<data_source_type>.<name>.<attribute>}.
+
+@subsection Terraform Configuration Files
+
+ExpoScholar's Terraform configuration consists of several files in
+@example
+@file{infrastructure/terraform/}.
+@end example
+Understanding this structure helps you
+navigate and modify the configuration:
+
+@strong{main.tf}: Core resource definitions including VPC, subnets, compute
+instances, RDS, ElastiCache, S3 buckets, CloudFront, and security groups.
+This is the primary file containing infrastructure definitions.  All AWS
+resources are declared here using @code{resource} blocks.
+
+@strong{variables.tf}: Input variable definitions with type hints, descriptions,
+and default values.  Variables allow customization without modifying core
+configuration.  Each variable declaration includes its type, description, and
+optional default value.
+
+@strong{outputs.tf}: Output values that expose important resource information
+(VPC IDs, database endpoints, load balancer DNS names, etc.) for use by other
+configurations or external systems.  Outputs are defined using @code{output}
+blocks and reference resource attributes.
+
+@strong{providers.tf}: Provider configuration specifying AWS provider version
+requirements and authentication settings.  May also include backend
+configuration for remote state.  The provider block configures how Terraform
+connects to AWS.
+
+@strong{terraform.tfvars} (git-ignored): Environment-specific variable values.
+Create separate @file{.tfvars} files for each environment (e.g.,
+@file{dev.tfvars}, @file{prod.tfvars}).  This file should never be committed
+to Git if it contains sensitive values like passwords.
+
+@strong{Understanding the structure}: When you run @code{terraform apply},
+Terraform reads all @file{.tf} files in the directory, evaluates variables,
+and creates resources in dependency order.  The configuration files define
+@emph{what} infrastructure should exist, and Terraform figures out @emph{how}
+to create it.
+
+@node Terraform Workflow
+@section Terraform Workflow
+
+This section covers the standard Terraform workflow commands (init, plan,
+apply, destroy) that you'll use throughout the deployment process.
+Understanding these commands is essential before deploying infrastructure.
+
+@subsection Standard Workflow
+
+The standard Terraform workflow consists of three main commands:
+
+@enumerate
+@item
+@strong{terraform init}: Initializes Terraform, downloads providers and
+modules, and configures the backend.
+
+@item
+@strong{terraform plan}: Generates an execution plan showing what changes will
+be made.
+
+@item
+@strong{terraform apply}: Applies the changes to create, modify, or destroy
+resources.
+@end enumerate
+
+@subsection Initialization
+
+@strong{Purpose}: Download providers and modules, configure backend.
+
+@strong{Command}:
+@example
+terraform init
+@end example
+
+@strong{What it does}:
+@itemize
+@item
+Downloads required providers (AWS provider).
+
+@item
+Downloads required modules (if any).
+
+@item
+Configures backend (local or remote state).
+
+@item
+Creates @file{.terraform/} directory with provider binaries.
+@end itemize
+
+@strong{When to run}: Run @code{terraform init}:
+@itemize
+@item
+After cloning the repository.
+
+@item
+After adding new providers or modules.
+
+@item
+After changing backend configuration.
+
+@item
+When @file{.terraform/} directory is missing or corrupted.
+@end itemize
+
+@subsection Planning
+
+@strong{Purpose}: Preview changes before applying them.
+
+@strong{Command}:
+@example
+terraform plan
+@end example
+
+Or with variable file:
+@example
+terraform plan -var-file=terraform.tfvars
+@end example
+
+@strong{What it does}:
+@itemize
+@item
+Reads configuration files.
+
+@item
+Compares current state with desired state.
+
+@item
+Generates execution plan showing:
+@itemize
+@item
+Resources to be created (@code{+}).
+
+@item
+Resources to be modified (@code{~}).
+
+@item
+Resources to be destroyed (@code{-}).
+
+@item
+No changes (@code{no-op}).
+@end itemize
+@end itemize
+
+@strong{Saving plan to file}:
+@example
+terraform plan -out=tfplan
+@end example
+
+This saves the plan for later application or review.
+
+@subsection Applying Changes
+
+@strong{Purpose}: Create, modify, or destroy resources to match the desired
+state.
+
+@strong{Command}:
+@example
+terraform apply
+@end example
+
+Or with saved plan:
+@example
+terraform apply tfplan
+@end example
+
+@strong{What it does}:
+@itemize
+@item
+Shows the execution plan.
+
+@item
+Prompts for confirmation (unless @code{-auto-approve} flag is used).
+
+@item
+Creates, modifies, or destroys resources in dependency order.
+
+@item
+Updates state file with new resource information.
+
+@item
+Shows outputs after completion.
+@end itemize
+
+@strong{Auto-approve} (use with caution):
+@example
+terraform apply -auto-approve
+@end example
+
+This skips the confirmation prompt.  Use only in automated environments or
+after careful review.
+
+@subsection Destroying Infrastructure
+
+@strong{Purpose}: Remove all resources managed by Terraform.
+
+@strong{Warning}: This permanently deletes all resources!  Use with extreme
+caution.
+
+@strong{Command}:
+@example
+# Review what will be destroyed
+terraform plan -destroy
+
+# Destroy infrastructure
+terraform destroy
+@end example
+
+@strong{What it does}:
+@itemize
+@item
+Shows execution plan for destruction.
+
+@item
+Prompts for confirmation.
+
+@item
+Destroys resources in reverse dependency order.
+
+@item
+Updates state file (resources are removed from state).
+@end itemize
+
+@strong{Important}: Some resources (S3 buckets with versioning, RDS with final
+snapshots) may require manual cleanup after destroy.
+
+@node Variables
+@section Variables
+
+Terraform variables customize infrastructure without modifying core
+configuration.  Variables allow the same configuration to be used for
+multiple environments (development, staging, production) with different values.
+
+@subsection Variable Types
+
+@strong{String}: Text values (e.g., @code{environment = "production"}).
+
+@strong{Number}: Numeric values (e.g., @code{db_allocated_storage = 100}).
+
+@strong{Bool}: Boolean values (e.g., @code{db_multi_az = true}).
+
+@strong{List}: Ordered collections (e.g., @code{public_cidrs
+=["10.0.1.0/24", "10.0.2.0/24"]}).
+
+@strong{Map}: Key-value pairs (e.g., @code{tags = @{Environment =
+"production"@}}).
+
+@strong{Object}: Complex structures with multiple attributes.
+
+@strong{Sensitive}: Variables marked as sensitive are not displayed in plan
+output (e.g., passwords).
+
+@subsection Variable Definition
+
+Variables are defined in @file{infrastructure/terraform/variables.tf}:
+
+@example
+variable "aws_region" @{
+  description = "AWS region"
+  type        = string
+  default     = "us-west-2"
+@}
+
+variable "db_password" @{
+  description = "Database password"
+  type        = string
+  sensitive   = true
+@}
+@end example
+
+@subsection Setting Variables
+
+Variables can be set via multiple methods:
+
+@strong{Command line}:
+@example
+terraform apply -var="aws_region=us-east-1" -var="db_password=secret"
+@end example
+
+@strong{Variable files}:
+@example
+# Create terraform.tfvars (git-ignored)
+environment = "production"
+aws_region  = "us-west-2"
+db_password = "secret-password"
+
+# Apply with variable file
+terraform apply -var-file=terraform.tfvars
+@end example
+
+@strong{Environment variables}:
+@example
+export TF_VAR_aws_region=us-west-2
+export TF_VAR_db_password=secret-password
+terraform apply
+@end example
+
+@strong{Precedence}: Command line > Variable files > Environment variables >
+Default values.
+
+@subsection Common Variables
+
+@strong{Environment configuration}:
+@itemize
+@item
+@code{environment}: Environment name (development, staging, production).
+
+@item
+@code{aws_region}: AWS region to deploy resources.
+
+@item
+@code{project_name}: Project name for resource naming and tagging.
+@end itemize
+
+@strong{VPC configuration}:
+@itemize
+@item
+@code{vpc_cidr}: IP address range for VPC (e.g., @code{10.0.0.0/16}).
+
+@item
+@code{public_subnet_cidrs}: IP ranges for public subnets.
+
+@item
+@code{private_subnet_cidrs}: IP ranges for private subnets.
+@end itemize
+
+@strong{Database configuration}:
+@itemize
+@item
+@code{db_instance_class}: RDS instance type (e.g., @code{db.r5.large}).
+
+@item
+@code{db_allocated_storage}: Initial storage in GB.
+
+@item
+@code{db_multi_az}: Enable multi-AZ deployment.
+
+@item
+@code{db_backup_retention_period}: Backup retention in days.
+
+@item
+@code{db_password}: Database password (sensitive).
+@end itemize
+
+@strong{Compute configuration}:
+@itemize
+@item
+@code{instance_type}: EC2 instance type (e.g., @code{t3.large}).
+
+@item
+@code{min_size}: Minimum instances in auto-scaling group.
+
+@item
+@code{max_size}: Maximum instances in auto-scaling group.
+
+@item
+@code{desired_capacity}: Desired instances.
+@end itemize
+
+@node AWS Resources
+@section AWS Resources
+
+Before deploying infrastructure, it's important to understand what AWS
+resources will be created.  This section provides a comprehensive overview of
+all resources that Terraform will provision, organized by category.  Reviewing
+this section helps you understand the infrastructure architecture and make
+informed decisions about configuration values.
+
+The Terraform configuration (@file{infrastructure/terraform/main.tf}) creates a
+complete AWS infrastructure stack for ExpoScholar.
+
+@subsection Networking Resources
+
+@subsubsection VPC
+
+@strong{Resource}: @code{aws_vpc.main}
+@strong{Purpose}: Virtual Private Cloud for network isolation.  Defines IP
+address ranges (CIDR blocks) and network topology.
+
+@strong{Configuration}:
+@itemize
+@item
+CIDR block: Configurable via @code{vpc_cidr} variable (default:
+@code{10.0.0.0/16}).
+
+@item
+DNS hostnames: Enabled for internal DNS resolution.
+
+@item
+DNS support: Enabled for DNS queries.
+
+@item
+Tags: Includes project name and environment tags.
+@end itemize
+
+@subsubsection Subnets
+
+@strong{Public subnets}: @code{aws_subnet.public}
+@itemize
+@item
+Purpose: Internet-facing subnets for load balancers and NAT gateways.
+
+@item
+Configuration: One subnet per availability zone for high availability.
+
+@item
+CIDR blocks: Configurable via @code{public_subnet_cidrs} variable.
+
+@item
+Public IP assignment: Enabled (@code{map_public_ip_on_launch = true}).
+@end itemize
+
+@strong{Private subnets}: @code{aws_subnet.private}
+@itemize
+@item
+Purpose: Internal subnets for application instances and databases.
+
+@item
+Configuration: One subnet per availability zone for high availability.
+
+@item
+CIDR blocks: Configurable via @code{private_subnet_cidrs} variable.
+
+@item
+Public IP assignment: Disabled (instances in private subnets don't get public
+IPs).
+@end itemize
+
+@subsubsection Internet Gateway
+
+@strong{Resource}: @code{aws_internet_gateway.main}
+@strong{Purpose}: Enables internet access for public subnets.  Allows
+resources in public subnets to communicate with the internet.
+
+@subsubsection NAT Gateways
+
+@strong{Resource}: @code{aws_nat_gateway.main} (if configured)
+@strong{Purpose}: Enable outbound internet access for private subnets
+(required for downloading packages, accessing external APIs).  One NAT gateway
+per availability zone for high availability.
+
+@strong{Cost consideration}: NAT gateways incur hourly charges and data
+transfer costs.  Consider using NAT instances for cost savings in
+non-production environments.
+
+@subsubsection Route Tables
+
+@strong{Public route table}: @code{aws_route_table.public}
+@itemize
+@item
+Purpose: Routes traffic from public subnets to internet gateway.
+
+@item
+Default route: @code{0.0.0.0/0} -> Internet Gateway.
+@end itemize
+
+@strong{Private route table}: @code{aws_route_table.private} (if configured)
+@itemize
+@item
+Purpose: Routes traffic from private subnets to NAT gateways.
+
+@item
+Default route: @code{0.0.0.0/0} -> NAT Gateway.
+@end itemize
+
+@subsection Compute Resources
+
+@subsubsection EC2 Instances
+
+@strong{Resource}: @code{aws_instance.app} (if using EC2 directly)
+@strong{Purpose}: Virtual servers for running applications.
+
+@strong{Configuration}:
+@itemize
+@item
+Instance type: Configurable via @code{instance_type} variable (default:
+@code{t3.medium}).
+
+@item
+AMI: Uses latest Amazon Linux 2 or custom AMI.
+
+@item
+Subnet: Deployed in private subnets for security.
+
+@item
+Security group: Attached to application security group.
+
+@item
+User data: Bootstrap script for application installation.
+@end itemize
+
+@subsubsection Auto Scaling Group
+
+@strong{Resource}: @code{aws_autoscaling_group.app} (if configured)
+@strong{Purpose}: Automatically scales instances based on load.
+
+@strong{Configuration}:
+@itemize
+@item
+Min size: Configurable via @code{min_size} variable (default: 1).
+
+@item
+Max size: Configurable via @code{max_size} variable (default: 3).
+
+@item
+Desired capacity: Configurable via @code{desired_capacity} variable
+(default: 2).
+
+@item
+Scaling policies: CPU-based or custom metric-based scaling.
+@end itemize
+
+@subsubsection Application Load Balancer (ALB)
+
+@strong{Resource}: @code{aws_lb.main}
+@strong{Purpose}: Distributes traffic across multiple servers, provides SSL
+termination, and performs health checks.
+
+@strong{Configuration}:
+@itemize
+@item
+Type: Application Load Balancer (Layer 7).
+
+@item
+Subnets: Deployed in public subnets across multiple availability zones.
+
+@item
+Security group: Allows HTTP (80) and HTTPS (443) from internet.
+
+@item
+Health checks: Configured for application health endpoint.
+
+@item
+SSL/TLS: Supports HTTPS with ACM certificates.
+@end itemize
+
+@subsection Database Resources
+
+@subsubsection RDS PostgreSQL
+
+@strong{Resource}: @code{aws_db_instance.main}
+@strong{Purpose}: Managed PostgreSQL database with multi-AZ deployment for high
+availability, automated backups, and point-in-time recovery.
+
+@strong{Configuration}:
+@itemize
+@item
+Instance class: Configurable via @code{db_instance_class} variable (default:
+@code{db.t3.micro}).
+
+@item
+Storage: Configurable via @code{db_allocated_storage} variable (default: 20 GB).
+
+@item
+Multi-AZ: Configurable via @code{db_multi_az} variable (default: false).
+
+@item
+Backup retention: Configurable via @code{db_backup_retention_period} variable
+(default: 7 days).
+
+@item
+Encryption: Encryption at rest enabled.
+
+@item
+Subnet group: Deployed in private subnets for security.
+
+@item
+Security group: Allows traffic from application security group only.
+@end itemize
+
+@subsubsection Database Subnet Group
+
+@strong{Resource}: @code{aws_db_subnet_group.main}
+@strong{Purpose}: Isolates database in private subnets across multiple
+availability zones.
+
+@subsection Caching Resources
+
+@subsubsection ElastiCache Redis
+
+@strong{Resource}: @code{aws_elasticache_replication_group.main}
+@strong{Purpose}: Managed Redis cluster for session storage and application
+caching.
+
+@strong{Configuration}:
+@itemize
+@item
+Node type: Configurable via @code{redis_node_type} variable (default:
+@code{cache.t3.micro}).
+
+@item
+Number of nodes: Configurable via @code{redis_num_cache_nodes} variable
+(default: 2).
+
+@item
+Engine version: Redis 7.x.
+
+@item
+Subnet group: Deployed in private subnets for security.
+
+@item
+Security group: Allows traffic from application security group only.
+@end itemize
+
+@subsection Storage Resources
+
+@subsubsection S3 Buckets
+
+@strong{Media bucket}: @code{aws_s3_bucket.media}
+@itemize
+@item
+Purpose: User-uploaded images and videos.
+
+@item
+Versioning: Enabled for data protection.
+
+@item
+Encryption: Server-side encryption enabled.
+
+@item
+Lifecycle policies: Transition old objects to cheaper storage classes.
+@end itemize
+
+@strong{Static bucket}: @code{aws_s3_bucket.static}
+@itemize
+@item
+Purpose: Static assets (CSS, JavaScript, images).
+
+@item
+Public access: Configured for CloudFront origin.
+
+@item
+CORS: Enabled for cross-origin requests.
+@end itemize
+
+@strong{Backup bucket}: @code{aws_s3_bucket.backups}
+@itemize
+@item
+Purpose: Automated backups from CronJobs.
+
+@item
+Versioning: Enabled for backup protection.
+
+@item
+Encryption: Server-side encryption enabled.
+
+@item
+Lifecycle policies: Delete old backups after retention period.
+@end itemize
+
+@subsection Content Delivery Resources
+
+@subsubsection CloudFront Distribution
+
+@strong{Resource}: @code{aws_cloudfront_distribution.main}
+@strong{Purpose}: Global CDN for static asset delivery, media file streaming,
+DDoS protection, and SSL/TLS termination.
+
+@strong{Configuration}:
+@itemize
+@item
+Origins: S3 buckets and ALB as CloudFront origins.
+
+@item
+Behaviors: Caching rules for different content types.
+
+@item
+SSL/TLS: Supports HTTPS with ACM certificates.
+
+@item
+Price class: Configurable (all edge locations or specific regions).
+@end itemize
+
+@subsection Security Resources
+
+@subsubsection Security Groups
+
+@strong{ALB security group}: @code{aws_security_group.alb}
+@itemize
+@item
+Ingress: HTTP (80) and HTTPS (443) from internet (0.0.0.0/0).
+
+@item
+Egress: All traffic to application security group.
+@end itemize
+
+@strong{Application security group}: @code{aws_security_group.ecs_tasks} or
+@code{aws_security_group.app}
+@itemize
+@item
+Ingress: HTTP (8000) from ALB security group only.
+
+@item
+Egress: HTTPS (443) to internet, PostgreSQL (5432) to database security group,
+Redis (6379) to Redis security group.
+@end itemize
+
+@strong{Database security group}: @code{aws_security_group.database}
+@itemize
+@item
+Ingress: PostgreSQL (5432) from application security group only.
+
+@item
+Egress: None (database doesn't initiate connections).
+@end itemize
+
+@strong{Redis security group}: @code{aws_security_group.redis}
+@itemize
+@item
+Ingress: Redis (6379) from application security group only.
+
+@item
+Egress: None (Redis doesn't initiate connections).
+@end itemize
+
+@subsubsection IAM Roles and Policies
+
+@strong{EC2 instance role}: @code{aws_iam_role.ec2_instance}
+@itemize
+@item
+Purpose: Allows EC2 instances to access S3, CloudWatch, and other AWS
+services.
+
+@item
+Policies: S3 read/write, CloudWatch logs, SSM access.
+@end itemize
+
+@strong{ECS task role}: @code{aws_iam_role.ecs_task} (if using ECS)
+@itemize
+@item
+Purpose: Allows ECS tasks to access AWS services.
+
+@item
+Policies: S3 access, Secrets Manager access.
+@end itemize
+
+@node Terraform State Management
+@section State Management
+
+Terraform maintains state (current infrastructure configuration) to track
+resource relationships and plan changes.  State management is critical for
+Terraform operations.
+
+@strong{What is Terraform state?}  Terraform state is a file (or remote
+storage) that tracks the current state of all managed resources.  It stores
+resource IDs, attributes, and relationships.  Terraform uses state to:
+@itemize
+@item
+Determine what changes are needed (compare desired state with current state).
+
+@item
+Track resource dependencies.
+
+@item
+Import existing resources.
+
+@item
+Detect configuration drift.
+@end itemize
+
+@subsection Local State
+
+@strong{Default}: State is stored locally in @file{terraform.tfstate} (not
+committed to Git).
+
+@strong{Use cases}:
+@itemize
+@item
+Single-user scenarios.
+
+@item
+Development and testing.
+
+@item
+Learning and experimentation.
+@end itemize
+
+@strong{Limitations}:
+@itemize
+@item
+Not suitable for team collaboration (state conflicts).
+
+@item
+No automatic backups (state file can be lost).
+
+@item
+No state locking (concurrent modifications possible).
+@end itemize
+
+@subsection Remote State
+
+@strong{Recommended}: State is stored remotely in S3 with DynamoDB locking.
+
+@strong{Benefits}:
+@itemize
+@item
+Team collaboration: Multiple team members can work on the same infrastructure.
+
+@item
+State locking: DynamoDB prevents concurrent modifications.
+
+@item
+State backup: S3 versioning preserves state history.
+
+@item
+State encryption: S3 encryption protects sensitive data.
+
+@item
+Access control: IAM policies restrict who can access state.
+@end itemize
+
+@strong{Configuration}: Configure remote state in @file{providers.tf}:
+
+@example
+terraform @{
+  backend "s3" @{
+    bucket         = "exposcholar-terraform-state"
+    key            = "infrastructure/terraform.tfstate"
+    region         = "us-west-2"
+    dynamodb_table = "terraform-state-lock"
+    encrypt        = true
+  @}
+@}
+@end example
+
+@strong{Migrating to remote state}:
+@example
+# Configure backend in providers.tf
+# Then reinitialize
+terraform init -migrate-state
+@end example
+
+@subsection State Locking
+
+@strong{Purpose}: Prevents concurrent modifications to the same infrastructure.
+
+@strong{How it works}: When Terraform starts an operation, it acquires a lock
+in DynamoDB.  Other Terraform operations wait until the lock is released.
+
+@strong{Lock behavior}:
+@itemize
+@item
+Automatic: Locks are acquired automatically during @code{plan}, @code{apply},
+and @code{destroy}.
+
+@item
+Automatic release: Locks are released after operation completes.
+
+@item
+Stale locks: If a Terraform process crashes, locks may become stale.
+@end itemize
+
+@strong{Force unlock} (use with caution):
+@example
+# List locks
+aws dynamodb scan --table-name terraform-state-lock
+
+# Force unlock if lock is stale
+terraform force-unlock <lock-id>
+@end example
+
+@strong{Important}: Only force unlock if you're certain no other Terraform
+operation is running.
+
+@subsection State Backup
+
+@strong{S3 versioning}: Enable S3 versioning on the state bucket to preserve
+state history:
+
+@example
+aws s3api put-bucket-versioning \
+  --bucket exposcholar-terraform-state \
+  --versioning-configuration Status=Enabled
+@end example
+
+@strong{Restoring previous state}:
+@example
+# List state versions
+aws s3api list-object-versions \
+  --bucket exposcholar-terraform-state \
+  --prefix infrastructure/terraform.tfstate
+
+# Restore previous version
+aws s3api get-object \
+  --bucket exposcholar-terraform-state \
+  --key infrastructure/terraform.tfstate \
+  --version-id <version-id> \
+  terraform.tfstate
+@end example
+
+@subsection State Security
+
+@strong{Important}: State files may contain sensitive data (passwords, private
+keys, API keys).  Never commit state files to version control.
+
+@strong{Security best practices}:
+@itemize
+@item
+Enable S3 encryption for state bucket.
+
+@item
+Restrict access to state bucket via IAM policies.
+
+@item
+Enable S3 versioning for state recovery.
+
+@item
+Use DynamoDB for state locking.
+
+@item
+Mark sensitive variables as @code{sensitive = true} in variable definitions.
+@end itemize
+
+@subsection Viewing State
+
+@strong{Show current state}:
+@example
+terraform show
+@end example
+
+@strong{List resources in state}:
+@example
+terraform state list
+@end example
+
+@strong{Show specific resource}:
+@example
+terraform state show aws_vpc.main
+@end example
+
+@subsection State Manipulation
+
+@strong{Import existing resource}: Import a resource that exists in AWS but
+not in Terraform state:
+
+@example
+terraform import aws_vpc.main vpc-12345678
+@end example
+
+@strong{Remove resource from state}: Remove a resource from state without
+destroying it (useful if resource was deleted outside Terraform):
+
+@example
+terraform state rm aws_instance.app
+@end example
+
+@strong{Move resource in state}: Rename a resource in state (useful for
+refactoring):
+
+@example
+terraform state mv aws_instance.old aws_instance.new
+@end example
+
+@subsection Terraform Workspaces
+
+@strong{What are workspaces?}  Terraform workspaces allow you to manage
+multiple environments (development, staging, production) using the same
+configuration with different state files.  Each workspace has its own state,
+enabling you to deploy the same infrastructure to different environments
+without conflicts.
+
+@strong{Creating and switching workspaces}:
+@example
+# List workspaces
+terraform workspace list
+
+# Create new workspace
+terraform workspace new staging
+
+# Switch to workspace
+terraform workspace select production
+
+# Show current workspace
+terraform workspace show
+@end example
+
+@strong{Use cases}:
+@itemize
+@item
+Managing multiple environments (dev, staging, prod) with the same
+configuration.
+
+@item
+Testing infrastructure changes in isolation before applying to production.
+
+@item
+Separating state files for different projects or teams.
+@end itemize
+
+@strong{Important considerations}:
+@itemize
+@item
+Workspaces use the same backend configuration.  The state file path may
+include the workspace name.
+
+@item
+Variables can be workspace-specific by using @file{.tfvars} files named after
+workspaces (e.g., @file{staging.tfvars}).
+
+@item
+Workspaces are not a replacement for proper environment separation.  For
+production, consider using separate Terraform configurations or remote state
+with different keys.
+
+@item
+Workspace state is stored in the same backend.  Ensure proper access controls
+and state locking are configured.
+@end itemize
+
+@strong{Alternative to workspaces}: For production deployments, many teams
+prefer using separate Terraform configurations or separate state files (via
+different S3 keys) rather than workspaces.  This provides better isolation
+and reduces the risk of accidentally applying changes to the wrong environment.
+
+@node Infrastructure IaC Operational Procedures
+@section Operational Procedures
+
+This section covers day-to-day operational tasks for managing Terraform
+infrastructure.
+
+@subsection Updating Infrastructure
+
+@strong{Purpose}: Modify existing infrastructure resources.
+
+@strong{Procedure}:
+@enumerate
+@item
+Modify configuration: Edit @file{.tf} files as needed.
+
+@item
+Review changes:
+@example
+terraform plan
+@end example
+
+@item
+Apply changes:
+@example
+terraform apply
+@end example
+
+@item
+Verify changes: Check AWS console or use outputs to verify resources were
+updated correctly.
+@end enumerate
+
+@strong{Important}: Always run @code{terraform plan} before @code{terraform
+apply} to review changes.
+
+@subsection Adding New Resources
+
+@strong{Purpose}: Add new infrastructure resources.
+
+@strong{Procedure}:
+@enumerate
+@item
+Add resource definition to @file{main.tf} or appropriate file.
+
+@item
+Add variable definitions to @file{variables.tf} if needed.
+
+@item
+Add outputs to @file{outputs.tf} if the resource information should be exposed.
+
+@item
+Review plan:
+@example
+terraform plan
+@end example
+
+@item
+Apply changes:
+@example
+terraform apply
+@end example
+@end enumerate
+
+@subsection Removing Resources
+
+@strong{Purpose}: Remove infrastructure resources.
+
+@strong{Procedure}:
+@enumerate
+@item
+Remove resource definition from @file{main.tf} or appropriate file.
+
+@item
+Review plan:
+@example
+terraform plan
+@end example
+
+@item
+Apply changes:
+@example
+terraform apply
+@end example
+@end enumerate
+
+@strong{Important}: Some resources (RDS with final snapshots, S3 buckets
+with objects) may require special handling before removal.
+
+@subsection Managing Secrets
+
+@strong{Never commit secrets to version control!}
+
+@strong{Options for managing secrets}:
+@itemize
+@item
+@strong{Terraform variables}: Use @code{-var} flag or @file{.tfvars} files
+(git-ignored):
+@example
+# In terraform.tfvars (git-ignored)
+db_password = "secret-password"
+
+# Apply
+terraform apply -var-file=terraform.tfvars
+@end example
+
+@item
+@strong{Environment variables}: @code{TF_VAR_<variable_name>}:
+@example
+export TF_VAR_db_password="secret-password"
+terraform apply
+@end example
+
+@item
+@strong{AWS Secrets Manager}: Use @code{aws_secretsmanager_secret} data source:
+@example
+data "aws_secretsmanager_secret_version" "db_password" @{
+  secret_id = "exposcholar/db/password"
+@}
+
+resource "aws_db_instance" "main" @{
+  password = data.aws_secretsmanager_secret_version.
+             db_password.secret_string
+@}
+@end example
+
+@item
+@strong{HashiCorp Vault}: Integrate with Vault provider for secret management.
+@end itemize
+
+@subsection Targeted Operations
+
+@strong{Purpose}: Apply changes to specific resources only.
+
+@strong{Target specific resources}:
+@example
+# Create only networking resources
+terraform apply -target=aws_vpc.main -target=aws_subnet.public
+
+# Destroy specific resource
+terraform destroy -target=aws_instance.app
+@end example
+
+@strong{Use cases}:
+@itemize
+@item
+Testing changes to specific resources.
+
+@item
+Fixing issues with individual resources.
+
+@item
+Gradual infrastructure migration.
+@end itemize
+
+@strong{Important}: Targeted operations may create dependency issues.  Use
+with caution and always review the plan.
+
+@subsection Refreshing State
+
+@strong{Purpose}: Update state to match actual AWS resources (useful if
+resources were modified outside Terraform).
+
+@strong{Command}:
+@example
+terraform refresh
+@end example
+
+@strong{What it does}:
+@itemize
+@item
+Queries AWS for current resource state.
+
+@item
+Updates Terraform state file to match actual resources.
+
+@item
+Does not modify any resources.
+@end itemize
+
+@strong{Use cases}:
+@itemize
+@item
+Detecting configuration drift.
+
+@item
+Recovering from state file corruption.
+
+@item
+Syncing state after manual resource modifications.
+@end itemize
+
+@node Infrastructure IaC Deployment Workflow
+@section Deployment Workflow
+
+Now that you understand Terraform concepts, the workflow commands (init, plan,
+apply), the AWS resources that will be created, variables, state management,
+and operational procedures, this section provides a complete step-by-step guide
+for deploying infrastructure.  This section brings together all the concepts
+covered earlier in the chapter.
+
+@subsection High-Level Deployment Flow
+
+The deployment process follows a logical sequence:
+
+@enumerate
+@item
+@strong{Review prerequisites}: Verify all prerequisites are met (Terraform
+installed, AWS credentials configured, service quotas sufficient).
+
+@item
+@strong{Configure variables}: Create @file{terraform.tfvars} with
+environment-specific values.
+
+@item
+@strong{Initialize Terraform}: Download providers and modules.
+
+@item
+@strong{Review plan}: Generate and review execution plan to understand what
+will be created.
+
+@item
+@strong{Apply infrastructure}: Provision AWS resources.
+
+@item
+@strong{Verify deployment}: Confirm all resources are created and accessible.
+
+@item
+@strong{Configure remote state} (optional): Set up S3 backend for state
+management.
+@end enumerate
+
+@strong{Estimated time}: A complete deployment typically takes 15-30 minutes,
+depending on:
+@itemize
+@item
+Resource creation time (RDS and ElastiCache take longest, 10-15 minutes).
+
+@item
+Network propagation time (VPC and subnets are quick, < 1 minute).
+
+@item
+Instance launch time (EC2 instances take 2-5 minutes).
+@end itemize
+
+@subsubsection Step 1: Review Prerequisites
+
+@strong{Purpose}: Verify all prerequisites are met before deployment.
+
+@strong{Step 1.1: Verify Terraform installation}: See @ref{Infrastructure IaC
+Prerequisites} for Terraform installation and verification steps.
+
+@strong{Step 1.2: Verify AWS credentials}: Test AWS credentials and
+permissions:
+@example
+# Test credentials
+aws sts get-caller-identity
+
+# Test permissions (attempt to list VPCs)
+aws ec2 describe-vpcs --max-items 1
+@end example
+
+@strong{Step 1.3: Verify service quotas}: Check that AWS service quotas are
+sufficient for the planned infrastructure.
+
+@subsubsection Step 2: Configure Variables
+
+@strong{Purpose}: Create environment-specific variable values.
+
+@strong{Step 2.1: Navigate to Terraform directory}:
+@example
+cd infrastructure/terraform
+@end example
+
+@strong{Step 2.2: Create terraform.tfvars}: Create a @file{terraform.tfvars}
+file (this file should be git-ignored) with your environment-specific values.
+See @ref{Variables} for detailed information about variable types, setting
+methods, and common variables.
+
+@strong{Important}: Never commit @file{terraform.tfvars} to Git if it contains
+sensitive values like passwords.  Use @file{.gitignore} to exclude it.
+
+@subsubsection Step 3: Initialize Terraform
+
+@strong{Purpose}: Download required providers and modules.
+
+@strong{Step 3.1: Initialize Terraform}:
+@example
+terraform init
+@end example
+
+This downloads the AWS provider and any required modules.  See @ref{Terraform
+Workflow} for detailed information about the @code{terraform init} command.
+
+@strong{Expected output}:
+@example
+Initializing the backend...
+
+Initializing provider plugins...
+- Finding hashicorp/aws versions matching "~> 5.0"...
+- Installing hashicorp/aws v5.x.x...
+- Installed hashicorp/aws v5.x.x
+
+Terraform has been successfully initialized!
+@end example
+
+@strong{Step 3.2: Verify initialization}: Check that @file{.terraform/}
+directory was created:
+@example
+ls -la .terraform/
+@end example
+
+@subsubsection Step 4: Review Execution Plan
+
+@strong{Purpose}: Understand what resources will be created before applying.
+
+@strong{Step 4.1: Generate execution plan}:
+@example
+terraform plan
+@end example
+
+Or with variable file:
+@example
+terraform plan -var-file=terraform.tfvars
+@end example
+
+See @ref{Terraform Workflow} for detailed information about the @code{terraform
+plan} command.
+
+@strong{Step 4.2: Review plan output}: The plan shows:
+@itemize
+@item
+Resources to be created (@code{+}).
+
+@item
+Resources to be modified (@code{~}).
+
+@item
+Resources to be destroyed (@code{-}).
+
+@item
+Resource counts and estimated costs (if enabled).
+@end itemize
+
+Review the plan carefully to ensure it matches your expectations.  See
+@ref{AWS Resources} for detailed information about what resources will be
+created.
+
+@strong{Step 4.3: Save plan to file} (optional): Save the plan for review or
+later application:
+@example
+terraform plan -out=tfplan
+@end example
+
+@subsubsection Step 5: Apply Infrastructure
+
+@strong{Purpose}: Provision AWS resources.
+
+@strong{Step 5.1: Apply infrastructure}:
+@example
+terraform apply
+@end example
+
+Or with saved plan:
+@example
+terraform apply tfplan
+@end example
+
+Terraform will prompt for confirmation.  Type @code{yes} to proceed.  See
+@ref{Terraform Workflow} for detailed information about the @code{terraform
+apply} command.
+
+@strong{Step 5.2: Monitor resource creation}: Terraform will show progress as
+resources are created.  Some resources (RDS, ElastiCache) take 10-15 minutes
+to provision.  Be patient and do not interrupt the process.
+
+@strong{Step 5.3: Verify successful completion}: Look for:
+@example
+Apply complete! Resources: X added, Y changed, Z destroyed.
+@end example
+
+@subsubsection Step 6: Verify Deployment
+
+@strong{Purpose}: Confirm all resources are created and accessible.
+
+@strong{Step 6.1: View outputs}:
+@example
+# View all outputs
+terraform output
+
+# View specific outputs
+terraform output vpc_id
+terraform output database_endpoint
+terraform output redis_endpoint
+@end example
+
+@strong{Step 6.2: Verify resources in AWS console}: Log into AWS console and
+verify:
+@itemize
+@item
+VPC and subnets are created.
+
+@item
+RDS instance is available and accessible.
+
+@item
+ElastiCache cluster is available.
+
+@item
+S3 buckets are created.
+
+@item
+Security groups are configured correctly.
+@end itemize
+
+See @ref{AWS Resources} for detailed information about each resource type.
+
+@strong{Step 6.3: Test connectivity}: Test connectivity to provisioned
+resources:
+@example
+# Test database connectivity (from within VPC)
+psql -h <database_endpoint> -U exposcholar -d exposcholar -c "SELECT 1;"
+
+# Test Redis connectivity
+redis-cli -h <redis_endpoint> ping
+@end example
+
+@subsubsection Step 7: Configure Remote State
+
+@strong{Purpose}: Set up S3 backend for state management.  This step is
+@strong{recommended for production and team collaboration}, but the timing
+depends on whether this is a first-time deployment or you're migrating an
+existing deployment.
+
+@strong{When to configure remote state}:
+@itemize
+@item
+@strong{First-time deployment}: Configure remote state @emph{before} Step 3
+(Initialize Terraform).  This ensures state is stored remotely from the start.
+
+@item
+@strong{Migrating existing deployment}: Configure remote state @emph{after}
+deployment (as described below) to migrate existing local state to remote
+storage.
+@end itemize
+
+@strong{Option A: First-Time Deployment with Remote State}
+
+If this is your first deployment and you want to use remote state from the
+start:
+
+@strong{Step 7A.1: Create S3 bucket and DynamoDB table} (before Step 3):
+@example
+# Create S3 bucket for state
+aws s3 mb s3://exposcholar-terraform-state --region us-west-2
+
+# Enable versioning
+aws s3api put-bucket-versioning \
+  --bucket exposcholar-terraform-state \
+  --versioning-configuration Status=Enabled
+
+# Enable encryption
+aws s3api put-bucket-encryption \
+  --bucket exposcholar-terraform-state \
+  --server-side-encryption-configuration '@{
+    "Rules": [@{
+      "ApplyServerSideEncryptionByDefault": @{
+        "SSEAlgorithm": "AES256"
+      @}
+    @}]
+  @}'
+
+# Create DynamoDB table for state locking
+aws dynamodb create-table \
+  --table-name terraform-state-lock \
+  --attribute-definitions AttributeName=LockID,AttributeType=S \
+  --key-schema AttributeName=LockID,KeyType=HASH \
+  --billing-mode PAY_PER_REQUEST \
+  --region us-west-2
+@end example
+
+@strong{Step 7A.2: Configure backend in providers.tf} (before Step 3): Edit
+@example
+@file{infrastructure/terraform/providers.tf}
+@end example
+and add backend configuration:
+
+@example
+terraform @{
+  backend "s3" @{
+    bucket         = "exposcholar-terraform-state"
+    key            = "infrastructure/terraform.tfstate"
+    region         = "us-west-2"
+    dynamodb_table = "terraform-state-lock"
+    encrypt        = true
+  @}
+@}
+@end example
+
+@strong{Step 7A.3: Continue with Step 3}: When you run @code{terraform
+init} in Step 3, Terraform will use the remote backend from the start.
+
+@strong{Option B: Migrating Existing Deployment to Remote State}
+
+If you've already deployed infrastructure with local state and want to migrate
+to remote state:
+
+@strong{Step 7B.1: Create S3 bucket and DynamoDB table}:
+@example
+# Create S3 bucket for state
+aws s3 mb s3://exposcholar-terraform-state --region us-west-2
+
+# Enable versioning
+aws s3api put-bucket-versioning \
+  --bucket exposcholar-terraform-state \
+  --versioning-configuration Status=Enabled
+
+# Enable encryption
+aws s3api put-bucket-encryption \
+  --bucket exposcholar-terraform-state \
+  --server-side-encryption-configuration '@{
+    "Rules": [@{
+      "ApplyServerSideEncryptionByDefault": @{
+        "SSEAlgorithm": "AES256"
+      @}
+    @}]
+  @}'
+
+# Create DynamoDB table for state locking
+aws dynamodb create-table \
+  --table-name terraform-state-lock \
+  --attribute-definitions AttributeName=LockID,AttributeType=S \
+  --key-schema AttributeName=LockID,KeyType=HASH \
+  --billing-mode PAY_PER_REQUEST \
+  --region us-west-2
+@end example
+
+@strong{Step 7B.2: Configure backend in providers.tf}: Edit
+@example
+@file{infrastructure/terraform/providers.tf}
+@end example
+and add backend configuration:
+
+@example
+terraform @{
+  backend "s3" @{
+    bucket         = "exposcholar-terraform-state"
+    key            = "infrastructure/terraform.tfstate"
+    region         = "us-west-2"
+    dynamodb_table = "terraform-state-lock"
+    encrypt        = true
+  @}
+@}
+@end example
+
+@strong{Step 7B.3: Migrate state}: Reinitialize Terraform to migrate
+local state to remote backend:
+
+@example
+terraform init -migrate-state
+@end example
+
+Terraform will prompt you to confirm migration.  Type @code{yes} to
+proceed.  This copies your local state file to the S3 backend.
+
+@strong{Important}: After migration, verify the state was migrated
+correctly:
+@example
+# Verify state is in S3
+aws s3 ls s3://exposcholar-terraform-state/infrastructure/
+
+# Verify state is accessible
+terraform state list
+@end example
+
+See @ref{Terraform State Management} for detailed information about remote
+state configuration, benefits, and best practices.
+
+@strong{Next steps}: After successful deployment, see @ref{Infrastructure IaC
+Troubleshooting} for common issues and @ref{Infrastructure IaC Best Practices}
+for recommendations on maintaining your infrastructure.
+
+@node Infrastructure IaC Troubleshooting
+@section Troubleshooting
+
+This section covers common issues and solutions for Terraform infrastructure
+deployment.
+
+@subsection Provider Authentication Errors
+
+@strong{Symptoms}: @code{Error: error configuring Terraform AWS Provider} or
+@code{Error: No valid credential sources found}.
+
+@strong{Diagnosis steps}:
+@enumerate
+@item
+Verify AWS credentials:
+@example
+aws sts get-caller-identity
+@end example
+
+@item
+Check IAM permissions:
+@example
+# Test permissions
+aws ec2 describe-vpcs --max-items 1
+aws rds describe-db-instances --max-items 1
+@end example
+
+@item
+Verify region is set correctly:
+@example
+aws configure get region
+echo $AWS_DEFAULT_REGION
+@end example
+
+@item
+Review provider configuration:
+@example
+cat infrastructure/terraform/providers.tf
+@end example
+@end enumerate
+
+@strong{Solutions}:
+@itemize
+@item
+Configure AWS credentials via environment variables or AWS CLI.
+
+@item
+Verify IAM user/role has permissions for required actions.
+
+@item
+Set @code{AWS_DEFAULT_REGION} environment variable or configure in
+provider block.
+
+@item
+Review provider configuration in @file{providers.tf}.
+@end itemize
+
+@subsection State Lock Errors
+
+@strong{Symptoms}: @code{Error: Error acquiring the state lock} or
+@code{Error: state is locked}.
+
+@strong{Diagnosis steps}:
+@enumerate
+@item
+Check for other Terraform processes:
+@example
+ps aux | grep terraform
+@end example
+
+@item
+Check DynamoDB for locks (if using remote state):
+@example
+aws dynamodb scan --table-name terraform-state-lock
+@end example
+
+@item
+Review lock information:
+@example
+terraform force-unlock -help
+@end example
+@end enumerate
+
+@strong{Solutions}:
+@itemize
+@item
+Wait for other Terraform operations to complete.
+
+@item
+Check for stale locks in DynamoDB (if using remote state).
+
+@item
+Force unlock if lock is stale (use with caution):
+@example
+terraform force-unlock <lock-id>
+@end example
+
+@item
+Verify no other Terraform processes are running.
+@end itemize
+
+@subsection Resource Creation Failures
+
+@strong{Symptoms}: Specific resources fail to create during
+@code{terraform apply}.
+
+@strong{Diagnosis steps}:
+@enumerate
+@item
+Review error message for specific cause:
+@example
+terraform apply 2>&1 | tee apply.log
+@end example
+
+@item
+Check AWS service quotas:
+@example
+aws service-quotas get-service-quota \
+  --service-code ec2 \
+  --quota-code L-0263D0A3
+@end example
+
+@item
+Verify IAM permissions for resource creation:
+@example
+aws iam simulate-principal-policy \
+  --policy-source-arn arn:aws:iam::ACCOUNT:user/terraform \
+  --action-names ec2:RunInstances \
+  --resource-arns "*"
+@end example
+
+@item
+Check for conflicting resource names:
+@example
+# Check if VPC with same name exists
+aws ec2 describe-vpcs \
+  --filters "Name=tag:Name,Values=exposcholar-vpc"
+@end example
+@end enumerate
+
+@strong{Solutions}:
+@itemize
+@item
+Review error message for specific cause and fix configuration.
+
+@item
+Request quota increases if service quotas are insufficient.
+
+@item
+Verify IAM permissions for resource creation.
+
+@item
+Check for conflicting resource names and use unique names.
+
+@item
+Review AWS CloudFormation events (if resource uses CFN under the hood).
+
+@item
+Check AWS service status for outages.
+@end itemize
+
+@subsection State Drift
+
+@strong{Symptoms}: Terraform state doesn't match actual AWS resources.
+
+@strong{Diagnosis steps}:
+@enumerate
+@item
+Refresh state:
+@example
+terraform refresh
+@end example
+
+@item
+Compare state with actual resources:
+@example
+terraform show | grep -A10 aws_vpc.main
+aws ec2 describe-vpcs --vpc-ids <vpc-id>
+@end example
+
+@item
+List resources in state:
+@example
+terraform state list
+@end example
+@end enumerate
+
+@strong{Solutions}:
+@itemize
+@item
+Refresh state: @code{terraform refresh} to sync state with actual resources.
+
+@item
+Import missing resources:
+@example
+terraform import aws_vpc.main vpc-12345678
+@end example
+
+@item
+Remove resources from state if deleted outside Terraform:
+@example
+terraform state rm aws_instance.app
+@end example
+
+@item
+Review state file for inconsistencies and fix manually if needed.
+@end itemize
+
+@subsection Cost Management Issues
+
+@strong{Symptoms}: Unexpected AWS costs.
+
+@strong{Diagnosis steps}:
+@enumerate
+@item
+Review resource counts:
+@example
+terraform state list | wc -l
+terraform show | grep -c "aws_instance"
+@end example
+
+@item
+Check for unused resources in AWS console:
+@example
+# List all EC2 instances
+aws ec2 describe-instances \
+  --query 'Reservations[*].Instances[*].[InstanceId,State.Name]' \
+  --output table
+@end example
+
+@item
+Use AWS Cost Explorer to identify high-cost resources.
+
+@item
+Review instance types and sizes:
+@example
+terraform show | grep instance_type
+terraform show | grep db_instance_class
+@end example
+@end enumerate
+
+@strong{Solutions}:
+@itemize
+@item
+Review resource counts and remove unused resources.
+
+@item
+Right-size instances: Choose appropriate instance types and sizes.
+
+@item
+Enable cost allocation tags and monitor spending:
+@example
+# Add cost allocation tags to resources
+tags = @{
+  CostCenter = "Engineering"
+  Project    = "ExpoScholar"
+@}
+@end example
+
+@item
+Review and adjust instance types and sizes based on actual usage.
+
+@item
+Use reserved instances for predictable workloads.
+
+@item
+Enable auto-scaling to match demand.
+@end itemize
+
+@subsection Module or Provider Errors
+
+@strong{Symptoms}: @code{Error: Failed to download module} or
+@code{Error: Failed to install provider}.
+
+@strong{Solutions}:
+@itemize
+@item
+Check internet connectivity.
+
+@item
+Verify module/provider source URLs are correct.
+
+@item
+Clear Terraform cache and reinitialize:
+@example
+rm -rf .terraform/
+terraform init
+@end example
+
+@item
+Check Terraform registry status for outages.
+
+@item
+Use specific provider versions in @file{providers.tf}.
+@end itemize
+
+@node Infrastructure IaC Best Practices
+@section Infrastructure IaC Best Practices
+
+Follow these best practices for reliable and maintainable Terraform
+infrastructure.
+
+@subsection Infrastructure as Code Principles
+
+@itemize
+@item
+@strong{Version control}: Commit all Terraform files (@file{.tf}
+files) to Git.  Never commit
+@display
+@file{terraform.tfstate},
+@file{terraform.tfstate.backup}, or
+@file{terraform.tfvars} (if containing secrets).
+@end display
+
+@item
+@strong{Code reviews}: Require code reviews for infrastructure
+changes.  Use pull requests and review all Terraform changes before
+merging.
+
+@item
+@strong{Modular design}: Break complex configurations into modules for
+reusability.  Create modules for common patterns (VPC, database,
+application stack).
+
+@item
+@strong{Documentation}: Document variable purposes, resource
+relationships, and deployment procedures.  Include comments in
+Terraform files explaining non-obvious configurations.
+
+@item
+@strong{Testing}: Test changes in development environments before
+production.  Use separate Terraform workspaces or state files for
+different environments.
+@end itemize
+
+@subsection State Management
+
+@itemize
+@item
+@strong{Remote state}: Always use remote state (S3) for production and
+team collaboration.  Local state is only suitable for single-user
+development.
+
+@item
+@strong{State locking}: Enable DynamoDB locking to prevent concurrent
+modifications.  This ensures only one Terraform operation runs at a
+time.
+
+@item
+@strong{State backup}: Enable S3 versioning on state bucket to
+preserve state history.  This enables rollback to previous
+infrastructure states.
+
+@item
+@strong{State encryption}: Enable encryption at rest for state files.  State
+files may contain sensitive data.
+
+@item
+@strong{Access control}: Restrict access to state bucket via IAM policies.
+Only authorized users should be able to read or modify state.
+
+@item
+@strong{Never commit state}: Never commit
+@display
+@file{terraform.tfstate} or
+@file{terraform.tfstate.backup}
+@end display
+to version control.  They may contain sensitive data.
+@end itemize
+
+@subsection Security
+
+@itemize
+@item
+@strong{Secrets management}: Never commit secrets to version control.  Use
+external secret management (AWS Secrets Manager, HashiCorp Vault) or
+environment variables.
+
+@item
+@strong{Least privilege}: Grant minimum required IAM permissions.  Review IAM
+policies regularly and remove unnecessary permissions.
+
+@item
+@strong{Network isolation}: Use private subnets for databases and caches.
+Only expose necessary resources to the internet.
+
+@item
+@strong{Encryption}: Enable encryption at rest and in transit for all sensitive
+data.  Use AWS KMS for key management.
+
+@item
+@strong{Regular audits}: Review IAM policies, security groups, and network
+ACLs quarterly.  Ensure they follow security best practices.
+
+@item
+@strong{Sensitive variables}: Mark sensitive variables as @code{sensitive = true}
+in variable definitions to prevent them from appearing in plan output.
+@end itemize
+
+@subsection Cost Optimization
+
+@itemize
+@item
+@strong{Right-sizing}: Choose appropriate instance types and sizes based on
+actual usage.  Monitor resource utilization and adjust accordingly.
+
+@item
+@strong{Reserved instances}: Use reserved instances for predictable workloads
+to reduce costs by up to 75%.
+
+@item
+@strong{Auto-scaling}: Configure auto-scaling to match demand.  Scale down
+during low-traffic periods.
+
+@item
+@strong{Lifecycle policies}: Use S3 lifecycle policies to transition objects
+to cheaper storage classes (Glacier, Deep Archive) and delete old objects.
+
+@item
+@strong{Monitoring}: Monitor costs and set up billing alerts.  Use AWS Cost
+Explorer to identify high-cost resources.
+
+@item
+@strong{Tagging}: Use consistent tagging for cost allocation and tracking.
+Tag all resources with project, environment, and cost center.
+@end itemize
+
+@subsection Configuration Management
+
+@itemize
+@item
+@strong{Environment separation}: Use separate Terraform workspaces or state
+files for different environments (development, staging, production).  Never
+share state between environments.
+
+@item
+@strong{Variable files}: Use separate @file{.tfvars} files for each
+environment (@file{dev.tfvars}, @file{staging.tfvars}, @file{prod.tfvars}).
+Never commit @file{.tfvars} files containing secrets.
+
+@item
+@strong{Default values}: Provide sensible defaults for all variables.  This
+makes the configuration easier to use and reduces required configuration.
+
+@item
+@strong{Validation}: Use variable validation to ensure values are within
+acceptable ranges:
+@example
+variable "db_allocated_storage" @{
+  type        = number
+  default     = 20
+  validation @{
+    condition     = var.db_allocated_storage >= 20
+    error_message = "Database storage must be at least 20 GB."
+  @}
+@}
+@end example
+
+@item
+@strong{Outputs}: Expose important resource information via outputs.  This
+makes it easy to access resource IDs, endpoints, and DNS names.
+@end itemize
+
+@subsection Operational Excellence
+
+@itemize
+@item
+@strong{Plan before apply}: Always run @code{terraform plan} before
+@code{terraform apply} to review changes.  Never apply changes without
+reviewing the plan.
+
+@item
+@strong{Incremental changes}: Make small, incremental changes rather than
+large, sweeping changes.  This reduces risk and makes troubleshooting easier.
+
+@item
+@strong{Backup before changes}: Backup state file before making significant
+changes.  This enables rollback if something goes wrong.
+
+@item
+@strong{Monitor resource creation}: Monitor resource creation during
+@code{terraform apply}.  Some resources (RDS, ElastiCache) take 10-15 minutes
+to provision.
+
+@item
+@strong{Document changes}: Document infrastructure changes in commit messages
+and pull requests.  Explain why changes were made and what resources are
+affected.
+@end itemize

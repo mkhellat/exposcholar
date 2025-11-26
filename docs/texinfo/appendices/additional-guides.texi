@@ -1,0 +1,27 @@
+@node Additional Guides
+@appendix Additional Guides
+
+This appendix collects hands-on guides that expand on the quick-start
+instructions.  Use these chapters when you need complete walkthroughs
+with troubleshooting tips.
+
+@menu
+* Android VM Setup Guide::
+* Android SDK Emulator Guide::
+* Terraform Full Automation Plan::
+* Docker Production Deployment Guide::
+* VPS Deployment Guide::
+@end menu
+
+@include texinfo/appendices/android-vm-setup.texi
+
+@include texinfo/appendices/android-sdk-emulator.texi
+
+@node Terraform Full Automation Plan
+@appendixsec Terraform Full Automation Plan
+
+@include texinfo/appendices/terraform-full-automation.texi
+
+@include texinfo/appendices/docker-production-deployment.texi
+
+@include texinfo/appendices/vps-deployment.texi

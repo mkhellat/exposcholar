@@ -1,0 +1,516 @@
+@node Testing Strategy
+@chapter Testing Strategy
+
+This chapter explains how ExpoScholar tests its Django server, Flutter mobile
+application, and end-to-end workflows.  Testing ensures code correctness,
+prevents regressions, and documents expected behavior for learners.
+
+@menu
+* Testing Overview::
+* Server Tests::
+* Mobile Tests::
+* Integration Tests::
+* Coverage and Quality Gates::
+* Troubleshooting Tests::
+* Testing Best Practices::
+@end menu
+
+@node Testing Overview
+@section Testing Overview
+
+ExpoScholar divides tests into three categories:
+
+@itemize
+@item
+@strong{Server tests}: Django unit, integration, and API tests.
+
+@item
+@strong{Mobile tests}: Flutter unit, widget, and integration tests.
+
+@item
+@strong{Integration tests}: Cross-component and end-to-end workflows.
+@end itemize
+
+@strong{Where tests live}:
+@itemize
+@item
+Server tests: @file{tests/server/} (plus Django-native tests under
+@file{server/apps/*/tests/}).
+
+@item
+Mobile tests: @file{mobile/test/}.
+
+@item
+Integration tests: @file{tests/integration/} (directories exist but
+are currently empty; integration testing is done via mobile test
+integration and API test scripts).
+@end itemize
+
+@strong{Running tests quickly}:
+@example
+# Run everything (server + mobile)
+make test
+
+# Server only
+make test-server
+
+# Mobile only
+make test-mobile
+
+# Specific Django app
+cd server && source .venv/bin/activate
+python manage.py test apps.accounts.tests
+
+# Specific Flutter test
+cd mobile
+flutter test test/unit/providers/sync_provider_test.dart
+
+# Run standalone API test script (manual testing)
+cd tests/server
+python test_sync_api.py
+@end example
+
+@node Server Tests
+@section Server Tests
+
+Server tests validate Django models, APIs, utilities, and payment workflows.
+
+@menu
+* Server Test Types::
+* Running Server Tests::
+* Server Test Utilities::
+@end menu
+
+@node Server Test Types
+@subsection Server Test Types
+
+Server tests fall into three groups:
+
+@itemize
+@item
+@strong{Unit tests}: Located in Django app-specific @file{tests/} packages
+(e.g.,
+@display
+@file{server/apps/exposcholar/tests/},
+@file{server/apps/accounts/tests/}
+@end display
+).
+Cover model methods, serializers, utility functions, and payment logic using
+Django's @code{TestCase}.
+
+@item
+@strong{Integration tests}: Django app tests also include integration scenarios
+that exercise multiple components (e.g., models + serializers + APIs) together.
+
+@item
+@strong{API test scripts}: Standalone Python scripts in @file{tests/server/}
+that simulate mobile app API calls for manual testing and validation.
+@end itemize
+
+Many additional scenario test scripts live in @file{tests/server/} for manual
+API testing, for example:
+
+@itemize
+@item
+@file{tests/server/test_sync_api.py}: Standalone script that simulates mobile
+sync via REST API (uses @code{requests} library, not Django test framework).
+
+@item
+@file{tests/server/test_mobile_auth.py}: Standalone script that validates
+authentication tokens and login flows.
+
+@item
+@file{tests/server/test_multipart_item.py}: Standalone script that tests
+multipart form uploads with images/videos.
+
+@item
+@file{tests/server/test_updated_sync.py}: Standalone script that tests updated
+sync behavior for new, modified, and unmodified booths.
+@end itemize
+
+@strong{Note}: These test scripts in @file{tests/server/} are standalone Python
+scripts for manual API testing and validation.  They are not part of the
+automated Django test suite.  The automated Django tests use Django's
+@code{TestCase} framework and are located in @file{server/apps/*/tests/}.
+
+@node Running Server Tests
+@subsection Running Server Tests
+
+Use the Makefile or Django test runner:
+
+@example
+# From repository root
+make test-server
+
+# With coverage
+make test-server-coverage
+
+# Verbose output
+cd server && source .venv/bin/activate
+python manage.py test -v 2 apps.exposcholar.tests
+
+# Run specific app tests
+make test-accounts    # Run accounts app tests
+make test-exposcholar # Run exposcholar app tests
+@end example
+
+Server tests use Django's test framework (@code{TestCase}) which automatically
+creates an isolated test database.  The test database uses SQLite by default
+(for local development) or PostgreSQL (in CI/production-like environments).
+Each test run migrates the schema and loads fixtures as needed.  Tests are run
+using Django's test runner (@code{python manage.py test}), not pytest, even
+though pytest is included in development requirements.
+
+@node Server Test Utilities
+@subsection Server Test Utilities
+
+Server test helpers include:
+
+@itemize
+@item
+@strong{Fixtures}: @file{tests/server/fixtures/} stores JSON/YAML fixtures
+for reusable data.
+
+@item
+@strong{Factories}: Many tests use factory functions to build model
+instances quickly.
+
+@item
+@strong{Management commands}: Test scripts often call Django management
+commands (e.g., @code{populate_countries}) to prepare data.
+
+@item
+@strong{Mock services}: Payment and webhook integrations are mocked to avoid
+network calls.
+@end itemize
+
+@node Mobile Tests
+@section Mobile Tests
+
+Mobile tests validate Dart business logic, widgets, and sync flows.
+
+@menu
+* Mobile Test Types::
+* Running Mobile Tests::
+* Handling Flutter WebSocket Issues::
+@end menu
+
+@node Mobile Test Types
+@subsection Mobile Test Types
+
+Mobile tests live under @file{mobile/test/}:
+
+@itemize
+@item
+@strong{Unit tests} (@file{mobile/test/unit/}): Cover models, providers,
+database helpers, and sync utilities (e.g.,
+@file{providers/sync_provider_test.dart}).
+
+@item
+@strong{Widget tests} (@file{mobile/test/widget/}): Render widgets in an
+isolated environment (e.g., @file{booth_form_test.dart}).
+
+@item
+@strong{Integration tests} (@file{mobile/test/integration/}): Run full app
+flows, including booth creation and sync workflows
+(@file{booth_workflow_test.dart}).
+@end itemize
+
+Common dependencies include @code{mockito} for mocks, @code{provider} for
+state management, and custom matchers defined in
+@file{mobile/test/test_helper.dart}.
+
+@strong{Test helper setup}: The @file{mobile/test/test_helper.dart} file
+provides platform channel mocks for testing in headless environments (CI,
+desktop).  It mocks:
+@itemize
+@item
+@code{connectivity_plus}: Returns @code{['wifi']} (List) for
+@code{checkConnectivity()} to match connectivity_plus v7+ API that returns
+@code{List<ConnectivityResult>} instead of a single value.
+@item
+@code{device_info_plus}: Returns mock device information.
+@item
+@code{path_provider}: Returns mock application directory paths.
+@item
+Database factory: Initializes @code{sqflite_ffi} for desktop/CI environments.
+@end itemize
+
+Always call @code{initializeTestEnvironment()} at the start of test files
+that use platform channels or the database.
+
+@node Running Mobile Tests
+@subsection Running Mobile Tests
+
+Use the Makefile or Flutter CLI:
+
+@example
+# From repository root
+make test-mobile
+
+# From mobile directory
+flutter test
+
+# Run unit tests only
+flutter test test/unit
+
+# Run a specific test
+flutter test test/unit/models/booth_test.dart
+
+# Run simple Dart test (no Flutter dependencies)
+dart test test/dart_test.dart
+
+# Run test script with WebSocket error handling
+./test/run_tests.sh
+@end example
+
+To collect coverage:
+
+@example
+# Using Makefile (recommended, handles retries)
+make test-mobile-coverage
+
+# Or directly with Flutter
+cd mobile
+flutter test --coverage
+genhtml coverage/lcov.info -o coverage/html
+@end example
+
+@strong{Note}: The Makefile's @code{test-mobile-coverage} target includes
+retry logic to handle WebSocket connection issues that may occur in CI
+environments.
+
+@node Handling Flutter WebSocket Issues
+@subsection Handling Flutter WebSocket Issues
+
+Some environments (especially CI) encounter
+@code{WebSocketException: Connection to ... HTTP status 503} when running
+Flutter widget/integration tests.  This is a known Flutter issue affecting
+headless environments.
+
+@strong{Workarounds}:
+
+@itemize
+@item
+@strong{Run @code{dart} tests}: Pure Dart tests (e.g.,
+@file{mobile/test/dart_test.dart}) run without Flutter/WebSocket
+dependencies.
+
+@item
+@strong{Use @code{flutter run}}: For widget tests that fail in CI, run the
+app manually and verify behavior interactively.
+
+@item
+@strong{Fallback script}: @file{mobile/test/run_tests.sh} detects WebSocket
+failures and falls back to @code{flutter analyze} + targeted tests.
+
+@item
+@strong{CI configuration}: When tests fail due to WebSockets, mark the job as
+unstable and provide manual verification steps in CI logs.
+@end itemize
+
+@node Integration Tests
+@section Integration Tests
+
+Integration tests validate end-to-end flows spanning server, mobile, and
+supporting services.
+
+@menu
+* API Integration::
+* Mobile-to-Server Sync Tests::
+* Web Interface Tests::
+@end menu
+
+@node API Integration
+@subsection API Integration
+
+API integration test scripts live in @file{tests/server/}.  These are
+standalone Python scripts that simulate real mobile clients calling the server
+REST API.  They use the @code{requests} library to make HTTP calls and validate
+responses.
+
+@strong{Examples}:
+
+@itemize
+@item
+@file{tests/server/test_sync_api.py}:
+
+Authenticates, creates booths/items, and verifies responses.
+
+@item
+@file{tests/server/test_updated_sync.py}:
+
+Ensures sync logic handles new, modified, and unmodified booths.
+
+@item
+@file{tests/server/test_multipart_item.py}:
+
+Uploads multipart forms with images/videos to mimic mobile clients.
+@end itemize
+
+These tests run with real Django views and (optionally) a local PostgreSQL +
+Redis stack to mirror production.
+
+@node Mobile-to-Server Sync Tests
+@subsection Mobile-to-Server Sync Tests
+
+Integration tests under @file{mobile/test/integration/} use Flutter's
+@display
+@code{IntegrationTestWidgetsFlutterBinding}
+@end display
+to combine the Flutter app, SQLite storage, and remote API calls.
+They verify:
+
+@itemize
+@item
+Offline-first data entry (booth/item creation, local persistence).
+
+@item
+Sync triggers (manual sync, automatic sync on connectivity).
+
+@item
+Media upload pipelines (images, videos).
+
+@item
+Conflict resolution (mobile overwrites server in ExpoScholar's
+upload-only model).
+@end itemize
+
+These tests often require a running Django server.  Use @code{./setup
+start-server} or Docker Compose to provide API endpoints during
+testing.
+
+@node Web Interface Tests
+@subsection Web Interface Tests
+
+Web integration tests would validate the Django admin and website UI
+using Selenium/WebDriver or Django's @code{LiveServerTestCase}.
+Currently, the directory @file{tests/integration/web/} exists but does
+not contain test implementations.  For web UI testing, consider using
+Django's test client (@code{Client}) for form and view testing, or
+Selenium for full browser automation when needed.
+
+@node Coverage and Quality Gates
+@section Coverage and Quality Gates
+
+Coverage measures how much of the codebase is exercised by tests.  ExpoScholar
+tracks coverage locally and in CI.
+
+@strong{Generating coverage}:
+
+@itemize
+@item
+@strong{Server}:
+@example
+make test-server-coverage
+# Coverage HTML report is generated at: server/htmlcov/index.html
+@end example
+
+@item
+@strong{Mobile}:
+@example
+cd mobile
+flutter test --coverage
+genhtml coverage/lcov.info -o coverage/html
+@end example
+@end itemize
+
+@strong{Quality gates}:
+
+@itemize
+@item
+CI fails if critical tests fail (server or mobile).
+
+@item
+Security scan (Trivy) runs alongside tests to catch vulnerabilities.
+
+@item
+Coverage is configured in the Makefile and CI workflow.  Coverage thresholds
+can be enforced in CI by adding checks to the GitHub Actions workflow.
+
+@item
+Developers should monitor coverage reports to identify untested modules (e.g.,
+new providers, database helpers, or API endpoints).
+@end itemize
+
+@node Troubleshooting Tests
+@section Troubleshooting Tests
+
+Common test issues and remedies:
+
+@itemize
+@item
+@strong{Database lock errors}: Ensure no other Django server instance is using
+the SQLite file.  Delete @file{server/db.sqlite3} or use PostgreSQL for tests.
+
+@item
+@strong{Missing migrations}: Run @code{python manage.py makemigrations} and
+@code{migrate} before running tests.
+
+@item
+@strong{Flutter dependency errors}: Run @code{flutter clean} and
+@code{flutter pub get}.
+
+@item
+@strong{WebSocket failures}: See @ref{Handling Flutter WebSocket Issues}.
+
+@item
+@strong{Platform channel type errors}: If tests fail with errors like
+@code{type 'String' is not a subtype of type 'List<dynamic>?'}, ensure
+@code{test_helper.dart} mocks are updated for the correct API version.
+For example, connectivity_plus v7+ requires mocks to return Lists instead
+of single values.  Always call @code{initializeTestEnvironment()} in test
+files that use platform channels.
+
+@item
+@strong{Slow tests}: Use @code{--keepdb} for Django tests to reuse the test
+database between runs, or focus on specific modules with
+@code{python manage.py test apps.accounts.tests.test_subscription}.
+
+@item
+@strong{CI environment differences}: Reproduce CI environment locally with
+Docker (using @file{docker-compose.yml}) or GitHub Actions runners.
+@end itemize
+
+@node Testing Best Practices
+@section Testing Best Practices
+
+@itemize
+@item
+@strong{Arrange-Act-Assert}: Structure tests into clear phases to improve
+readability.
+
+@item
+@strong{Descriptive names}: Use names like @code{test_sync_uploads_new_booth()}
+to describe intent.
+
+@item
+@strong{Isolate side effects}: Reset state between tests.  Use Django's
+@code{TestCase} (which wraps each test in a transaction) and Flutter's
+@code{setUp}/@code{tearDown}.
+
+@item
+@strong{Mock external services}: Do not hit external APIs in unit tests.
+Mock HTTP clients (e.g., Dio) and payment gateways.
+
+@item
+@strong{Use fixtures/factories}: Reuse test data definitions to avoid
+duplication.
+
+@item
+@strong{Test edge cases}: Include boundary conditions (e.g., max booth
+count, zero items, network failures).
+
+@item
+@strong{Keep tests fast}: Fast tests encourage frequent execution.  Defer
+expensive end-to-end tests unless necessary.
+
+@item
+@strong{Document manual steps}: When automated tests are flaky (e.g.,
+WebSocket issues), document manual verification steps in README or CI logs.
+@end itemize
+
+Following these practices ensures ExpoScholar remains reliable and easy to
+contribute to, while giving learners realistic insight into professional
+testing workflows.
+

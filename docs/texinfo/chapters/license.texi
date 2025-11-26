@@ -1,0 +1,217 @@
+@node License
+@chapter Licensing and Contributions
+
+This chapter explains ExpoScholar's licensing model and contribution workflow.
+Understanding these terms is essential before distributing, modifying, or
+contributing to the project.
+
+@menu
+* License Overview::
+* GPLv3 Essentials::
+* Contribution Guidelines::
+* Attribution and Compliance::
+* Copyright Notices::
+@end menu
+
+@node License Overview
+@section License Overview
+
+ExpoScholar is released under GNU General Public License version 3 (GPLv3).
+This is a free, copyleft license that ensures the software remains free and
+open source for all users.
+
+@itemize
+@item
+Base license: GNU GPLv3 (29 June 2007).
+
+@item
+Copyright holder: ExpoScholar contributors.
+
+@item
+License compatibility: GPLv3 is compatible with the Open Source Definition
+and Free Software Foundation guidelines.
+@end itemize
+
+@node GPLv3 Essentials
+@section GPLv3 Essentials
+
+GPLv3 grants the following fundamental rights (subject to compliance with the
+license):
+
+@itemize
+@item
+Freedom to run the program for any purpose.
+
+@item
+Freedom to study how the program works and adapt it (requires source code
+access).
+
+@item
+Freedom to redistribute copies.
+
+@item
+Freedom to distribute modified versions.
+@end itemize
+
+GPLv3 obligations include:
+
+@itemize
+@item
+Convey the license text with every copy.
+
+@item
+Provide corresponding source code when distributing binaries.
+
+@item
+Preserve copyright notices and disclaimers.
+
+@item
+Mark modified versions clearly.
+
+@item
+Provide a @emph{no warranty} statement.
+@end itemize
+
+For details, consult the full license text in @file{LICENSE}.
+
+@node Contribution Guidelines
+@section Contribution Guidelines
+
+Contributions are welcome and must comply with the GPLv3 license.
+
+@itemize
+@item
+Fork the repository and work on a topic branch.
+
+@item
+Follow coding standards: PEP 8 for Python, Flutter/Dart style plus the
+enhanced analyzer (@file{mobile/tools/analyze_enhanced.sh}).
+
+@item
+Run relevant tests before submitting patches:
+@itemize
+@item
+Server: @code{make test-server}
+
+@item
+Mobile: @code{make test-mobile} (or @file{mobile/test/run_tests.sh} when
+WebSocket issues occur).
+
+@item
+Infrastructure: Validate Docker/Kubernetes manifests if you change them
+(@code{make docker-test}, @code{make infra-test-k8s}).
+@end itemize
+
+@item
+Add or update tests whenever behavior changes.
+
+@item
+Use high-quality commit messages (Overview, Details, Testing, Files, each
+line ≤ 72 characters).
+
+@end itemize
+
+@node Attribution and Compliance
+@section Attribution and Compliance
+
+When distributing ExpoScholar or modified versions:
+
+@itemize
+@item
+Include the full @file{LICENSE} and retain copyright notices.
+
+@item
+State clearly that ExpoScholar is provided without warranty.
+
+@item
+If you modify files, mark them as modified and document the changes in
+commit history or accompanying notes.
+
+@item
+Provide corresponding source code when distributing binaries.
+
+@item
+For academic citations, credit "ExpoScholar contributors, 2025" and reference
+the repository URL.
+@end itemize
+
+Questions about licensing, compliance, or collaboration can be directed to
+the maintainers via the contact information in @file{README.md}.
+
+@node Copyright Notices
+@section Copyright Notices
+
+ExpoScholar uses "ExpoScholar contributors" as the copyright holder.  This
+acknowledges that individual contributors hold copyright to their contributions
+while maintaining a consistent copyright notice across the project.
+
+@subsection Copyright Holder
+
+The copyright holder is listed as "ExpoScholar contributors" in all source
+files, documentation, and the @file{LICENSE} file.  This phrase:
+
+@itemize
+@item
+Acknowledges all individuals who have contributed code to the project.
+
+@item
+Is legally valid and commonly used in open-source projects.
+
+@item
+Does not require listing individual contributors in copyright notices.
+
+@item
+Allows contributors to retain copyright to their contributions while
+licensing them under GPLv3+.
+@end itemize
+
+Individual contributors are recognized in the @file{AUTHORS} file for
+attribution purposes, but the copyright notice itself uses the collective
+term "ExpoScholar contributors" for consistency and legal clarity.
+
+@subsection Source Code Copyright Headers
+
+All source code files include copyright headers that:
+
+@itemize
+@item
+State the copyright holder: "Copyright (C) 2025 ExpoScholar contributors".
+
+@item
+Include the full GPLv3 license text or a pointer to the @file{LICENSE} file.
+
+@item
+Provide contact information for the Free Software Foundation.
+@end itemize
+
+The format of copyright headers varies by file type (Python, Dart, shell
+scripts, etc.), but all include the essential copyright and license
+information.  See the @file{LICENSE} file for the recommended header format
+for each file type.
+
+@subsection README Copyright Notices
+
+All @file{README.md} files include copyright notices that:
+
+@itemize
+@item
+State the copyright holder and year.
+
+@item
+Include the full GPLv3 license text with warranty disclaimer.
+
+@item
+Provide a link to the full @file{LICENSE} file.
+@end itemize
+
+This ensures that anyone viewing the project documentation understands the
+licensing terms and copyright ownership, even if they do not read the full
+@file{LICENSE} file.
+
+@subsection Documentation Copyright
+
+The Texinfo documentation (@file{docs/exposcholar.texi}) includes a copyright
+notice in the @code{@@copying} section.  Documentation is licensed under the
+GNU Free Documentation License (GFDL), which is separate from the code's
+GPLv3 license but follows similar principles.
+

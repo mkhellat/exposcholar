@@ -1,0 +1,494 @@
+@node Repository Tour
+@chapter Repository Tour
+
+This chapter explains the ExpoScholar repository structure.  Understanding
+the layout helps you navigate the codebase, locate configuration files,
+and comprehend how components interact.
+
+@menu
+* Root Directory::
+* Server Directory::
+* Mobile Directory::
+* Infrastructure Directory::
+* Scripts Directory::
+* Tests Directory::
+* Documentation::
+@end menu
+
+@node Root Directory
+@section Root Directory
+
+The repository root contains entry points and configuration files that
+coordinate the entire project:
+
+@itemize
+@item
+@file{setup}: The main setup script (see @ref{Setup Script}).  This
+executable shell script automates installation, builds, and development
+workflows.
+
+@item
+@file{Makefile}: GNU Make targets that mirror the setup script's
+functionality (see @ref{Makefile}).  Useful for users who prefer Make
+over shell scripts.
+
+@item
+@file{README.md}: Project overview and quick reference.  This file
+provides a high-level introduction but is not as detailed as this manual.
+
+@item
+@file{LICENSE}: The GNU GPLv3 license text (see @ref{License}).
+
+@item
+@file{docker-compose.yml}: Docker Compose configuration for running
+the full stack locally.  Defines services for the database, server, and
+mobile web build.
+
+@item
+@file{docs/}: Documentation directory.  Contains this Texinfo manual
+and related documentation files.
+@end itemize
+
+@node Server Directory
+@section Server Directory
+
+The @file{server/} directory contains the Django web application that
+provides the REST API and administrative interface.
+
+@strong{What is Django?}  Django is a Python web framework that
+handles HTTP requests, database operations, user authentication, and
+template rendering.  ExpoScholar uses Django 4.x.
+
+@strong{Key subdirectories}:
+
+@itemize
+@item
+@file{apps/}: Django applications (modular components).  Contains:
+@itemize
+@item
+@file{accounts/}: User management, authentication, subscriptions, and
+payment integration.
+
+@item
+@file{exposcholar/}: Core exhibition functionality---booths, items,
+orders, categories, and marketplace features.
+
+@item
+@file{website/}: Public-facing website pages and static assets.
+@end itemize
+
+@item
+@file{config/}: Django project configuration.  Contains:
+@itemize
+@item
+@file{settings/}: Environment-specific settings files (development,
+production, testing).
+
+@item
+@file{urls.py}: URL routing---maps HTTP paths to view functions.
+
+@item
+@file{wsgi.py} and @file{asgi.py}: Web server gateway interfaces for
+deployment.
+@end itemize
+
+@item
+@file{requirements/}: Python dependency lists:
+@itemize
+@item
+@file{base.txt}: Core dependencies required in all environments.
+
+@item
+@file{development.txt}: Additional tools for development (debuggers,
+linters, test frameworks).
+
+@item
+@file{production.txt}: Production-specific packages (Gunicorn, etc.).
+@end itemize
+
+@item
+@file{templates/}: HTML templates for server-rendered pages.  All
+templates use HTML5 native features---no JavaScript required.
+
+@item
+@file{media/}: User-uploaded files (images, videos) stored on disk.
+
+@item
+@file{static/}: Static assets (CSS, images) served directly by the web
+server.
+
+@item
+@file{db.sqlite3}: SQLite database file (development only).  Production
+deployments typically use PostgreSQL.
+
+@item
+@file{manage.py}: Django's command-line utility.  Run migrations, start
+the development server, create superusers, etc.
+@end itemize
+
+@node Mobile Directory
+@section Mobile Directory
+
+The @file{mobile/} directory contains the Flutter application that runs
+on Android and iOS devices.
+
+@strong{What is Flutter?}  Flutter is Google's framework for building
+cross-platform mobile apps.  You write code in Dart, and Flutter
+compiles it to native Android and iOS binaries.
+
+@strong{Key subdirectories}:
+
+@itemize
+@item
+@file{lib/}: Dart source code:
+@itemize
+@item
+@file{main.dart}: Application entry point.
+
+@item
+@file{models/}: Data models (Booth, Item, etc.) that mirror server
+structures.
+
+@item
+@file{providers/}: State management using the Provider pattern.  Handles
+authentication, synchronization, and app-wide state.
+
+@item
+@file{screens/}: User interface screens (booth list, item form, settings,
+etc.).
+
+@item
+@file{widgets/}: Reusable UI components.
+
+@item
+@file{utils/}: Helper functions for networking, database operations,
+file handling, etc.
+
+@item
+@file{commands/}: Management commands (data export/import, sync
+triggers).
+@end itemize
+
+@item
+@file{android/}: Android-specific configuration:
+@itemize
+@item
+@file{app/build.gradle.kts}: Build configuration (Kotlin DSL format).
+
+@item
+@file{app/src/main/kotlin/}: Kotlin source code (MainActivity.kt).
+
+@item
+@file{app/src/main/AndroidManifest.xml}: Android manifest defining
+permissions, activities, and app metadata.
+
+@item
+@file{key.properties}: Signing key configuration (not tracked in Git;
+see @file{key.properties.example}).
+@end itemize
+
+@item
+@file{ios/}: iOS-specific configuration (Xcode project files, Info.plist,
+etc.).  Only relevant for macOS users building iOS apps.
+
+@item
+@file{test/}: Flutter test suite:
+@itemize
+@item
+@file{unit/}: Unit tests for models and business logic.
+
+@item
+@file{widget/}: Widget tests for UI components.
+
+@item
+@file{integration/}: End-to-end integration tests.
+@end itemize
+
+@item
+@file{tools/}: Development and analysis tools:
+@itemize
+@item
+@file{analyze_enhanced.sh}: Comprehensive Flutter code analysis script.
+
+@item
+@file{scripts/}: Icon generation, code quality fixes, and other
+utilities.
+
+@item
+@file{debug/}: Debugging tools for database inspection and sync
+testing.
+@end itemize
+
+@item
+@file{assets/}: Static assets bundled with the app (images, fonts).
+
+@item
+@file{pubspec.yaml}: Flutter project manifest listing dependencies,
+assets, and metadata.
+@end itemize
+
+@node Infrastructure Directory
+@section Infrastructure Directory
+
+The @file{infrastructure/} directory contains deployment configurations
+for Docker, Kubernetes, monitoring, security, and cloud infrastructure.
+
+@strong{What is infrastructure?}  Infrastructure refers to the systems
+that run your application in production: containers, orchestration,
+monitoring, backups, and security policies.
+
+@strong{Key subdirectories}:
+
+@itemize
+@item
+@file{docker/}: Docker containerization:
+@itemize
+@item
+@file{Dockerfile}: Server container definition.
+
+@item
+@file{Dockerfile.mobile}: Flutter web build container.
+
+@item
+@file{docker-compose.yml}: Multi-service stack (database, server,
+mobile, Nginx reverse proxy).
+
+@item
+@file{nginx.conf}: Nginx configuration for proxying, static file
+serving, and security features.
+@end itemize
+
+@item
+@file{kubernetes/}: Kubernetes manifests for deploying to a cluster:
+@itemize
+@item
+@file{namespace.yaml}: Kubernetes namespace definition.
+
+@item
+@file{deployment.yaml}: Server pod deployment configuration.
+
+@item
+@file{service.yaml}: Service definitions exposing pods to the network.
+
+@item
+@file{ingress.yaml}: Ingress rules for external HTTP/HTTPS access.
+
+@item
+@file{configmap.yaml}: Non-sensitive configuration data.
+
+@item
+@file{secrets.yaml}: Template for sensitive data (database passwords,
+API keys).
+@end itemize
+
+@item
+@file{monitoring/}: Observability stack:
+@itemize
+@item
+@file{prometheus.yml}: Prometheus metrics collection configuration.
+
+@item
+@file{alertmanager.yml}: Alert routing and notification rules.
+
+@item
+@file{k8s-monitoring.yaml}: Kubernetes manifests for deploying
+Prometheus, Grafana, and Alertmanager.
+
+@item
+@file{rules/}: Prometheus alert rules (CPU, memory, disk, application
+errors).
+@end itemize
+
+@item
+@file{autoscaling/}: Auto-scaling configurations:
+@itemize
+@item
+@file{hpa.yaml}: Horizontal Pod Autoscaler (scales pods based on CPU/memory).
+
+@item
+@file{vpa.yaml}: Vertical Pod Autoscaler (adjusts resource requests/limits).
+
+@item
+@file{cluster-autoscaler.yaml}: Cluster-level autoscaling for cloud
+environments.
+@end itemize
+
+@item
+@file{security/}: Security hardening:
+@itemize
+@item
+@file{network-policies.yaml}: Kubernetes network policies restricting
+pod-to-pod communication.
+
+@item
+@file{rbac.yaml}: Role-Based Access Control definitions.
+
+@item
+@file{bot-blocker/}: Nginx bot blocking configurations.
+
+@item
+@file{honeypot/}: Honeypot endpoints for detecting malicious traffic.
+@end itemize
+
+@item
+@file{backup/}: Backup and disaster recovery:
+@itemize
+@item
+@file{backup-cronjob.yaml}: Kubernetes CronJobs for automated backups.
+
+@item
+@file{restore-scripts/}: Shell scripts for restoring PostgreSQL and
+Redis from backups.
+@end itemize
+
+@item
+@file{terraform/}: Infrastructure as Code for cloud providers:
+@itemize
+@item
+@file{main.tf}: AWS resource definitions (VPC, EC2, RDS, S3).
+
+@item
+@file{variables.tf}: Input variables for customization.
+
+@item
+@file{outputs.tf}: Output values (IP addresses, resource IDs).
+@end itemize
+
+@item
+@file{maintenance/}: Maintenance mode assets (HTML page, Nginx
+whitelist examples).
+@end itemize
+
+@node Scripts Directory
+@section Scripts Directory
+
+The @file{scripts/} directory contains utility scripts for setup,
+debugging, deployment, and maintenance tasks.
+
+@strong{Subdirectories}:
+
+@itemize
+@item
+@file{setup/}: Setup and initialization scripts:
+@itemize
+@item
+@file{clean_start.sh}: Clean environment reset script.
+
+@item
+@file{clean_start_with_path.sh}: Wrapper that sets Android SDK paths.
+@end itemize
+
+@item
+@file{debug/}: Debugging utilities:
+@itemize
+@item
+@file{debug_sync.py}: Python script to test synchronization endpoints.
+
+@item
+@file{debug_item_sync.py}: Item synchronization debugging.
+
+@item
+@file{run_flutter_with_debug.sh}: Launch Flutter app with verbose
+logging.
+
+@item
+@file{monitor_logs.sh}: Real-time log monitoring for Docker containers.
+@end itemize
+
+@item
+@file{deploy/}: Deployment automation:
+@itemize
+@item
+@file{vps-deploy.sh}: Automated VPS deployment script supporting
+Docker Compose, Kubernetes, and manual deployment methods.
+@end itemize
+
+@item
+@file{release/}: Release management:
+@itemize
+@item
+@file{release.sh}: Helper script for building release artifacts and
+generating checksums.
+@end itemize
+
+@item
+@file{utils/}: General utilities:
+@itemize
+@item
+Bot blocker management scripts (@file{bot_blocker_*.sh}).
+
+@item
+Maintenance mode scripts (@file{maintenance_mode_*.sh}).
+
+@item
+Test user creation (@file{create_test_user.py}).
+
+@item
+Subscription plan management (@file{check_subscription_plans.py}).
+@end itemize
+@end itemize
+
+@node Tests Directory
+@section Tests Directory
+
+The @file{tests/} directory contains test suites organized by component
+and test type.
+
+@strong{What are tests?}  Tests are automated checks that verify your
+code works correctly.  Running tests after making changes helps catch
+bugs before deployment.
+
+@strong{Subdirectories}:
+
+@itemize
+@item
+@file{server/}: Django server tests:
+@itemize
+@item
+@file{unit/}: Unit tests for individual functions and classes.
+
+@item
+Test files follow Django's naming convention (@file{test_*.py}).
+@end itemize
+
+@item
+@file{mobile/}: Flutter mobile tests (documentation and test data;
+actual test code lives in @file{mobile/test/}).
+
+@item
+@file{integration/}: End-to-end tests:
+@itemize
+@item
+@file{api/}: API integration tests.
+
+@item
+@file{mobile/}: Mobile app integration tests.
+
+@item
+@file{web/}: Web interface integration tests.
+@end itemize
+@end itemize
+
+@node Documentation
+@section Documentation
+
+The @file{docs/} directory contains this Texinfo manual and related
+documentation files.
+
+@strong{Structure}:
+
+@itemize
+@item
+@file{exposcholar.texi}: This manual (Texinfo source).
+
+@item
+@file{texinfo/}: Organized Texinfo source files:
+@itemize
+@item
+@file{chapters/}: Individual chapter files.
+
+@item
+@file{appendices/}: Appendix files.
+@end itemize
+@end itemize
+

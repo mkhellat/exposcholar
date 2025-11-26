@@ -1,0 +1,79 @@
+\input texinfo   @c -*- texinfo -*-
+@setfilename exposcholar.info
+@settitle ExpoScholar Manual
+@paragraphindent 0
+
+@copying
+Copyright @copyright{} 2025 ExpoScholar contributors
+
+This manual documents the ExpoScholar educational platform.  It may be
+copied and modified under the terms of the GNU Free Documentation
+License, Version 1.3 or any later version published by the Free
+Software Foundation, with no Invariant Sections, no Front-Cover Texts,
+and no Back-Cover Texts.
+@end copying
+
+@dircategory Education
+@direntry
+* ExpoScholar: (exposcholar).  Educational Django + Flutter reference stack.
+@end direntry
+
+@titlepage
+@title ExpoScholar Manual
+@subtitle Integrated Django and Flutter reference stack
+@author ExpoScholar contributors
+@page
+@vskip 0pt plus 1filll
+@insertcopying
+@end titlepage
+
+@contents
+
+@ifnottex
+@node Top
+@top ExpoScholar Manual
+
+This manual describes how to install, operate, and study the
+ExpoScholar educational software project.  It assumes no prior
+knowledge of Django, Flutter, or infrastructure tooling; new terms are
+explained as they appear.
+
+@insertcopying
+@end ifnottex
+
+@part Getting Started
+@include texinfo/chapters/preface.texi
+@include texinfo/chapters/quick-start.texi
+@include texinfo/chapters/repository-tour.texi
+
+@part Development Tools
+@include texinfo/chapters/setup-script.texi
+@include texinfo/chapters/makefile.texi
+
+@part Application Components
+@include texinfo/chapters/server.texi
+@include texinfo/chapters/mobile.texi
+@include texinfo/chapters/synchronization.texi
+
+@part Infrastructure and Deployment
+@include texinfo/chapters/infrastructure-overview.texi
+@include texinfo/chapters/infrastructure-kubernetes.texi
+@include texinfo/chapters/infrastructure-autoscaling.texi
+@include texinfo/chapters/infrastructure-monitoring.texi
+@include texinfo/chapters/infrastructure-security.texi
+@include texinfo/chapters/infrastructure-backup.texi
+@include texinfo/chapters/infrastructure-terraform.texi
+@include texinfo/chapters/infrastructure-maintenance.texi
+
+@part Operations and Maintenance
+@include texinfo/chapters/security.texi
+@include texinfo/chapters/backup.texi
+@include texinfo/chapters/cicd.texi
+@include texinfo/chapters/testing.texi
+@include texinfo/chapters/troubleshooting.texi
+
+@part Reference
+@include texinfo/chapters/license.texi
+@include texinfo/appendices/appendices.texi
+
+@bye

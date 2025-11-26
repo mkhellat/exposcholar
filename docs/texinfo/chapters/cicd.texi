@@ -1,0 +1,990 @@
+@node CICD
+@chapter CI/CD and Release Workflow
+
+This chapter describes Continuous Integration (CI) and Continuous Deployment
+(CD) practices for ExpoScholar.  CI/CD automates testing, building, and
+deployment processes, ensuring code quality and reducing manual errors.
+
+@menu
+* CI/CD Overview::
+* Continuous Integration::
+* Continuous Deployment::
+* Release Process::
+* CI/CD Best Practices::
+@end menu
+
+@node CI/CD Overview
+@section CI/CD Overview
+
+CI/CD stands for Continuous Integration and Continuous Deployment (or
+Continuous Delivery).  These practices automate software development
+workflows.
+
+@strong{What is Continuous Integration?}  Continuous Integration (CI) is the
+practice of automatically building and testing code whenever changes are
+committed to a version control repository.  This catches errors early and
+ensures code quality.
+
+@strong{What is Continuous Deployment?}  Continuous Deployment (CD) is the
+practice of automatically deploying code to production after it passes all
+tests.  This reduces the time between writing code and making it available
+to users.
+
+@strong{Benefits of CI/CD}:
+@itemize
+@item
+@strong{Early error detection}: Tests run automatically on every commit,
+catching bugs before they reach production.
+
+@item
+@strong{Consistent builds}: Automated builds ensure everyone uses the same
+process and environment.
+
+@item
+@strong{Faster deployments}: Automated deployment reduces manual steps and
+human error.
+
+@item
+@strong{Better code quality}: Automated linting, testing, and security
+scans enforce quality standards.
+
+@item
+@strong{Documentation}: CI/CD logs provide a record of what was built,
+tested, and deployed.
+@end itemize
+
+@strong{CI/CD workflow}:
+@example
+Developer commits code
+       |
+       v
+   Git push to repository
+       |
+       v
+   CI Pipeline triggers
+       |
+       v
+   +-------------+--------------+---------------+
+   |             |              |               |
+Server Tests  Mobile Tests  Security Scan  Build Images
+   |             |              |               |
+   +-------------+--------------+---------------+
+              | (if all pass)
+              v
+         Deploy to Staging
+              |
+              v
+         Deploy to Production
+              |
+              v
+         CD Pipeline (optional)
+@end example
+
+@node Continuous Integration
+@section Continuous Integration
+
+ExpoScholar's CI pipeline runs automatically on every push to the
+@code{main} or @code{develop} branches, and on pull requests targeting
+these branches.  The CI pipeline is implemented using GitHub Actions
+workflows (@file{.github/workflows/ci.yml}).
+
+@strong{CI triggers}:
+@itemize
+@item
+Push to @code{main} branch.
+
+@item
+Push to @code{develop} branch.
+
+@item
+Pull request to @code{main} or @code{develop}.
+
+@item
+Concurrency control: New commits cancel in-progress runs for the same branch.
+@end itemize
+
+@strong{CI jobs}:
+@itemize
+@item
+@strong{Server Tests}: Runs Django unit tests with PostgreSQL and Redis.
+
+@item
+@strong{Mobile Tests}: Runs Flutter tests and analysis.
+
+@item
+@strong{Security Scan}: Scans for vulnerabilities using Trivy.
+
+@item
+@strong{Build Docker Images}: Builds and tests Docker images (only on
+@code{main} branch).
+@end itemize
+
+@menu
+* Server Tests Job::
+* Mobile Tests Job::
+* Security Scan Job::
+* Docker Build Job::
+@end menu
+
+@node Server Tests Job
+@subsection Server Tests Job
+
+The server tests job validates the Django backend.
+
+@strong{Environment}:
+@itemize
+@item
+Runner: Ubuntu latest.
+
+@item
+Services: PostgreSQL 15, Redis 7.
+
+@item
+Python version: 3.11+.
+@end itemize
+
+@strong{Steps}:
+@enumerate
+@item
+Check out repository code.
+
+@item
+Set up Python environment.
+
+@item
+Install dependencies from @file{server/requirements/development.txt} (with
+pip caching for faster builds).
+
+@item
+Run code linting (@code{flake8} with specific error codes and complexity
+checks).
+
+@item
+Run security checks (@code{bandit} for code security analysis and
+@code{safety} for dependency vulnerability scanning).
+
+@item
+Run Django unit tests (@code{python manage.py test --verbosity=2}).
+
+@item
+Generate test coverage report (@code{coverage run} and @code{coverage report}).
+
+@item
+Upload coverage report to Codecov with server flag.
+@end enumerate
+
+@strong{Success criteria}:
+@itemize
+@item
+All tests pass.
+
+@item
+No linting errors.
+
+@item
+No high-severity security vulnerabilities.
+
+@item
+Test coverage meets minimum threshold (if configured).
+@end itemize
+
+@node Mobile Tests Job
+@subsection Mobile Tests Job
+
+The mobile tests job validates the Flutter application.
+
+@strong{Environment}:
+@itemize
+@item
+Runner: Ubuntu latest.
+
+@item
+Flutter version: 3.38.3 (as specified in CI workflow; Dockerfile uses 3.24.0
+for container builds).
+
+@item
+Dart SDK: Included with Flutter.
+@end itemize
+
+@strong{Steps}:
+@enumerate
+@item
+Check out repository code.
+
+@item
+Set up Flutter SDK.
+
+@item
+Install Flutter dependencies (@code{flutter pub get}) with Flutter package
+caching for faster builds.
+
+@item
+Run Flutter analysis (@code{flutter analyze --fatal-infos}).
+
+@item
+Run Flutter unit tests (@code{flutter test --coverage} with specific test
+directories: @code{test/unit/}, @code{test/simple_test.dart},
+@code{test/dart_test.dart}).  Tests use platform channel mocks from
+@file{test_helper.dart} to work in headless CI environments.
+
+@item
+Generate test coverage report.
+
+@item
+Upload coverage report to Codecov with mobile flag.
+@end enumerate
+
+@strong{Success criteria}:
+@itemize
+@item
+All tests pass.
+
+@item
+No analysis errors or warnings (with @code{--fatal-infos}).
+
+@item
+Test coverage meets minimum threshold (if configured).
+@end itemize
+
+@strong{Platform channel compatibility}: Mobile tests in CI use
+platform channel mocks from @file{mobile/test/test_helper.dart} to
+simulate connectivity, device info, and path provider services.  These
+mocks must match the API versions of the packages being tested.  For
+example, connectivity_plus v7+ requires mocks to return
+@code{List<String>} instead of a single @code{String} value for the
+@code{checkConnectivity()} method.
+
+@node Security Scan Job
+@subsection Security Scan Job
+
+The security scan job identifies vulnerabilities in dependencies and
+container images using Trivy.
+
+@strong{Tool}: Trivy (comprehensive vulnerability scanner).
+
+@strong{Scans}:
+@itemize
+@item
+Filesystem scan of the entire repository (@code{scan-type: 'fs'}).
+
+@item
+Scans Python dependencies, Dart/Flutter dependencies, and container
+filesystems.
+
+@item
+Focuses on @code{CRITICAL} and @code{HIGH} severity vulnerabilities.
+@end itemize
+
+@strong{Output}:
+@itemize
+@item
+Table format report displayed in CI logs.
+
+@item
+SARIF format report uploaded to GitHub Security tab (requires GitHub Advanced
+Security).
+
+@item
+Trivy results saved as workflow artifact.
+
+@item
+Build continues even if scanning fails (@code{continue-on-error: true} for
+SARIF upload to handle repositories without Advanced Security).
+@end itemize
+
+@strong{Note}: Trivy requires GitHub Advanced Security for SARIF upload to
+the Security tab.  For personal repositories, basic scanning is available and
+results are displayed in logs and saved as artifacts.
+
+@node Docker Build Job
+@subsection Docker Build Job
+
+The Docker build job builds and tests Docker images for the server and
+mobile components.
+
+@strong{Trigger}: Only runs on pushes to @code{main} branch.
+
+@strong{Steps}:
+@enumerate
+@item
+Check out repository code.
+
+@item
+Set up Docker Buildx.
+
+@item
+Log in to Docker Hub (if credentials configured).
+
+@item
+Build server Docker image (@file{infrastructure/docker/Dockerfile}).
+
+@item
+Build mobile Docker image (@file{infrastructure/docker/Dockerfile.mobile}).
+
+@item
+Push images to Docker Hub (if credentials configured).
+
+@item
+Test images by running containers.
+@end enumerate
+
+@strong{Configuration}:
+@itemize
+@item
+Docker Hub credentials stored in GitHub secrets (@code{DOCKER_USERNAME},
+@code{DOCKER_PASSWORD}).
+
+@item
+Build uses GitHub Actions cache (@code{type=gha}) for faster builds.
+
+@item
+Images are tagged with both @code{latest} and commit SHA for versioning.
+
+@item
+Push step has @code{continue-on-error: true} to handle missing
+credentials gracefully.
+@end itemize
+
+@strong{Note}: If Docker Hub credentials are not configured, the build still
+runs but push steps fail gracefully.  This allows testing Dockerfiles
+without requiring credentials.
+
+@node Continuous Deployment
+@section Continuous Deployment
+
+Continuous Deployment automatically deploys code to staging and
+production environments after CI tests pass.  @strong{Note}: The CD
+workflow (@file{.github/workflows/cd.yml}) is currently disabled by
+default for safety.  Kubernetes deployment jobs in the CI workflow are
+also commented out.  Manual deployment is recommended until the
+infrastructure is fully configured and tested.
+
+@strong{Deployment stages}:
+@itemize
+@item
+@strong{Staging}: Deploys automatically after successful CI.
+
+@item
+@strong{Production}: Requires manual approval (GitHub environment
+protection rules).
+@end itemize
+
+@strong{Deployment methods}:
+@itemize
+@item
+@strong{Kubernetes}: Deploys to Kubernetes clusters (commented out by
+default; see @ref{Kubernetes Deployment}).
+
+@item
+@strong{VPS}: Deploys to Virtual Private Servers via SSH (simple
+alternative).
+
+@item
+@strong{Manual}: Use release scripts for manual deployment (see
+@ref{Release Process}).
+@end itemize
+
+@strong{Current status}: The CD workflow exists but is disabled
+(@code{if: false}) for safety.  Kubernetes deployment jobs in the CI
+workflow are commented out.  To enable automated deployment:
+
+@enumerate
+@item
+Choose deployment method (Kubernetes or VPS).
+
+@item
+Configure required secrets (see @ref{Required Secrets}).
+
+@item
+For Kubernetes: Uncomment deployment jobs in
+@file{.github/workflows/ci.yml} or enable the CD workflow in
+@file{.github/workflows/cd.yml}.
+
+@item
+For VPS: Use manual deployment via SSH (see @ref{VPS Deployment}).
+
+@item
+Test deployment in staging environment first.
+
+@item
+Only enable production deployment after thorough testing.
+@end enumerate
+
+@menu
+* Kubernetes Deployment::
+* VPS Deployment::
+* Required Secrets::
+@end menu
+
+@node Kubernetes Deployment
+@subsection Kubernetes Deployment
+
+Kubernetes deployment uses @code{kubectl} to apply manifests to a
+Kubernetes cluster.
+
+@strong{Prerequisites}:
+@itemize
+@item
+Kubernetes cluster (local, cloud, or managed service).
+
+@item
+@code{kubectl} configured with cluster access.
+
+@item
+Kubernetes manifests in @file{infrastructure/kubernetes/}.
+
+@item
+GitHub secret with Kubernetes config (@code{KUBE_CONFIG_STAGING} or
+@code{KUBE_CONFIG_PRODUCTION}).
+@end itemize
+
+@strong{Deployment process}:
+@enumerate
+@item
+Build Docker images (from CI pipeline).
+
+@item
+Push images to container registry (Docker Hub or GitHub Container
+Registry).
+
+@item
+Update Kubernetes manifests with new image tags.
+
+@item
+Apply manifests to cluster (@code{kubectl apply}).
+
+@item
+Wait for rollout to complete (@code{kubectl rollout status}).
+
+@item
+Run smoke tests to verify deployment.
+
+@item
+Run integration tests (production only).
+@end enumerate
+
+@strong{Configuration}:
+@itemize
+@item
+Staging: Automatic deployment after CI passes.
+
+@item
+Production: Requires manual approval via GitHub environment protection.
+
+@item
+Rollback: Automatic rollback on health check failure.
+@end itemize
+
+@strong{Note}: Kubernetes deployment is more complex than VPS deployment
+but provides better scalability, reliability, and resource management.
+
+@node VPS Deployment
+@subsection VPS Deployment
+
+VPS deployment uses SSH to connect to a virtual private server and run
+deployment commands.
+
+@strong{Prerequisites}:
+@itemize
+@item
+VPS server with SSH access.
+
+@item
+Git repository cloned on VPS.
+
+@item
+Deployment script (@file{scripts/deploy/vps-deploy.sh}).
+
+@item
+GitHub secrets: @code{VPS_HOST}, @code{VPS_USER}, @code{VPS_SSH_KEY}.
+@end itemize
+
+@strong{Deployment process}:
+@enumerate
+@item
+Connect to VPS via SSH.
+
+@item
+Navigate to project directory.
+
+@item
+Pull latest code from Git.
+
+@item
+Run deployment script (@code{./scripts/deploy/vps-deploy.sh} with appropriate
+options, or use @code{./setup vps-deploy} which calls the script).
+
+@item
+Restart services (if needed).
+
+@item
+Run smoke tests to verify deployment.
+@end enumerate
+
+@strong{Configuration example}:
+@verbatim
+deploy:
+  name: Deploy to VPS
+  runs-on: ubuntu-latest
+  needs: [server-tests, mobile-tests, security-scan]
+  if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+  
+  steps:
+  - name: Deploy via SSH
+    uses: appleboy/ssh-action@master
+    with:
+      host: ${{ secrets.VPS_HOST }}
+      username: ${{ secrets.VPS_USER }}
+      key: ${{ secrets.VPS_SSH_KEY }}
+      script: |
+        cd /opt/exposcholar
+        git pull origin main
+        ./scripts/deploy/vps-deploy.sh \
+          --type docker-compose \
+          --domain example.com
+@end verbatim
+
+@strong{Note}: VPS deployment is simpler than Kubernetes but provides less
+scalability and automation.  Suitable for small to medium deployments.
+
+@node Required Secrets
+@subsection Required Secrets
+
+GitHub secrets store sensitive configuration needed for CI/CD.  Configure
+secrets in GitHub repository settings (@code{Settings → Secrets and
+variables → Actions}).
+
+@strong{CI secrets}:
+@itemize
+@item
+@code{DOCKER_USERNAME}: Docker Hub username (optional, for pushing images).
+
+@item
+@code{DOCKER_PASSWORD}: Docker Hub password or access token (optional).
+@end itemize
+
+@strong{CD secrets (Kubernetes)}:
+@itemize
+@item
+@code{KUBE_CONFIG_STAGING}: Kubernetes config file for staging cluster
+(base64 encoded).
+
+@item
+@code{KUBE_CONFIG_PRODUCTION}: Kubernetes config file for production
+cluster (base64 encoded).
+@end itemize
+
+@strong{CD secrets (VPS)}:
+@itemize
+@item
+@code{VPS_HOST}: VPS server IP address or hostname.
+
+@item
+@code{VPS_USER}: SSH username (e.g., @code{root}, @code{ubuntu}).
+
+@item
+@code{VPS_SSH_KEY}: Private SSH key for VPS access.
+@end itemize
+
+@strong{Setting up secrets}:
+@enumerate
+@item
+Go to GitHub repository → @code{Settings} → @code{Secrets and variables}
+→ @code{Actions}.
+
+@item
+Click @code{New repository secret}.
+
+@item
+Enter secret name and value.
+
+@item
+Click @code{Add secret}.
+
+@item
+Repeat for all required secrets.
+@end enumerate
+
+@strong{Security best practices}:
+@itemize
+@item
+Use access tokens instead of passwords when possible.
+
+@item
+Rotate secrets regularly.
+
+@item
+Limit secret access to specific workflows (if using GitHub Environments).
+
+@item
+Never commit secrets to version control.
+
+@item
+Use least-privilege principles (grant minimum necessary permissions).
+@end itemize
+
+@node Release Process
+@section Release Process
+
+The release process creates production-ready builds and distributes them to
+users.  ExpoScholar provides a release script for Android APK and AAB
+builds.
+
+@strong{What is a release?}  A release is a version of the software that is
+distributed to users.  Releases are typically tagged in Git and published
+on distribution platforms (e.g., Google Play Store, GitHub Releases).
+
+@menu
+* Release Script::
+* Release Checklist::
+* Version Management::
+@end menu
+
+@node Release Script
+@subsection Release Script
+
+The release script (@file{scripts/release/release.sh}) automates building
+release artifacts for the Android mobile app.
+
+@strong{What it does}:
+@enumerate
+@item
+Cleans the Flutter project.
+
+@item
+Installs Flutter dependencies.
+
+@item
+Builds signed release APK.
+
+@item
+Builds signed release AAB (Android App Bundle).
+
+@item
+Generates SHA256 checksums for both files (if @code{shasum} or
+@code{sha256sum} is available).
+
+@item
+Prints Git tagging commands for the release (extracts version from
+@file{pubspec.yaml}).
+@end enumerate
+
+@strong{Usage}:
+@example
+cd exposcholar
+./scripts/release/release.sh
+@end example
+
+@strong{Output}:
+@itemize
+@item
+APK file: @file{mobile/build/app/outputs/flutter-apk/app-release.apk}
+
+@item
+AAB file: @file{mobile/build/app/outputs/bundle/release/app-release.aab}
+
+@item
+Checksums: Printed to console (SHA256).
+
+@item
+Tag command: Git command to tag the release.
+@end itemize
+
+@strong{Prerequisites}:
+@itemize
+@item
+Flutter SDK 3.38.3 or compatible (recommended to match CI workflow; requires
+@code{>=3.0.0 <4.0.0} per @file{pubspec.yaml}).
+
+@item
+Android signing key configured
+@display
+@file{mobile/android/key.properties},
+@file{mobile/android/upload-keystore.jks}.
+@end display
+
+@item
+Java 17+ installed (for signing).
+
+@item
+Android SDK configured.
+@end itemize
+
+@strong{Next steps after running script}:
+@enumerate
+@item
+Tag the release in Git:
+@example
+git tag -a v1.0.0 -m "Release v1.0.0"
+git push --tags
+@end example
+
+@item
+Create GitHub release:
+@itemize
+@item
+Go to GitHub repository → @code{Releases} → @code{Draft a new release}.
+
+@item
+Select the tag created in step 1.
+
+@item
+Upload APK and AAB files.
+
+@item
+Paste changelog notes.
+
+@item
+Optionally attach checksums.
+
+@item
+Publish release.
+@end itemize
+
+@item
+Submit to Google Play Store (if applicable):
+@itemize
+@item
+Upload AAB file to Google Play Console.
+
+@item
+Fill in release notes and metadata.
+
+@item
+Submit for review.
+@end itemize
+@end enumerate
+
+@node Release Checklist
+@subsection Release Checklist
+
+Use this checklist before creating a release:
+
+@itemize
+@item
+@strong{Code quality}:
+@itemize
+@item
+All tests pass locally and in CI.
+
+@item
+No linting errors or warnings.
+
+@item
+Code review completed and approved.
+
+@item
+Security scan shows no critical vulnerabilities.
+@end itemize
+
+@item
+@strong{Documentation}:
+@itemize
+@item
+README updated with new features.
+
+@item
+Changelog updated with release notes.
+
+@item
+API documentation updated (if applicable).
+@end itemize
+
+@item
+@strong{Versioning}:
+@itemize
+@item
+Version number updated in @file{mobile/pubspec.yaml}.
+
+@item
+Version follows semantic versioning (e.g., @code{1.2.3}).
+
+@item
+Git tag prepared for release.
+@end itemize
+
+@item
+@strong{Build and test}:
+@itemize
+@item
+Release build tested on physical devices.
+
+@item
+APK and AAB files generated successfully.
+
+@item
+Checksums generated and verified.
+
+@item
+Signing verified (APK/AAB are properly signed).
+@end itemize
+
+@item
+@strong{Deployment}:
+@itemize
+@item
+GitHub release created with artifacts.
+
+@item
+Google Play Store submission prepared (if applicable).
+
+@item
+Release notes published.
+
+@item
+Team notified of release.
+@end itemize
+
+@end itemize
+
+@node Version Management
+@subsection Version Management
+
+ExpoScholar uses semantic versioning (SemVer) for releases.
+
+@strong{What is semantic versioning?}  Semantic versioning uses a
+three-part version number: @code{MAJOR.MINOR.PATCH} (e.g., @code{1.2.3}).
+
+@itemize
+@item
+@strong{MAJOR}: Incremented for incompatible API changes or major feature
+additions.
+
+@item
+@strong{MINOR}: Incremented for new features that are backward-compatible.
+
+@item
+@strong{PATCH}: Incremented for bug fixes that are backward-compatible.
+@end itemize
+
+@strong{Version format in pubspec.yaml}:
+@example
+version: 1.2.3+4
+@end example
+
+Where:
+@itemize
+@item
+@code{1.2.3}: Version number (MAJOR.MINOR.PATCH).
+
+@item
+@code{+4}: Build number (incremented for each build, even if version
+doesn't change).
+@end itemize
+
+@strong{Version update process}:
+@enumerate
+@item
+Update @code{version} in @file{mobile/pubspec.yaml}.
+
+@item
+Commit version change:
+@example
+git commit -m "chore: bump version to 1.2.3"
+@end example
+
+@item
+Create Git tag:
+@example
+git tag -a v1.2.3 -m "Release v1.2.3"
+git push --tags
+@end example
+
+@item
+Run release script to build artifacts.
+
+@item
+Create GitHub release with tag and artifacts.
+@end enumerate
+
+@node CI/CD Best Practices
+@section CI/CD Best Practices
+
+This section provides recommendations for effective CI/CD practices.
+
+@itemize
+@item
+@strong{Test locally first}: Run tests locally before pushing to avoid
+failing CI builds.
+
+@item
+@strong{Use feature branches}: Work in feature branches to avoid triggering
+CI on every commit.  CI runs when you create a pull request.
+
+@item
+@strong{Fail fast}: Configure CI to stop on first failure to save time and
+resources.
+
+@item
+@strong{Parallel jobs}: Run independent jobs in parallel to reduce total CI
+time.
+
+@item
+@strong{Cache dependencies}: Use CI cache for dependencies (Python packages,
+Flutter packages) to speed up builds.
+
+@item
+@strong{Monitor CI health}: Set up alerts for failing CI builds and
+investigate failures promptly.
+
+@item
+@strong{Review CI logs}: Regularly review CI logs to identify patterns and
+optimize builds.
+
+@item
+@strong{Keep secrets secure}: Never commit secrets to version control.
+Use GitHub secrets or environment variables.
+
+@item
+@strong{Document CI/CD}: Document CI/CD processes, required secrets, and
+deployment procedures.
+
+@item
+@strong{Test deployments}: Test deployment procedures in staging before
+production.
+
+@item
+@strong{Use deployment approvals}: Require manual approval for production
+deployments to prevent accidental releases.
+
+@item
+@strong{Version everything}: Tag releases in Git and document version
+changes in changelogs.
+@end itemize
+
+@strong{CI/CD optimization}:
+@itemize
+@item
+Use matrix builds to test multiple versions (Python, Flutter, etc.).
+
+@item
+Split large test suites into parallel jobs.
+
+@item
+Use conditional jobs to skip unnecessary steps.
+
+@item
+Cache Docker images and build artifacts.
+
+@item
+Use self-hosted runners for faster builds (if applicable).
+@end itemize
+
+@strong{Troubleshooting CI/CD}:
+@itemize
+@item
+@strong{CI runs too often}: Use feature branches or add @code{[skip ci]} to
+commit messages.
+
+@item
+@strong{CI fails randomly}: Check for flaky tests, resource limits, or
+network issues.
+
+@item
+@strong{Deployment fails}: Check secrets, network connectivity, and
+target environment status.
+
+@item
+@strong{Slow builds}: Review caching, parallelization, and resource
+allocation.
+@end itemize

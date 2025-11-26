@@ -1,0 +1,1004 @@
+This section provides a detailed action plan for extending Terraform to
+orchestrate the complete ExpoScholar infrastructure stack, including Kubernetes
+cluster creation, application deployments, monitoring stack, security policies,
+backup CronJobs, and autoscaling configurations.
+
+@strong{Note}: This plan is provided as a reference for teams that want to
+extend Terraform beyond the current limited scope.  The current ExpoScholar
+implementation uses Terraform only for AWS foundational infrastructure, while
+Kubernetes deployments and supporting components are managed manually via
+@code{kubectl} commands.
+
+@menu
+* Terraform Automation Overview::
+* Current State Analysis::
+* Proposed Architecture::
+* Detailed Implementation Plan::
+* Terraform File Structure::
+* New Variables and Outputs::
+* Deployment Workflows::
+* Migration Strategy::
+* Challenges and Solutions::
+* Best Practices::
+@end menu
+
+@node Terraform Automation Overview
+@appendixsubsec Overview
+
+This plan outlines a comprehensive approach to orchestrate all ExpoScholar
+infrastructure components through Terraform, including:
+
+@itemize
+@item
+AWS foundational infrastructure (existing)
+
+@item
+EKS cluster creation (optional)
+
+@item
+Kubernetes application deployments
+
+@item
+Monitoring stack deployment
+
+@item
+Security policies deployment
+
+@item
+Backup CronJobs deployment
+
+@item
+Autoscaling configurations deployment
+@end itemize
+
+@strong{Benefits}:
+@itemize
+@item
+Single source of truth for all infrastructure
+
+@item
+Version control for all changes
+
+@item
+Reproducibility across environments
+
+@item
+Dependency management
+
+@item
+Rollback capability
+
+@item
+CI/CD integration
+@end itemize
+
+@node Current State Analysis
+@appendixsubsec Current State Analysis
+
+@strong{What's Currently Manual}:
+@enumerate
+@item
+Kubernetes cluster creation: Manual via AWS Console/CLI
+
+@item
+Kubernetes manifests: Applied manually via @code{kubectl apply}
+
+@item
+Monitoring stack: Deployed manually via @code{kubectl apply}
+
+@item
+Security policies: Applied manually via @code{kubectl apply}
+
+@item
+Backup CronJobs: Applied manually via @code{kubectl apply}
+
+@item
+Autoscaling: Applied manually via @code{kubectl apply}
+@end enumerate
+
+@strong{What's Currently Automated}:
+@itemize
+@item
+AWS infrastructure: Terraform creates VPC, RDS, ElastiCache, S3, CloudFront,
+etc.
+@end itemize
+
+@node Proposed Architecture
+@appendixsubsec Proposed Architecture
+
+@strong{Phase 1: EKS Cluster Creation (Optional)}
+@itemize
+@item
+Add EKS cluster resource to Terraform
+
+@item
+Create node groups with configurable instance types
+
+@item
+Configure cluster add-ons (VPC CNI, CoreDNS, kube-proxy)
+
+@item
+Set up IAM roles for cluster and node groups
+
+@item
+Output cluster endpoint and kubeconfig
+@end itemize
+
+@strong{Phase 2: Kubernetes Provider Integration}
+@itemize
+@item
+Add Kubernetes provider to Terraform
+
+@item
+Configure provider to connect to EKS cluster
+
+@item
+Use @code{kubernetes_manifest} resources to deploy all K8s manifests
+
+@item
+Maintain existing YAML files as source of truth
+
+@item
+Use @code{file()} and @code{yamldecode()} to read manifests
+@end itemize
+
+@strong{Phase 3: Helm Provider for Complex Stacks (Optional)}
+@itemize
+@item
+Use Helm provider for monitoring stack (Prometheus Operator)
+
+@item
+Use Helm provider for ingress controller (Nginx Ingress)
+
+@item
+Maintain flexibility to use raw Kubernetes manifests if preferred
+@end itemize
+
+@strong{Phase 4: Dependency Management}
+@itemize
+@item
+Ensure proper resource dependencies
+
+@item
+Use @code{depends_on} for critical ordering
+
+@item
+Handle cluster readiness before K8s deployments
+@end itemize
+
+@node Detailed Implementation Plan
+@appendixsubsec Detailed Implementation Plan
+
+@subheading 1. EKS Cluster Module
+
+@strong{File}: @file{infrastructure/terraform/modules/eks/main.tf}
+
+@strong{Resources to Create}:
+@itemize
+@item
+@code{aws_eks_cluster}: EKS control plane
+
+@item
+@code{aws_eks_node_group}: Worker nodes
+
+@item
+@code{aws_iam_role}: Cluster service role
+
+@item
+@code{aws_iam_role_policy_attachment}: Required policies
+
+@item
+@code{aws_eks_addon}: VPC CNI, CoreDNS, kube-proxy
+@end itemize
+
+@strong{Key Variables}:
+@itemize
+@item
+@code{cluster_name}: EKS cluster name
+
+@item
+@code{cluster_version}: Kubernetes version (1.24+)
+
+@item
+@code{vpc_id}: VPC ID from main Terraform
+
+@item
+@code{subnet_ids}: Private subnet IDs for nodes
+
+@item
+@code{node_instance_types}: List of instance types
+
+@item
+@code{node_desired_size}: Desired node count
+
+@item
+@code{node_min_size}: Minimum node count
+
+@item
+@code{node_max_size}: Maximum node count
+
+@item
+@code{enable_cluster_autoscaler}: Boolean flag
+@end itemize
+
+@strong{Key Outputs}:
+@itemize
+@item
+@code{cluster_id}: EKS cluster ID
+
+@item
+@code{cluster_endpoint}: API server endpoint
+
+@item
+@code{cluster_ca_certificate}: Base64 CA certificate
+
+@item
+@code{cluster_security_group_id}: Cluster security group
+
+@item
+@code{node_security_group_id}: Node security group
+@end itemize
+
+@subheading 2. Kubernetes Provider Configuration
+
+@strong{File}: @file{infrastructure/terraform/kubernetes.tf}
+
+@strong{Provider Configuration for EKS}:
+@example
+provider "kubernetes" @{
+  host                   = module.eks.cluster_endpoint
+  cluster_ca_certificate = base64decode(module.eks.
+                               cluster_ca_certificate)
+  
+  exec @{
+    api_version = "client.authentication.k8s.io/v1beta1"
+    command     = "aws"
+    args = [
+      "eks",
+      "get-token",
+      "--cluster-name",
+      module.eks.cluster_id
+    ]
+  @}
+@}
+@end example
+
+@strong{Alternative for Existing Clusters}:
+@example
+provider "kubernetes" @{
+  config_path = var.kubeconfig_path  # For existing clusters
+@}
+@end example
+
+@subheading 3. Kubernetes Namespace Deployment
+
+@strong{File}: @file{infrastructure/terraform/kubernetes-namespace.tf}
+
+@strong{Approach}: Read existing YAML and convert to Terraform resources
+
+@example
+locals @{
+  namespace_manifest = 
+    yamldecode(file("$@{path.module@}/../kubernetes/namespace.yaml"))
+@}
+
+resource "kubernetes_namespace" "exposcholar" @{
+  metadata @{
+    name = local.namespace_manifest.metadata.name
+    labels = local.namespace_manifest.metadata.labels
+  @}
+@}
+@end example
+
+@subheading 4. Kubernetes Secrets Deployment
+
+@strong{File}: @file{infrastructure/terraform/kubernetes-secrets.tf}
+
+@strong{Approach}: Use Terraform variables for secrets (more secure than YAML)
+
+@example
+resource "kubernetes_secret" "exposcholar" @{
+  metadata @{
+    name      = "exposcholar-secrets"
+    namespace = kubernetes_namespace.exposcholar.metadata[0].name
+  @}
+
+  data = @{
+    postgres-password = base64encode(var.db_password)
+    django-secret-key = base64encode(var.django_secret_key)
+    # ... other secrets
+  @}
+
+  type = "Opaque"
+@}
+@end example
+
+@strong{Alternative}: Use AWS Secrets Manager integration for production-grade
+secret management.
+
+@subheading 5. Kubernetes ConfigMap Deployment
+
+@strong{File}: @file{infrastructure/terraform/kubernetes-configmap.tf}
+
+@strong{Approach}: Read YAML and enhance with Terraform outputs
+
+@example
+locals @{
+  configmap_manifest = 
+    yamldecode(file("$@{path.module@}/../kubernetes/configmap.yaml"))
+@}
+
+resource "kubernetes_config_map" "exposcholar" @{
+  metadata @{
+    name      = local.configmap_manifest.metadata.name
+    namespace = kubernetes_namespace.exposcholar.metadata[0].name
+  @}
+
+  data = merge(
+    local.configmap_manifest.data,
+    @{
+      DATABASE_HOST = aws_db_instance.main.endpoint
+      REDIS_HOST    = 
+        aws_elasticache_replication_group.main.primary_endpoint_address
+      # Inject Terraform outputs
+    @}
+  )
+@}
+@end example
+
+@subheading 6. Kubernetes Deployment
+
+@strong{File}: @file{infrastructure/terraform/kubernetes-deployment.tf}
+
+@strong{Approach}: Read YAML and parameterize with Terraform variables
+
+@example
+locals @{
+  deployment_manifest = 
+    yamldecode(file("$@{path.module@}/../kubernetes/deployment.yaml"))
+@}
+
+resource "kubernetes_deployment" "exposcholar_server" @{
+  metadata @{
+    name      = local.deployment_manifest.metadata.name
+    namespace = kubernetes_namespace.exposcholar.metadata[0].name
+    labels    = local.deployment_manifest.metadata.labels
+  @}
+
+  spec @{
+    replicas = var.k8s_replicas
+
+    selector @{
+      match_labels = local.deployment_manifest.spec.selector.matchLabels
+    @}
+
+    template @{
+      metadata @{
+        labels = local.deployment_manifest.spec.template.metadata.labels
+      @}
+
+      spec @{
+        container @{
+          name  = local.deployment_manifest.spec.template.
+                  spec.containers[0].name
+          image = var.container_image
+
+          env_from @{
+            config_map_ref @{
+              name = kubernetes_config_map.exposcholar.metadata[0].name
+            @}
+          @}
+
+          env_from @{
+            secret_ref @{
+              name = kubernetes_secret.exposcholar.metadata[0].name
+            @}
+          @}
+
+          # ... rest of container spec
+        @}
+      @}
+    @}
+  @}
+
+  depends_on = [
+    kubernetes_config_map.exposcholar,
+    kubernetes_secret.exposcholar
+  ]
+@}
+@end example
+
+@subheading 7. Monitoring Stack Deployment
+
+@strong{Option A: Using Kubernetes Provider (Recommended for existing
+manifests)}
+
+@strong{File}: @file{infrastructure/terraform/kubernetes-monitoring.tf}
+
+@example
+# Read monitoring manifests
+locals @{
+  monitoring_manifests = 
+    yamldecode(file("$@{path.module@}/../monitoring/k8s-monitoring.yaml"))
+@}
+
+# Deploy namespace
+resource "kubernetes_namespace" "monitoring" @{
+  metadata @{
+    name = "monitoring"
+  @}
+@}
+
+# Deploy ConfigMaps
+resource "kubernetes_config_map" "prometheus" @{
+  metadata @{
+    name      = "prometheus-config"
+    namespace = kubernetes_namespace.monitoring.metadata[0].name
+  @}
+  data = @{
+    "prometheus.yml" = file("$@{path.module@}/../
+                                monitoring/prometheus.yml")
+  @}
+@}
+
+# Deploy Prometheus
+resource "kubernetes_deployment" "prometheus" @{
+  # Convert from YAML to Terraform
+@}
+@end example
+
+@strong{Option B: Using Helm Provider (For Prometheus Operator)}
+
+@strong{File}: @file{infrastructure/terraform/helm-monitoring.tf}
+
+@example
+provider "helm" @{
+  kubernetes @{
+    host                   = module.eks.cluster_endpoint
+    cluster_ca_certificate =
+    base64decode(module.eks.cluster_ca_certificate)
+    exec @{
+      api_version = "client.authentication.k8s.io/v1beta1"
+      command     = "aws"
+      args        = ["eks", "get-token",
+                     "--cluster-name", module.eks.cluster_id]
+    @}
+  @}
+@}
+
+resource "helm_release" "prometheus" @{
+  name       = "prometheus"
+  repository = "https://prometheus-community.github.io/helm-charts"
+  chart      = "kube-prometheus-stack"
+  namespace  = kubernetes_namespace.monitoring.metadata[0].name
+  version    = "55.0.0"
+
+  values = [
+    file("$@{path.module@}/../
+    monitoring/helm-values/prometheus-values.yaml")
+  ]
+@}
+@end example
+
+@subheading 8. Security Policies Deployment
+
+@strong{File}: @file{infrastructure/terraform/kubernetes-security.tf}
+
+@example
+# Pod Security Standards
+resource "kubernetes_namespace" "exposcholar" @{
+  metadata @{
+    name = "exposcholar"
+    labels = @{
+      "pod-security.kubernetes.io/enforce" = "restricted"
+      "pod-security.kubernetes.io/audit"   = "restricted"
+      "pod-security.kubernetes.io/warn"    = "restricted"
+    @}
+  @}
+@}
+
+# Network Policies
+locals @{
+  network_policies = 
+    yamldecode(file("$@{path.module@}/../security/network-policies.yaml"))
+@}
+
+resource "kubernetes_network_policy" "exposcholar" @{
+  # Convert from YAML
+@}
+
+# RBAC
+locals @{
+  rbac_manifest =
+  yamldecode(file("$@{path.module@}/../security/rbac.yaml"))
+@}
+
+resource "kubernetes_cluster_role" "exposcholar" @{
+  # Convert from YAML
+@}
+@end example
+
+@subheading 9. Backup CronJobs Deployment
+
+@strong{File}: @file{infrastructure/terraform/kubernetes-backup.tf}
+
+@example
+locals @{
+  backup_cronjob =
+  yamldecode(file("$@{path.module@}/../backup/backup-cronjob.yaml"))
+@}
+
+resource "kubernetes_cron_job" "postgresql_backup" @{
+  metadata @{
+    name      = "postgresql-backup"
+    namespace = kubernetes_namespace.exposcholar.metadata[0].name
+  @}
+
+  spec @{
+    schedule = "0 2 * * *"  # 2 AM UTC
+
+    job_template @{
+      spec @{
+        template @{
+          spec @{
+            container @{
+              name  = "postgresql-backup"
+              image = "postgres:15"
+
+              env @{
+                name  = "PGHOST"
+                value = aws_db_instance.main.endpoint
+              @}
+
+              env @{
+                name = "PGPASSWORD"
+                value_from @{
+                  secret_key_ref @{
+                    name =
+                    kubernetes_secret.exposcholar.metadata[0].name
+                    key  = "postgres-password"
+                  @}
+                @}
+              @}
+
+              # ... rest of container spec
+            @}
+          @}
+        @}
+      @}
+    @}
+  @}
+@}
+@end example
+
+@subheading 10. Autoscaling Deployment
+
+@strong{File}: @file{infrastructure/terraform/kubernetes-autoscaling.tf}
+
+@example
+locals @{
+  hpa_manifest =
+  yamldecode(file("$@{path.module@}/../autoscaling/hpa.yaml"))
+@}
+
+resource "kubernetes_horizontal_pod_autoscaler" "exposcholar_server" @{
+  metadata @{
+    name      = "exposcholar-server-hpa"
+    namespace = kubernetes_namespace.exposcholar.metadata[0].name
+  @}
+
+  spec @{
+    min_replicas = var.hpa_min_replicas
+    max_replicas = var.hpa_max_replicas
+
+    scale_target_ref @{
+      api_version = "apps/v1"
+      kind        = "Deployment"
+      name        =
+      kubernetes_deployment.exposcholar_server.metadata[0].name
+    @}
+
+    metric @{
+      type = "Resource"
+      resource @{
+        name = "cpu"
+        target @{
+          type                = "Utilization"
+          average_utilization = 70
+        @}
+      @}
+    @}
+
+    metric @{
+      type = "Resource"
+      resource @{
+        name = "memory"
+        target @{
+          type                = "Utilization"
+          average_utilization = 80
+        @}
+      @}
+    @}
+  @}
+@}
+@end example
+
+@node Terraform File Structure
+@appendixsubsec Terraform File Structure
+
+The proposed file structure for the extended Terraform configuration:
+
+@example
+infrastructure/terraform/
++-- main.tf                        # Existing AWS resources
++-- variables.tf                   # Existing + new variables
++-- outputs.tf                     # Existing + new outputs
++-- providers.tf                   # AWS + Kubernetes + Helm providers
++-- modules/
+|   `-- eks/
+|       +-- main.tf                # EKS cluster and node groups
+|       +-- variables.tf           # EKS-specific variables
+|       +-- outputs.tf             # EKS outputs
+|       `-- iam.tf                 # IAM roles and policies
++-- kubernetes.tf                  # Kubernetes provider config
++-- kubernetes-namespace.tf        # Namespace resources
++-- kubernetes-secrets.tf          # Secret resources
++-- kubernetes-configmap.tf        # ConfigMap resources
++-- kubernetes-deployment.tf       # Deployment resources
++-- kubernetes-service-ingress.tf  # Service and Ingress
++-- kubernetes-monitoring.tf       # Monitoring stack
++-- kubernetes-security.tf         # Security policies
++-- kubernetes-backup.tf           # Backup CronJobs
+`-- kubernetes-autoscaling.tf      # Autoscaling (HPA, VPA)
+@end example
+
+@node New Variables and Outputs
+@appendixsubsec New Variables and Outputs
+
+@subheading New Variables Required
+
+@strong{EKS Configuration}:
+@itemize
+@item
+@code{create_eks_cluster}: Whether to create EKS cluster (bool, default: false)
+
+@item
+@code{eks_cluster_version}: Kubernetes version for EKS (string, default: "1.28")
+
+@item
+@code{eks_node_instance_types}: EC2 instance types for EKS nodes (list of
+strings, default: ["t3.medium"])
+
+@item
+@code{eks_node_desired_size}: Desired number of nodes (number, default: 2)
+
+@item
+@code{eks_node_min_size}: Minimum number of nodes (number, default: 1)
+
+@item
+@code{eks_node_max_size}: Maximum number of nodes (number, default: 10)
+@end itemize
+
+@strong{Kubernetes Configuration}:
+@itemize
+@item
+@code{kubeconfig_path}: Path to kubeconfig file for existing clusters (string,
+default: null)
+
+@item
+@code{k8s_replicas}: Number of application replicas (number, default: 2)
+
+@item
+@code{container_image}: Container image for application (string, default:
+"exposcholar/server:latest")
+
+@item
+@code{django_secret_key}: Django secret key (string, sensitive: true)
+@end itemize
+
+@strong{Autoscaling}:
+@itemize
+@item
+@code{hpa_min_replicas}: Minimum replicas for HPA (number, default: 2)
+
+@item
+@code{hpa_max_replicas}: Maximum replicas for HPA (number, default: 10)
+@end itemize
+
+@strong{Monitoring}:
+@itemize
+@item
+@code{enable_monitoring}: Enable monitoring stack (bool, default: true)
+
+@item
+@code{monitoring_retention_days}: Prometheus retention period in days (number,
+default: 30)
+@end itemize
+
+@subheading New Outputs Required
+
+@strong{EKS Outputs}:
+@itemize
+@item
+@code{eks_cluster_id}: EKS cluster ID
+
+@item
+@code{eks_cluster_endpoint}: EKS cluster API endpoint
+
+@item
+@code{kubeconfig}: Kubeconfig for EKS cluster (sensitive)
+@end itemize
+
+@strong{Kubernetes Outputs}:
+@itemize
+@item
+@code{kubernetes_namespace}: Kubernetes namespace name
+
+@item
+@code{application_endpoint}: Application ingress endpoint
+@end itemize
+
+@node Deployment Workflows
+@appendixsubsec Deployment Workflows
+
+@subheading Option 1: Full Terraform Deployment (Recommended)
+
+@example
+# 1. Configure variables
+cat > terraform.tfvars <<EOF
+create_eks_cluster = true
+eks_cluster_version = "1.28"
+eks_node_instance_types = ["t3.medium"]
+eks_node_desired_size = 2
+k8s_replicas = 3
+container_image = "your-registry/exposcholar-server:v1.0.0"
+django_secret_key = "your-secret-key"
+db_password = "your-db-password"
+EOF
+
+# 2. Initialize Terraform
+terraform init
+
+# 3. Plan deployment
+terraform plan -out=tfplan
+
+# 4. Apply everything
+terraform apply tfplan
+
+# 5. Verify deployment
+kubectl get pods -n exposcholar
+kubectl get pods -n monitoring
+@end example
+
+@subheading Option 2: Existing Cluster (Use Existing EKS)
+
+@example
+# 1. Configure to use existing cluster
+cat > terraform.tfvars <<EOF
+create_eks_cluster = false
+kubeconfig_path = "~/.kube/config"
+# ... other variables
+EOF
+
+# 2. Deploy only Kubernetes resources
+terraform apply -target=module.kubernetes
+@end example
+
+@subheading Option 3: Hybrid Approach
+
+@example
+# 1. Deploy AWS infrastructure
+terraform apply -target=aws_vpc.main -target=aws_db_instance.main
+
+# 2. Create EKS cluster manually or via separate Terraform
+# 3. Deploy Kubernetes resources
+terraform apply -target=module.kubernetes
+@end example
+
+@node Migration Strategy
+@appendixsubsec Migration Strategy
+
+@strong{Phase 1: Preparation (Week 1)}
+@enumerate
+@item
+Review and document all existing Kubernetes manifests
+
+@item
+Identify dependencies between resources
+
+@item
+Create Terraform module structure
+
+@item
+Set up development environment
+@end enumerate
+
+@strong{Phase 2: EKS Module (Week 2)}
+@enumerate
+@item
+Create EKS Terraform module
+
+@item
+Test EKS cluster creation
+
+@item
+Verify cluster connectivity
+
+@item
+Document EKS configuration
+@end enumerate
+
+@strong{Phase 3: Core Kubernetes Resources (Week 3)}
+@enumerate
+@item
+Convert namespace, secrets, ConfigMaps
+
+@item
+Convert deployments and services
+
+@item
+Test deployment workflow
+
+@item
+Verify application functionality
+@end enumerate
+
+@strong{Phase 4: Supporting Infrastructure (Week 4)}
+@enumerate
+@item
+Convert monitoring stack
+
+@item
+Convert security policies
+
+@item
+Convert backup CronJobs
+
+@item
+Convert autoscaling configurations
+@end enumerate
+
+@strong{Phase 5: Testing and Documentation (Week 5)}
+@enumerate
+@item
+End-to-end testing
+
+@item
+Update documentation
+
+@item
+Create migration runbook
+
+@item
+Train team on new workflow
+@end enumerate
+
+@strong{Phase 6: Production Migration (Week 6)}
+@enumerate
+@item
+Deploy to staging environment
+
+@item
+Validate staging deployment
+
+@item
+Plan production migration window
+
+@item
+Execute production migration
+
+@item
+Monitor and verify
+@end enumerate
+
+@node Challenges and Solutions
+@appendixsubsec Challenges and Solutions
+
+@strong{Challenge 1: YAML to Terraform Conversion}
+
+@strong{Solution}: Use @code{file()} and @code{yamldecode()} to read existing
+YAML files, then convert to Terraform resources.  Maintain YAML files as
+source of truth.
+
+@strong{Challenge 2: Secret Management}
+
+@strong{Solution}: Use Terraform variables with @code{sensitive = true} or
+integrate with AWS Secrets Manager.
+
+@strong{Challenge 3: Complex Kubernetes Resources}
+
+@strong{Solution}: Use @code{kubernetes_manifest} resource for complex
+resources that are hard to convert.
+
+@strong{Challenge 4: Helm Charts}
+
+@strong{Solution}: Use Helm provider for complex stacks (Prometheus Operator)
+while maintaining flexibility.
+
+@strong{Challenge 5: Cluster Readiness}
+
+@strong{Solution}: Use @code{depends_on} and @code{time_sleep} resource to
+ensure cluster is ready before deploying resources.
+
+@node Best Practices
+@appendixsubsec Best Practices
+
+@enumerate
+@item
+Always use @code{terraform plan} before @code{apply}
+
+@item
+Use remote state (S3) for team collaboration
+
+@item
+Tag all resources appropriately
+
+@item
+Use variables for environment-specific values
+
+@item
+Keep YAML files as reference/documentation
+
+@item
+Test changes in development first
+
+@item
+Document all custom configurations
+
+@item
+Use @code{depends_on} for critical dependencies
+
+@item
+Enable state locking (DynamoDB)
+
+@item
+Regular state backups
+@end enumerate
+
+@strong{Rollback Plan}: If issues arise:
+@itemize
+@item
+Keep existing @code{kubectl apply} workflow as backup
+
+@item
+Use Terraform @code{destroy} for problematic resources
+
+@item
+Revert to manual deployment if needed
+
+@item
+Maintain both workflows during transition period
+@end itemize
+
+@strong{Maintenance and Updates}:
+
+@strong{Updating Kubernetes Resources}:
+@enumerate
+@item
+Update YAML files in @file{infrastructure/kubernetes/}
+
+@item
+Update corresponding Terraform resources
+
+@item
+Run @code{terraform plan} to review changes
+
+@item
+Apply changes with @code{terraform apply}
+@end enumerate
+
+@strong{Adding New Resources}:
+@enumerate
+@item
+Create YAML manifest first (for reference)
+
+@item
+Convert to Terraform resource
+
+@item
+Add to appropriate Terraform file
+
+@item
+Test in development environment
+@end enumerate
+

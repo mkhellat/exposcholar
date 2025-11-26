@@ -1,0 +1,377 @@
+@node Quick Start
+@chapter Quick Start
+
+This chapter helps you get ExpoScholar running on your machine for the
+first time.  We assume you have a GNU/Linux or Darwin system with basic
+command-line familiarity.  If you are new to software development, do
+not worry---we explain each term as it appears.
+
+@menu
+* System Requirements::
+* Installation Methods::
+* Android VM Quick Setup::
+* Verifying Installation::
+* First Run::
+* Next Steps::
+@end menu
+
+@node System Requirements
+@section System Requirements
+
+Before installing ExpoScholar, ensure your system meets these
+requirements:
+
+@itemize
+@item
+@strong{Operating System}: GNU/Linux or Darwin. Windows users can use
+Windows Subsystem for Linux (WSL) or a virtual machine.
+
+@item
+@strong{Python 3.11 or later}: ExpoScholar's server component uses
+Python.  Check your version with:
+@example
+python3 --version
+@end example
+If Python is missing, install it from your distribution's package
+manager or from @url{https://www.python.org/downloads/}.
+
+@item
+@strong{Flutter SDK 3.38.3 or later}: The mobile application is built
+with Flutter, a framework for creating cross-platform apps.  Verify
+Flutter with:
+@example
+flutter --version
+@end example
+Install Flutter from @url{https://flutter.dev/docs/get-started/install}.
+
+@item
+@strong{Java 17}: Android builds require Java.  Check with:
+@example
+java -version
+@end example
+Install OpenJDK 17 from your package manager (e.g., @code{apt install
+openjdk-17-jdk} on Debian/Ubuntu).
+
+@item
+@strong{Android SDK 36}: The Android Software Development Kit provides
+tools to build Android apps.  Set the @code{ANDROID_HOME} environment
+variable to point to your SDK installation.
+
+@item
+@strong{Android NDK 27.0.12077973}: The Native Development Kit is
+needed for some Flutter plugins.  Install it via Android Studio's SDK
+Manager or the command-line @code{sdkmanager} tool.
+
+@item
+@strong{Git}: Version control system.  Check with @code{git --version}.
+
+@item
+@strong{GNU Make}: Build automation tool.  Usually pre-installed on
+GNU/Linux or Darwin.  Verify with @code{make --version}.
+@end itemize
+
+@strong{Optional but recommended}:
+@itemize
+@item
+@strong{QEMU}: For running an Android virtual machine during
+development.  Install from your package manager (e.g., @code{apt
+install qemu-system-x86}).
+
+@item
+@strong{Xcode}: macOS users need Xcode for iOS builds.  Install from
+the Mac App Store.
+@end itemize
+
+@node Installation Methods
+@section Installation Methods
+
+ExpoScholar provides three ways to install: the automated setup script
+(recommended for beginners), the Makefile (for users familiar with GNU
+Make), and manual step-by-step installation.
+
+@menu
+* Automated Setup Script::
+* Using Makefile::
+* Manual Installation::
+@end menu
+
+@node Automated Setup Script
+@subsection Automated Setup Script
+
+The @file{setup} script in the repository root automates the entire
+installation process.  It checks prerequisites, creates Python virtual
+environments, installs dependencies, and configures the project.
+
+@strong{What is a virtual environment?}  A virtual environment is an
+isolated Python environment that prevents package conflicts between
+projects and between projects and the whole system. ExpoScholar creates 
+one at @file{server/.venv/}.
+
+To install everything at once:
+@example
+cd exposcholar
+./setup install
+@end example
+
+This command:
+@itemize
+@item
+Creates a Python virtual environment for the Django server
+@item
+Installs Python dependencies from @file{server/requirements/development.txt}
+@item
+Runs Flutter dependency installation (@code{flutter pub get})
+@item
+Performs basic health checks
+@end itemize
+
+If you prefer to install components separately:
+@example
+./setup server    # Install only the Django server
+./setup mobile    # Install only the Flutter mobile app
+@end example
+
+The setup script provides help text listing all available commands:
+@example
+./setup help
+@end example
+
+@node Using Makefile
+@subsection Using Makefile
+
+If you are comfortable with GNU Make, you can use the @file{Makefile}
+at the repository root.  The Makefile provides targets that mirror the
+setup script's functionality.
+
+@strong{What is a Makefile?}  A Makefile defines @dfn{targets}
+(commands) and their dependencies.  Running @code{make target} executes
+the target's recipe.
+
+To see all available targets:
+@example
+make help
+@end example
+
+To install everything:
+@example
+make setup
+@end example
+
+This is equivalent to @code{./setup install}.  The Makefile internally
+calls the setup script, so both methods produce the same result.
+
+@node Manual Installation
+@subsection Manual Installation
+
+For learning purposes or troubleshooting, you can install components
+manually.  This section walks through each step.
+
+@strong{Step 1: Server Setup}
+
+Create a Python virtual environment:
+@example
+cd server
+python3 -m venv .venv
+@end example
+
+Activate the virtual environment:
+@example
+source .venv/bin/activate  # On GNU/Linux or Darwin
+@end example
+
+Your shell prompt should now show @code{(.venv)}.  Install dependencies:
+@example
+pip install --upgrade pip
+pip install -r requirements/development.txt
+@end example
+
+@strong{Step 2: Mobile Setup}
+
+Navigate to the mobile directory and install Flutter dependencies:
+@example
+cd ../mobile
+flutter pub get
+@end example
+
+@strong{Step 3: Database Initialization}
+
+Return to the server directory and run Django migrations:
+@example
+cd ../server
+source .venv/bin/activate  # If not already activated
+python manage.py migrate
+@end example
+
+@strong{What are migrations?}  Migrations are scripts that create and
+modify database tables.  Django uses them to keep your database schema
+in sync with your code.
+
+Populate initial data (countries, subscription plans):
+@example
+python manage.py setup_subscription_plans
+python manage.py populate_countries
+@end example
+
+@node Android VM Quick Setup
+@section Android VM Quick Setup
+
+ExpoScholar suggests using a QEMU-based Android virtual machine for
+testing the Flutter app without physical hardware. The short
+instructions below guides you through the steps to spin up the Android
+VM and porting flutter to run the mobile app on that VM; see
+@ref{Android VM Setup Guide} for a complete, troubleshooting-focused
+guide.
+
+@subsection Create the VM Disk
+@example
+mkdir -p ~/avd/qemu
+cd ~/avd/qemu
+wget @url{https://sourceforge.net/projects/android-x86/files/Release%209.0/android-x86_64-9.0-r2-k49.iso}
+qemu-img create -f qcow2 android.qcow2 16G
+@end example
+
+@subsection Install Android
+Boot the ISO once to install Android into the qcow2 disk:
+@example
+qemu-system-x86_64 \
+  -enable-kvm -m 4G -smp 4 \
+  -hda android.qcow2 \
+  -cdrom android-x86-9.0-r2-k49.iso \
+  -boot d -vga std
+@end example
+Follow the installer prompts (create an ext4 partition, install GRUB,
+reboot into Android, and enable Developer Options/USB debugging).
+
+@subsection Run and Connect
+@example
+qemu-system-x86_64 \
+  -enable-kvm -m 4G -smp 4 \
+  -hda android.qcow2 \
+  -vga qxl -display spice-app \
+  -netdev user,id=net0,hostfwd=tcp::5555-:5555 \
+  -device rtl8139,netdev=net0 -cpu host
+
+# In another terminal
+adb connect 127.0.0.1:5555
+cd exposcholar/mobile
+flutter run -d 127.0.0.1:5555
+@end example
+
+You can automate these steps via @code{./setup start-mobile}.  For a deep
+dive on advanced options (camera passthrough, headless mode, scripts, and
+troubleshooting) see @ref{Android VM Setup Guide}.  If you prefer the
+Android Studio / SDK emulator instead of QEMU, follow
+@ref{Android SDK Emulator Guide}.
+
+@node Verifying Installation
+@section Verifying Installation
+
+After installation, verify that everything works:
+
+@strong{Check Server}
+
+From the repository root:
+@example
+./setup check
+@end example
+
+Or manually:
+@example
+cd server
+source .venv/bin/activate
+python manage.py check
+@end example
+
+This validates Django configuration without starting the server.
+
+@strong{Check Mobile}
+
+Verify Flutter setup:
+@example
+cd mobile
+flutter doctor
+@end example
+
+The @code{flutter doctor} command reports any missing dependencies or
+configuration issues.
+
+@strong{Check System Requirements}
+
+The setup script can verify all prerequisites:
+@example
+./setup check
+@end example
+
+This checks Python, Flutter, Java, Android SDK, and other tools.
+
+@node First Run
+@section First Run
+
+Once installation is complete, start the development servers:
+
+@strong{Start Django Server}
+
+From the repository root:
+@example
+./setup start-server
+@end example
+
+Or manually:
+@example
+cd server
+source .venv/bin/activate
+python manage.py runserver
+@end example
+
+The server starts on @code{http://localhost:8000}. Open this URL in
+your web browser to see the ExpoScholar interface.
+
+@strong{Start Mobile App (Optional)}
+
+If you have QEMU configured, start the Flutter app:
+@example
+./setup start-mobile
+@end example
+
+This launches an Android emulator and deploys the Flutter app.  The
+first launch may take several minutes while the emulator boots.  For
+details about the QEMU image see @ref{Android VM Setup Guide}; for the
+Android Studio/SDK emulator workflow see
+@ref{Android SDK Emulator Guide}.
+
+@strong{Access Points}
+
+Once both servers are running:
+@itemize
+@item
+Web Interface: @url{http://localhost:8000}
+@item
+API Documentation: @url{http://localhost:8000/api/}
+@item
+Admin Panel: @url{http://localhost:8000/admin/}
+@item
+QEMU VNC (if using emulator): @code{localhost:5900}
+@end itemize
+
+@node Next Steps
+@section Next Steps
+
+After your first successful run:
+
+@enumerate
+@item
+Read @ref{Repository Tour} to understand the project structure.
+
+@item
+Explore @ref{Setup Script} to learn all available commands.
+
+@item
+Study @ref{Server} and @ref{Mobile} chapters for architecture details.
+
+@item
+Review @ref{Testing Strategy} to run the test suites.
+
+@item
+Consult @ref{Troubleshooting} if you encounter issues.
+@end enumerate
+

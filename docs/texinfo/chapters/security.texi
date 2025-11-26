@@ -1,0 +1,858 @@
+@node Security
+@chapter Security and Compliance
+
+This chapter describes the security measures implemented in ExpoScholar at
+both the application and infrastructure levels.  Security is a multi-layered
+concern, and ExpoScholar addresses it through input validation, rate
+limiting, fraud detection, network policies, and monitoring.
+
+@menu
+* Security Overview::
+* Application Security::
+* Infrastructure Security Overview::
+* Payment Security::
+* Security Best Practices::
+@end menu
+
+@node Security Overview
+@section Security Overview
+
+ExpoScholar implements security at multiple layers:
+
+@itemize
+@item
+@strong{Application Layer}: Input sanitization, rate limiting, fraud
+detection, session management, and audit logging.
+
+@item
+@strong{Infrastructure Layer}: Bot blocking, honeypots, Kubernetes network
+policies, RBAC, and pod security policies.
+
+@item
+@strong{Network Layer}: Nginx-level protections, connection limiting, and
+DDoS mitigation.
+
+@item
+@strong{Data Layer}: Secure storage of sensitive data, encrypted
+transmissions, and access controls.
+@end itemize
+
+@strong{What is security?}  Security refers to measures that protect the
+application, data, and users from unauthorized access, malicious attacks,
+and data breaches.  ExpoScholar follows defense-in-depth principles,
+meaning multiple security layers work together to provide comprehensive
+protection.
+
+@node Application Security
+@section Application Security
+
+The Django server implements several application-level security features.
+For comprehensive details on all server-side security implementations, including
+CSRF protection, input sanitization, XSS prevention, SQL injection prevention,
+security headers, authentication, authorization, session security, file upload
+security, production settings, and the security middleware stack, see
+@ref{Server Security Details}.
+
+@menu
+* Input Sanitization::
+* Rate Limiting::
+* Session Management::
+* Audit Logging::
+@end menu
+
+@node Input Sanitization
+@subsection Input Sanitization
+
+All user input is sanitized to prevent injection attacks, XSS (Cross-Site
+Scripting), and other security vulnerabilities.
+
+@strong{What is input sanitization?}  Input sanitization is the process of
+cleaning and validating user-provided data before it is processed or stored.
+This prevents malicious code from being executed or stored in the database.
+
+The @code{InputSanitizer} class (@file{server/apps/accounts/input_sanitization.py})
+provides comprehensive sanitization:
+
+@itemize
+@item
+@strong{HTML Sanitization}: Removes dangerous HTML tags and attributes while
+preserving safe formatting (e.g., @code{<strong>}, @code{<em>}).
+
+@item
+@strong{SQL Injection Prevention}: Detects and blocks SQL injection
+patterns (e.g., @code{UNION SELECT}, @code{DROP TABLE}).
+
+@item
+@strong{Path Traversal Prevention}: Blocks attempts to access files outside
+intended directories (e.g., @code{../../../etc/passwd}).
+
+@item
+@strong{Script Tag Removal}: Strips @code{<script>}, @code{<iframe>}, and
+other executable content.
+
+@item
+@strong{JavaScript Protocol Blocking}: Removes @code{javascript:} and
+@code{vbscript:} URLs.
+
+@item
+@strong{Event Handler Removal}: Strips inline event handlers (e.g.,
+@code{onclick=}, @code{onerror=}).
+@end itemize
+
+@strong{Example usage}:
+@example
+from apps.accounts.input_sanitization import InputSanitizer
+
+# Sanitize user input
+clean_text = InputSanitizer.sanitize_text(user_input)
+clean_html = InputSanitizer.sanitize_html(user_html)
+@end example
+
+The sanitizer uses the @code{bleach} library (if available) for advanced
+HTML sanitization, falling back to regex-based cleaning if bleach is not
+installed.
+
+For detailed information on input sanitization, including HTML sanitization,
+SQL injection prevention, path traversal prevention, email and URL sanitization,
+payment data sanitization, and file upload sanitization, see
+@ref{Server Input Sanitization}.
+
+@node Rate Limiting
+@subsection Rate Limiting
+
+Rate limiting prevents abuse by restricting the number of requests a user or
+IP address can make within a time window.
+
+@strong{What is rate limiting?}  Rate limiting is a technique that limits
+how many requests a client can make in a given time period.  This prevents
+brute-force attacks, API abuse, and DDoS attempts.
+
+The @code{rate_limit} decorator (@file{server/apps/accounts/rate_limiting.py})
+provides flexible rate limiting:
+
+@itemize
+@item
+@strong{User-based limiting}: Limits requests per authenticated user.
+
+@item
+@strong{IP-based limiting}: Limits requests per IP address for anonymous
+users.
+
+@item
+@strong{Payment endpoint protection}: Stricter limits for payment-related
+endpoints (5 requests per 5 minutes).
+
+@item
+@strong{Admin endpoint protection}: Moderate limits for admin endpoints (20
+requests per minute).
+
+@item
+@strong{Custom key generation}: Supports custom rate limit keys based on
+user ID, IP, user agent, or payment fingerprint.
+@end itemize
+
+@strong{Example usage}:
+@example
+from apps.accounts.rate_limiting import payment_rate_limit
+
+@@payment_rate_limit(max_requests=5, window_seconds=300)
+def process_payment(request):
+    # Payment processing logic
+    pass
+@end example
+
+Rate limits are enforced using Django's cache system (typically Redis in
+production), allowing distributed rate limiting across multiple server
+instances.
+
+For detailed information on rate limiting implementation, configuration,
+decorators, payment abuse detection, and best practices, see
+@ref{Server Rate Limiting}.
+
+@node Session Management
+@subsection Session Management
+
+Enhanced session management provides security features beyond Django's
+default session handling.
+
+@strong{What is a session?}  A session is a way to store user-specific data
+on the server between HTTP requests.  Sessions are identified by a session
+key (cookie) and expire after a period of inactivity.
+
+The @code{SessionManager} class (@file{server/apps/accounts/session_management.py})
+provides:
+
+@itemize
+@item
+@strong{IP Address Tracking}: Records the IP address associated with each
+session to detect session hijacking.
+
+@item
+@strong{User Agent Tracking}: Records the browser/device user agent for
+additional security validation.
+
+@item
+@strong{Activity Monitoring}: Tracks last activity timestamp for each
+session.
+
+@item
+@strong{Session Invalidation}: Allows administrators to invalidate specific
+sessions or all sessions for a user.
+
+@item
+@strong{Admin Session Timeout}: Automatic timeout for admin sessions after
+a configurable period (default: 30 minutes).
+
+@item
+@strong{Concurrent Session Limits}: Optionally limits the number of
+concurrent sessions per user.
+@end itemize
+
+@strong{Session security features}:
+@itemize
+@item
+@strong{IP and User Agent Tracking}: IP addresses and user agents are tracked
+for each session to detect suspicious activity.  The system detects when a user
+has more than 3 different IP addresses or user agents across active sessions and
+logs this as suspicious activity.  However, sessions are @emph{not} automatically
+invalidated when IP or user agent changes---this is only detected and logged for
+security monitoring.
+
+@item
+@strong{Admin Session Timeouts}: Admin sessions have shorter timeouts than
+regular user sessions.  Admin sessions timeout after 15 minutes
+(@code{ADMIN_SESSION_TIMEOUT = 900}) while regular user sessions timeout after
+30 minutes (@code{SESSION_COOKIE_AGE = 1800}).
+
+@item
+@strong{Server-Side Storage}: Sessions are stored server-side (in database or
+cache) to prevent tampering.  The session cookie only contains the session key,
+not the actual session data.  This is standard Django behavior and prevents
+clients from modifying session data.
+@end itemize
+
+For detailed information on session security, including session configuration,
+enhanced session management, session security middleware, and session storage
+options, see @ref{Server Session Security}.
+
+@node Audit Logging
+@subsection Audit Logging
+
+Comprehensive audit logging records all security-relevant events for
+compliance and forensic analysis.
+
+@strong{What is audit logging?}  Audit logging is the practice of recording
+all significant actions and events in a system.  This creates a trail that
+can be reviewed to understand what happened, when it happened, and who was
+involved.
+
+The @code{AuditLog} model (@file{server/apps/accounts/audit_logging.py})
+supports the following event types.  Note that some event types have convenience
+functions and are actively used in the codebase, while others are available in
+the model but may require using @code{AuditLog.log_event()} directly:
+
+@itemize
+@item
+@strong{Payment Events}: Payment creation, approval, rejection, refunds.
+All four event types have convenience functions and are actively logged.
+
+@item
+@strong{Subscription Events}: Subscription creation, updates, cancellations,
+renewals.  The first three have convenience functions and are actively logged.
+Subscription renewals can be logged using @code{AuditLog.log_event()} directly.
+
+@item
+@strong{Authentication Events}: Admin logins and logouts have convenience
+functions and are actively logged.  Permission changes (granted, revoked) are
+available in the model but require using @code{AuditLog.log_event()} directly.
+
+@item
+@strong{User Management Events}: User creation, updates, deletions are
+available in the model but require using @code{AuditLog.log_event()} directly
+(no convenience functions provided).
+
+@item
+@strong{Webhook Events}: Incoming webhook receipts and processing.  Both have
+convenience functions and are actively logged.
+
+@item
+@strong{Security Events}: Security violations have a convenience function and
+are actively logged.  Fraud detection and system errors are available in the
+model but require using @code{AuditLog.log_event()} directly.
+
+@item
+@strong{Data Operations}: Data exports and bulk operations are available in
+the model but require using @code{AuditLog.log_event()} directly (no convenience
+functions provided).
+@end itemize
+
+@strong{Audit log fields}:
+@itemize
+@item
+Event type, severity level, timestamp.
+
+@item
+User information (ID, email, session key).
+
+@item
+Network information (IP address, user agent).
+
+@item
+Action description and resource details.
+
+@item
+Request/response data (JSON).
+
+@item
+Success/failure status and error messages.
+@end itemize
+
+Audit logs are stored both in the database (@code{AuditLog} model) and in
+log files (@file{logs/audit.log}) for redundancy and compliance.
+
+For detailed information on audit logging implementation, event types, logging
+functions, dual storage, retention policies, and best practices, see
+@ref{Server Audit Logging}.
+
+@node Infrastructure Security Overview
+@section Infrastructure Security Overview
+
+Infrastructure-level security protects the application at the network and
+container orchestration layers.  For detailed infrastructure security
+configuration, see @ref{Infrastructure Security}.
+
+@menu
+* Bot Blocking::
+* Honeypots::
+* Kubernetes Network Policies::
+* RBAC and Pod Security::
+@end menu
+
+@node Bot Blocking
+@subsection Bot Blocking
+
+Nginx-level bot blocking prevents malicious bots and scrapers from accessing
+the application.  For detailed configuration, deployment, and maintenance
+information, see @ref{Bot Blocker}.
+
+@strong{What is a bot?}  A bot is an automated program that accesses web
+sites.  Some bots are legitimate (e.g., search engine crawlers), while
+others are malicious (e.g., scrapers, vulnerability scanners, DDoS tools).
+
+The bot blocker configuration (@file{infrastructure/security/bot-blocker/})
+includes:
+
+@itemize
+@item
+@strong{bots.conf}: Blocks known bad bots by User-Agent strings (e.g.,
+@code{80legs}, @code{ahrefs}, @code{semalt}, @code{acunetix}, @code{nikto}).
+
+@item
+@strong{referrers.conf}: Blocks spam referrers (fake referrer headers used
+by malicious sites).
+
+@item
+@strong{scanners.conf}: Blocks vulnerability scanners (e.g., @code{Acunetix},
+@code{Nikto}, @code{Nmap}).
+
+@item
+@strong{whitelist.conf}: Whitelists legitimate bots (e.g., Googlebot, Bingbot,
+social media crawlers).
+
+@item
+@strong{blacklist.conf}: Template for IP-based blacklisting (manually
+maintained).
+@end itemize
+
+@strong{How it works}:
+@itemize
+@item
+Nginx @code{map} directives match User-Agent strings against known patterns.
+
+@item
+Matched requests are blocked with HTTP 403 Forbidden or connection close
+(444).
+
+@item
+Whitelist takes precedence over blacklist (legitimate bots are always
+allowed).
+
+@item
+Bot blocker can be enabled/disabled via management scripts (see
+@file{scripts/utils/bot_blocker_*.sh}).
+@end itemize
+
+@strong{Management scripts}:
+@example
+./scripts/utils/bot_blocker_enable.sh    # Enable bot blocker
+./scripts/utils/bot_blocker_disable.sh   # Disable bot blocker
+./scripts/utils/bot_blocker_status.sh    # Check status
+./scripts/utils/bot_blocker_update.sh    # Update bot lists
+@end example
+
+@strong{Note}: The current implementation is a lightweight, custom solution
+inspired by the NGINX Ultimate Bad Bot Blocker.  It includes approximately
+270 blocking patterns across all configuration files.  For more comprehensive
+protection, consider integrating the full Ultimate Bad Bot Blocker project
+(1,000+ patterns) or commercial solutions like 7G WAF or open-appsec.
+
+For detailed bot blocker configuration, deployment steps, maintenance procedures,
+and troubleshooting, see @ref{Bot Blocker}.
+
+@node Honeypots
+@subsection Honeypots
+
+Honeypot endpoints are fake URLs that legitimate users should never access.
+Bots and scanners commonly target these endpoints, allowing ExpoScholar to
+identify and block malicious traffic.
+
+@strong{What is a honeypot?}  A honeypot is a security mechanism that
+creates a trap for attackers.  It appears to be a legitimate target but is
+actually monitored to detect and log malicious activity.
+
+The honeypot configuration (@file{infrastructure/security/honeypot/honeypot.conf})
+defines endpoints for:
+
+@itemize
+@item
+@strong{WordPress paths}: @code{/wp-admin}, @code{/wp-login.php},
+@code{/xmlrpc.php} (even though ExpoScholar doesn't use WordPress).
+
+@item
+@strong{PHP paths}: @code{/phpmyadmin}, @code{/cgi-bin}, @code{/info.php}.
+
+@item
+@strong{CMS paths}: @code{/administrator}, @code{/joomla}, @code{/drupal}.
+
+@item
+@strong{Development paths}: @code{/.git}, @code{/.env}, @code{/backup},
+@code{/test}.
+@end itemize
+
+@strong{How it works}:
+@itemize
+@item
+Access to honeypot endpoints is logged to @file{/var/log/nginx/honeypot.log}
+with detailed information (IP, user agent, timestamp).
+
+@item
+Requests return HTTP 444 (connection closed) instead of 403, which is
+more effective at stopping bots.
+
+@item
+Honeypot logs can be analyzed to identify malicious IPs for manual
+blacklisting or automated blocking (via fail2ban or custom scripts).
+@end itemize
+
+@strong{Best practices}:
+@itemize
+@item
+Regularly review honeypot logs to identify attack patterns.
+
+@item
+Add frequently accessed honeypot IPs to the blacklist.
+
+@item
+Monitor honeypot access rates to detect coordinated attacks.
+
+@item
+Do not link to honeypot endpoints from legitimate pages (bots find them
+through scanning, not user navigation).
+@end itemize
+
+For detailed honeypot configuration, monitoring procedures, and best practices,
+see @ref{Honeypot}.
+
+@node Kubernetes Network Policies
+@subsection Kubernetes Network Policies
+
+Kubernetes Network Policies restrict network traffic between pods, providing
+network-level isolation and security.
+
+@strong{What are network policies?}  Network policies are Kubernetes resources
+that define rules for allowing or denying network traffic between pods.
+They act like a firewall at the pod level.
+
+The network policy configuration (@file{infrastructure/security/network-policies.yaml})
+defines policies for:
+
+@itemize
+@item
+@strong{Server pods}: Only accept traffic from Nginx, mobile pods, and
+monitoring namespace.  Only connect to PostgreSQL and Redis.
+
+@item
+@strong{Mobile pods}: Only accept traffic from Nginx and monitoring
+namespace.  Can connect to server pods for API calls.
+
+@item
+@strong{PostgreSQL pods}: Only accept traffic from server pods.  No egress
+restrictions.
+
+@item
+@strong{Redis pods}: Only accept traffic from server pods.  No egress
+restrictions.
+
+@item
+@strong{Nginx pods}: Accept traffic from anywhere (Ingress).  Only connect to
+server and mobile pods.
+
+@item
+@strong{Monitoring pods}: Can connect to server pods for metrics collection.
+@end itemize
+
+@strong{Benefits}:
+@itemize
+@item
+@strong{Defense in depth}: Even if a pod is compromised, network policies
+limit what it can access.
+
+@item
+@strong{Least privilege}: Each pod only has network access to what it needs.
+
+@item
+@strong{Compliance}: Network isolation helps meet security compliance
+requirements.
+
+@item
+@strong{Attack surface reduction}: Reduces the impact of lateral movement
+attacks.
+@end itemize
+
+@strong{Applying network policies}:
+@example
+kubectl apply -f infrastructure/security/network-policies.yaml
+@end example
+
+@strong{Note}: Network policies require a CNI (Container Network Interface)
+plugin that supports them, such as Calico, Cilium, or Weave Net.  If your
+Kubernetes cluster doesn't support network policies, these configurations
+will have no effect.
+
+For detailed network policy architecture, component-specific policies,
+deployment procedures, testing methods, and troubleshooting, see @ref{Network Policies}.
+
+@node RBAC and Pod Security
+@subsection RBAC and Pod Security
+
+Role-Based Access Control (RBAC) and Pod Security Standards restrict what
+Kubernetes resources can do.
+
+@strong{What is RBAC?}  RBAC is a method of regulating access to Kubernetes
+resources based on roles assigned to users or service accounts.  It ensures
+that only authorized entities can perform specific actions.
+
+The RBAC configuration (@file{infrastructure/security/rbac.yaml}) defines:
+
+@itemize
+@item
+@strong{Roles}: Permissions for specific resources (e.g., pods, services,
+secrets) within a namespace.  ExpoScholar defines roles for server, mobile,
+and operator service accounts.
+
+@item
+@strong{RoleBindings}: Associates roles with users or service accounts.
+
+@item
+@strong{ClusterRoles}: Permissions that apply cluster-wide (e.g., for
+monitoring components and operators).
+
+@item
+@strong{ClusterRoleBindings}: Associates cluster roles with users or service
+accounts.
+@end itemize
+
+@strong{What are Pod Security Standards?}  Pod Security Standards (PSS) are
+the modern replacement for deprecated Pod Security Policies (PSPs).  They use
+namespace labels to enforce security constraints on pods (e.g., running as
+non-root, read-only root filesystem, disallowing privileged containers).
+
+The Pod Security Standards configuration
+(@file{infrastructure/security/pod-security-standards.yaml}) applies the
+@code{restricted} policy level to the @code{exposcholar} and @code{monitoring}
+namespaces, enforcing:
+
+@itemize
+@item
+@strong{Non-root containers}: Pods must run as non-root users (UID != 0).
+
+@item
+@strong{No privilege escalation}: Containers cannot gain additional privileges
+beyond those granted at startup.
+
+@item
+@strong{Drop all capabilities}: Containers must drop all Linux capabilities.
+
+@item
+@strong{Read-only root filesystem}: Containers should use read-only root
+filesystems where possible.
+
+@item
+@strong{No host namespaces}: Pods cannot use host network, host IPC, or host
+PID namespaces.
+
+@item
+@strong{No privileged containers}: Containers cannot run in privileged mode.
+@end itemize
+
+@strong{Note}: Pod Security Policies (PSPs) are deprecated in Kubernetes
+1.23+ and removed in Kubernetes 1.25+.  The legacy PSP configuration file
+(@file{infrastructure/security/pod-security-policies.yaml}) is kept for
+reference only and should not be used in Kubernetes 1.24+ clusters.
+ExpoScholar uses Pod Security Standards as the primary security mechanism.
+
+For detailed RBAC configuration, deployment, and testing procedures, see
+@ref{RBAC}.  For detailed Pod Security Standards configuration, deployment,
+testing, and migration from Pod Security Policies, see @ref{Pod Security Standards}.
+
+@node Payment Security
+@section Payment Security
+
+Payment processing requires additional security measures to protect
+sensitive financial data and prevent fraud.
+
+@menu
+* Fraud Detection::
+* Payment Rate Limiting::
+* Secure Payment Processing::
+@end menu
+
+@node Fraud Detection
+@subsection Fraud Detection
+
+The fraud detection system (@file{server/apps/accounts/fraud_detection.py})
+analyzes payment transactions for suspicious patterns and assigns a risk
+score.
+
+@strong{What is fraud detection?}  Fraud detection is the process of
+identifying potentially fraudulent transactions before they are processed.
+This protects both the business and legitimate customers from financial loss.
+
+The @code{FraudDetection} class analyzes:
+
+@itemize
+@item
+@strong{Duplicate payments}: At least 2 payments with the same amount from
+the same user within 5 minutes (contributes 30 points to risk score).
+
+@item
+@strong{Rapid payments}: More than 3 payments within 1 hour from the same
+user.
+
+@item
+@strong{Unusual amounts}: Payments that deviate significantly from typical
+transaction amounts.
+
+@item
+@strong{Suspicious IPs}: Payments from IP addresses known for fraud or
+located in high-risk regions.
+
+@item
+@strong{High-value transactions}: Large payments that exceed normal limits.
+
+@item
+@strong{New user patterns}: New accounts making high-value payments
+immediately after registration.
+@end itemize
+
+@strong{Risk scoring}:
+@itemize
+@item
+Each risk factor contributes points to a risk score (0-100).
+
+@item
+Risk levels: @code{MINIMAL} (0-19), @code{LOW} (20-49), @code{MEDIUM}
+(50-79), @code{HIGH} (80-100).  The risk level is determined by the
+cumulative risk score from all detected risk factors.
+
+@item
+High-risk transactions (@code{HIGH} level) are automatically blocked.
+Medium-risk transactions with specific high-risk factors (duplicate payments,
+rapid successive payments, suspicious IP addresses) are also blocked.
+
+@item
+Risk factors are logged for analysis and can be reviewed in audit logs.
+@end itemize
+
+@strong{Example usage}:
+@verbatim
+from apps.accounts.fraud_detection import FraudDetection
+
+# payment_data should include: amount, user_email, subscription, frequency,
+# payment_method, ip_address, user_agent
+risk_analysis = FraudDetection.analyze_payment_risk({
+    'amount': 100.00,
+    'user_email': 'user@example.com',
+    'subscription': subscription_instance,  # Subscription model instance
+    'frequency': 'monthly',  # or 'yearly'
+    'payment_method': 'stripe',
+    'ip_address': '192.0.2.1',
+    'user_agent': 'Mozilla/5.0...'
+})
+
+# Check risk level (returns 'MINIMAL', 'LOW', 'MEDIUM', or 'HIGH')
+if risk_analysis['risk_level'] == 'HIGH':
+    # Block payment automatically
+    FraudDetection.should_block_payment(risk_analysis)  # Returns True
+elif risk_analysis['risk_level'] == 'MEDIUM':
+    # Review risk factors and decide
+    if any(factor in risk_analysis['risk_factors'] 
+           for factor in ['Duplicate payment detected', 
+                         'Rapid successive payments', 
+                         'Suspicious IP address']):
+        # Block medium-risk payments with high-risk factors
+        FraudDetection.should_block_payment(risk_analysis)  # Returns True
+@end verbatim
+
+@node Payment Rate Limiting
+@subsection Payment Rate Limiting
+
+Payment endpoints use stricter rate limiting than general API endpoints to
+prevent brute-force attacks and payment abuse.
+
+@strong{Payment-specific limits}:
+@itemize
+@item
+@strong{5 requests per 5 minutes}: Much stricter than general API limits.
+
+@item
+@strong{IP-based limiting}: Applies to both authenticated and anonymous
+users.
+
+@item
+@strong{Fingerprint-based limiting}: Combines user ID, IP address, and user
+agent for more precise limiting.
+
+@item
+@strong{Automatic blocking}: Exceeding limits results in HTTP 429 (Too
+Many Requests) with a JSON response containing an error message and
+@code{retry_after} value (in seconds).
+@end itemize
+
+@strong{Why stricter limits?}  Payment endpoints are high-value targets for
+attackers.  Stricter rate limiting:
+@itemize
+@item
+Prevents brute-force attacks on payment processing.
+
+@item
+Reduces the impact of payment fraud attempts.
+
+@item
+Protects payment gateway API quotas.
+
+@item
+Reduces server load from malicious traffic.
+@end itemize
+
+@node Secure Payment Processing
+@subsection Secure Payment Processing
+
+Payment processing follows security best practices:
+
+@itemize
+@item
+@strong{No card storage}: Credit card numbers are never stored on the
+server.  Payment processing is handled by third-party providers (Stripe,
+PayPal).
+
+@item
+@strong{HTTPS only}: All payment-related endpoints require HTTPS in
+production.
+
+@item
+@strong{Webhook verification}: Incoming webhooks from payment providers are
+verified using signatures to prevent spoofing.
+
+@item
+@strong{Audit logging}: All payment events are logged for compliance and
+forensics.
+
+@item
+@strong{Token-based authentication}: Payment API endpoints use JWT tokens
+for authentication.
+
+@item
+@strong{Input validation}: All payment data is validated and sanitized
+before processing.  Payment data sanitization includes amount validation
+(0 to 1,000,000), description/metadata length limits (max 500 characters),
+and recursive sanitization of nested data structures.  For detailed
+information on payment data sanitization, including validation rules and
+the @code{PaymentSanitizationMiddleware}, see @ref{Server Input Sanitization}.
+@end itemize
+
+@node Security Best Practices
+@section Security Best Practices
+
+This section provides recommendations for maintaining security in
+ExpoScholar deployments.
+
+@itemize
+@item
+@strong{Keep dependencies updated}: Regularly update Python packages,
+Flutter dependencies, and system packages to patch security vulnerabilities.
+
+@item
+@strong{Use strong secrets}: Generate strong, random values for
+@code{SECRET_KEY}, database passwords, and API keys.  Never commit
+secrets to version control.
+
+@item
+@strong{Enable HTTPS}: Always use HTTPS in production.  Configure TLS
+certificates (e.g., Let's Encrypt) and enforce HTTPS redirects.
+
+@item
+@strong{Monitor audit logs}: Regularly review audit logs for suspicious
+activity, failed login attempts, and security violations.
+
+@item
+@strong{Update bot blocker lists}: Keep bot blocker configuration files
+updated with the latest threat patterns.
+
+@item
+@strong{Review honeypot logs}: Analyze honeypot access logs to identify
+new attack patterns and malicious IPs.
+
+@item
+@strong{Implement backup security}: Encrypt backups and store them securely.
+Test restore procedures regularly.
+
+@item
+@strong{Use network policies}: Apply Kubernetes network policies to restrict
+pod-to-pod communication.  For detailed network policy configuration and
+deployment, see @ref{Network Policies}.
+
+@item
+@strong{Limit admin access}: Use RBAC to grant minimal necessary
+permissions.  Regularly review and revoke unused access.  For detailed RBAC
+configuration, see @ref{RBAC}.
+
+@item
+@strong{Enable rate limiting}: Configure appropriate rate limits for all
+API endpoints, especially payment and authentication endpoints.
+
+@item
+@strong{Sanitize all input}: Never trust user input.  Always sanitize and
+validate data before processing or storing.  For comprehensive details on
+input sanitization, see @ref{Server Input Sanitization}.
+
+@item
+@strong{Keep security documentation updated}: Document security
+configurations, procedures, and incident response plans.
+@end itemize
+
+@strong{Regular security audits}:
+@itemize
+@item
+Review security configurations quarterly.
+
+@item
+Test incident response procedures annually.
+
+@item
+Perform penetration testing before major releases.
+
+@item
+Stay informed about security advisories for Django, Flutter, and
+infrastructure components.
+@end itemize

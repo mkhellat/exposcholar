@@ -1,0 +1,668 @@
+@node Infrastructure Overview and Docker
+@chapter Infrastructure Overview and Docker
+
+This chapter provides an overview of ExpoScholar's infrastructure
+components and explains Docker containerization.  Infrastructure
+includes containerization (Docker), orchestration (Kubernetes),
+monitoring, security, backups, autoscaling, and cloud provisioning
+(Terraform).  We assume no prior knowledge of these tools; all
+concepts are explained as they appear.
+
+The infrastructure directory (@file{infrastructure/}) serves as the
+single source of truth for all operational concerns, enabling
+reproducible deployments, automated operations, security hardening,
+disaster recovery, and infrastructure-as-code practices.
+
+@menu
+* Infrastructure Overview::
+* Docker Containerization::
+@end menu
+
+@node Infrastructure Overview
+@section Infrastructure Overview
+
+Infrastructure refers to the systems and tools that run ExpoScholar in
+production.  This includes:
+
+@itemize
+@item
+@strong{Containerization}: Packaging applications in containers for
+consistent deployment across different environments.
+
+@item
+@strong{Orchestration}: Managing containers across multiple servers
+with automated scaling, health checks, and rolling updates.
+
+@item
+@strong{Autoscaling}: Automatically adjusting resources (pods, nodes)
+based on demand to optimize performance and cost.
+
+@item
+@strong{Monitoring}: Observing system health, performance metrics, and
+errors to detect problems early and make informed decisions.
+
+@item
+@strong{Security}: Protecting against attacks and unauthorized access
+through network policies, bot blocking, honeypots, and access
+controls.  See @ref{Infrastructure Security} for detailed information.
+
+@item
+@strong{Backups}: Preserving data for disaster recovery with automated
+backup jobs and restore procedures.  See @ref{Infrastructure Backup}
+for detailed information.
+
+@item
+@strong{Cloud provisioning}: Automating infrastructure creation using
+infrastructure-as-code tools.
+@end itemize
+
+All infrastructure configurations live in the @file{infrastructure/}
+directory, organized by component type:
+
+@itemize
+@item
+@file{docker/}: Dockerfiles, docker-compose stacks, Nginx reverse
+proxy configuration.
+
+@item
+@file{kubernetes/}: Namespace, deployments, services, ingress,
+secrets, configmaps.  See @ref{Kubernetes Orchestration} for detailed
+information.
+
+@item
+@file{autoscaling/}: Horizontal/vertical pod autoscalers, cluster
+autoscaler configurations.  See @ref{Autoscaling Configuration} for
+detailed information.
+
+@item
+@file{monitoring/}: Prometheus/Alertmanager/Grafana configurations and
+alert rules.  See @ref{Monitoring Stack} for detailed information.
+
+@item
+@file{security/}: Bot blocker rules, honeypot, network policies, RBAC,
+Nginx security configurations.  See @ref{Infrastructure Security} for
+detailed information.
+
+@item
+@file{backup/}: CronJobs for PostgreSQL/Redis/application backups and restore
+scripts.  See @ref{Infrastructure Backup} for detailed information.
+
+@item
+@file{terraform/}: AWS infrastructure-as-code (VPC, compute, storage,
+networking).  See @ref{Infrastructure as Code} for detailed information.
+
+@item
+@file{maintenance/}: Maintenance page template, whitelist examples, runbooks.
+See @ref{Maintenance Mode} for detailed information.
+@end itemize
+
+Each subdirectory contains a dedicated README with comprehensive deployment
+instructions, operational procedures, and technical details.  See
+@file{infrastructure/README.md} for an overview of all components.
+
+@subsection Infrastructure Architecture and Component Relationships
+
+Understanding how infrastructure components relate to each other is
+crucial for deployment and operations.  This section clarifies the
+roles and relationships between Terraform, Kubernetes, and other
+infrastructure components.
+
+@strong{Important distinction}: Terraform does @emph{not} deploy the
+Kubernetes cluster.  Instead, Terraform provisions AWS foundational
+infrastructure (networking, databases, storage) that the application
+uses, regardless of whether the application runs on EC2, ECS, or
+Kubernetes.
+
+@strong{What Terraform creates}:
+@itemize
+@item
+@strong{Networking}: VPC, subnets, internet gateway, NAT gateways, route tables.
+
+@item
+@strong{Database}: RDS PostgreSQL instance for application data.
+
+@item
+@strong{Caching}: ElastiCache Redis cluster for session storage and caching.
+
+@item
+@strong{Storage}: S3 buckets for media files, static assets, and backups.
+
+@item
+@strong{Content delivery}: CloudFront distribution for global CDN.
+
+@item
+@strong{Load balancing}: Application Load Balancer (ALB) for traffic
+distribution.
+
+@item
+@strong{Security}: Security groups, IAM roles, and policies.
+@end itemize
+
+@strong{What Terraform does @emph{not} create}:
+@itemize
+@item
+Kubernetes cluster (EKS or otherwise).
+
+@item
+Kubernetes nodes or control plane.
+
+@item
+Application containers or pods.
+@end itemize
+
+@strong{Infrastructure deployment flow}:
+
+@enumerate
+@item
+@strong{Terraform deployment}: Deploy AWS foundational infrastructure using
+Terraform.  This creates the VPC, RDS database, ElastiCache Redis, S3 buckets,
+CloudFront, and other AWS resources.  See @ref{Infrastructure as Code} for
+detailed Terraform deployment instructions.
+
+@item
+@strong{Kubernetes cluster setup}: Create or configure a Kubernetes cluster
+separately.  With managed services (EKS, GKE, AKS, DigitalOcean), the cloud
+provider provisions the cluster for you---you don't need to install Kubernetes
+yourself.  The cloud provider also creates the underlying infrastructure (VPC,
+networking, load balancers) automatically if you don't specify existing
+resources.
+
+@strong{Two approaches for networking}:
+
+@itemize
+@item
+@strong{Let the cloud provider create everything}: When you create a managed
+Kubernetes cluster, the provider can automatically create a VPC, subnets, and
+all networking infrastructure.  This is the simplest approach and works well if
+your Kubernetes cluster is isolated from other resources.
+
+@item
+@strong{Use Terraform's VPC (recommended for ExpoScholar)}: If you want your
+Kubernetes cluster to be in the same network as your RDS database, ElastiCache
+Redis, and other AWS resources created by Terraform, you can specify Terraform's
+VPC and subnets when creating the cluster.  This enables:
+@itemize
+@item
+Private connectivity between Kubernetes pods and RDS/ElastiCache (no internet
+traffic, better security).
+
+@item
+Shared security groups and network policies.
+
+@item
+Simplified network architecture (everything in one VPC).
+
+@item
+Cost optimization (no data transfer charges between resources in the same VPC).
+@end itemize
+@end itemize
+
+@strong{What you still need to configure}:
+
+@itemize
+@item
+@strong{Cluster creation}: Specify cluster name, Kubernetes version,
+region, and optionally networking (VPC and subnets).  If you want to
+use Terraform's VPC, specify the VPC ID and subnet IDs from Terraform
+outputs.
+
+@item
+@strong{Node groups}: Configure worker nodes (instance types, number
+of nodes, scaling policies).  The cloud provider creates and manages
+these nodes for you.
+
+@item
+@strong{Add-ons}: Install required components like ingress
+controllers, cert-manager, and monitoring agents.
+
+@item
+@strong{kubectl configuration}: Connect your local @code{kubectl} to
+the cluster using provider-specific commands.
+@end itemize
+
+Options for obtaining a cluster:
+@itemize
+@item
+@strong{AWS EKS}: Managed Kubernetes on AWS.  Create via AWS Console, CLI, or
+Terraform.  Can use VPC and subnets created by Terraform.
+
+@item
+@strong{Google GKE}: Managed Kubernetes on Google Cloud Platform.
+
+@item
+@strong{Azure AKS}: Managed Kubernetes on Microsoft Azure.
+
+@item
+@strong{DigitalOcean Kubernetes}: Managed Kubernetes on DigitalOcean.
+
+@item
+@strong{Local development}: Minikube, Kind, or K3s for local testing.
+
+@item
+@strong{Self-managed}: Install and manage Kubernetes yourself (advanced, not
+recommended for most users).
+@end itemize
+
+See @ref{Kubernetes Orchestration} for cluster setup and configuration details.
+
+@item
+@strong{Application deployment}: Deploy ExpoScholar application into
+the Kubernetes cluster using Kubernetes manifests from
+@file{infrastructure/kubernetes/}.  The application runs in pods and
+connects to the AWS resources created by Terraform.
+
+@item
+@strong{Connection}: The application running in Kubernetes connects to:
+@itemize
+@item
+RDS PostgreSQL (database) for data persistence.
+
+@item
+ElastiCache Redis (cache) for session storage and caching.
+
+@item
+S3 buckets (storage) for media files and static assets.
+
+@item
+CloudFront (CDN) for content delivery.
+@end itemize
+@end enumerate
+
+@strong{Visual representation}:
+
+@example
++---------------------------------------------------------+
+|  Terraform (Infrastructure as Code)                     |
+|  +---------------------------------------------------+  |
+|  | • VPC & Networking                                |  |
+|  | • RDS PostgreSQL (Database)                       |  |
+|  | • ElastiCache Redis (Cache)                       |  |
+|  | • S3 Buckets (Storage)                            |  |
+|  | • CloudFront (CDN)                                |  |
+|  | • ALB (Load Balancer)                             |  |
+|  | • Security Groups & IAM                           |  |
+|  +---------------------------------------------------+  |
++---------------------------------------------------------+
+                        |
+                        | (provides infrastructure)
+                        v
++---------------------------------------------------------+
+|  Kubernetes Cluster (Separate Deployment)               |
+|  +---------------------------------------------------+  |
+|  | • Cluster (EKS, GKE, self-managed, or local)      |  |
+|  | • Nodes (worker nodes)                            |  |
+|  | • Control Plane                                   |  |
+|  +---------------------------------------------------+  |
+|                        |                                |
+|                        | (deploys application)          |
+|                        v                                |
+|  +---------------------------------------------------+  |
+|  | Kubernetes Manifests                              |  |
+|  | • Deployments (Django app pods)                   |  |
+|  | • Services                                        |  |
+|  | • Ingress                                         |  |
+|  | • ConfigMaps & Secrets                            |  |
+|  +---------------------------------------------------+  |
++---------------------------------------------------------+
+                        |
+                        | (connects to)
+                        v
++---------------------------------------------------------+
+|  AWS Resources (from Terraform)                         |
+|  • RDS PostgreSQL <--- Application connects here        |
+|  • ElastiCache Redis <--- Application connects here     |
+|  • S3 Buckets <--- Application stores files here        |
++---------------------------------------------------------+
+@end example
+
+@strong{Key takeaway}: Terraform creates the AWS infrastructure that the
+application needs (databases, storage, networking), but the Kubernetes cluster
+and application deployment are separate steps.  The application running in
+Kubernetes uses the AWS resources created by Terraform, but Terraform does not
+create the Kubernetes cluster itself.
+
+@strong{How managed services work}: When you use a managed Kubernetes
+service like AWS EKS, Google GKE, or DigitalOcean Kubernetes, the
+cloud provider provisions the cluster for you.  You don't need to
+install Kubernetes or manage the control plane.  The provider also
+creates VPC, networking, and load balancers automatically if you don't
+specify existing resources.
+
+@strong{Do you need Terraform's VPC?}  No, you don't @emph{need} it.
+Managed services can create their own VPC and networking.  However,
+using Terraform's VPC is @strong{recommended for ExpoScholar} because:
+
+@itemize
+@item
+@strong{Private connectivity}: Your Kubernetes pods can connect to RDS and
+ElastiCache privately within the VPC, without internet traffic.  This is more
+secure and often faster.
+
+@item
+@strong{Security groups}: You can use Terraform's security groups to control
+traffic between Kubernetes pods and RDS/ElastiCache, ensuring only authorized
+traffic flows.
+
+@item
+@strong{Unified architecture}: All resources (Kubernetes, RDS, ElastiCache, S3)
+are in the same network, simplifying management and reducing costs.
+
+@item
+@strong{No data transfer charges}: Communication between resources in the same
+VPC typically doesn't incur data transfer charges.
+@end itemize
+
+@strong{The relationship with Terraform}: When creating an EKS cluster, you have
+two options:
+
+@enumerate
+@item
+@strong{Let EKS create its own VPC}: EKS will automatically create a VPC,
+subnets, and networking.  Your Kubernetes cluster will be isolated from
+Terraform's resources.  To connect to RDS/ElastiCache, you'd need to configure
+VPC peering or use public endpoints (less secure).
+
+@item
+@strong{Use Terraform's VPC} (recommended): Specify the VPC ID and
+subnet IDs from Terraform outputs when creating the EKS cluster.  EKS
+will use your existing networking infrastructure, and your pods can
+connect directly to RDS and ElastiCache in the same VPC.
+@end enumerate
+
+@strong{Example workflow with Terraform's VPC}:
+
+@enumerate
+@item
+Deploy Terraform to create VPC, RDS, ElastiCache, S3, etc.
+
+@item
+Get VPC and subnet IDs from Terraform outputs:
+@example
+terraform output vpc_id
+terraform output private_subnet_ids
+@end example
+
+@item
+Create EKS cluster and specify Terraform's VPC and subnets (via AWS Console,
+CLI, or separate Terraform configuration).
+
+@item
+Deploy your application to Kubernetes.  Pods can now connect to RDS and
+ElastiCache using private IP addresses within the VPC.
+@end enumerate
+
+@strong{If you want Terraform to create an EKS cluster}: You would need to add
+EKS resources (@code{aws_eks_cluster}, @code{aws_eks_node_group}) to your
+Terraform configuration.  The current Terraform configuration focuses on
+foundational infrastructure and does not include EKS cluster creation.  See
+@ref{Infrastructure as Code} for details about what the current Terraform
+configuration creates.
+
+@node Docker Containerization
+@section Docker Containerization
+
+Docker packages applications and their dependencies into
+containers---lightweight, portable units that run consistently across
+different environments.  Containers share the host operating system
+kernel, making them faster and more efficient than virtual machines.
+
+@strong{What is Docker?}  Docker is a platform for building, shipping, and
+running applications in containers.  A container is like a virtual machine but
+shares the host operating system kernel, making it faster and more efficient.
+Containers provide isolation, portability, and consistency across development,
+staging, and production environments.
+
+@subsection Dockerfiles
+
+Dockerfiles define how to build container images.  They contain step-by-step
+instructions for creating a container image from a base image, installing
+dependencies, copying application code, and configuring the runtime
+environment.
+
+@strong{Dockerfile} (in @file{infrastructure/docker/Dockerfile}):
+@itemize
+@item
+Base image: Python 3.11-slim (lightweight Python environment with minimal
+system packages).
+
+@item
+System dependencies: PostgreSQL client libraries, build tools (gcc, make),
+database drivers, and other system-level packages required by Python
+dependencies.
+
+@item
+Python dependencies: Installs packages from
+@file{server/requirements/production.txt} using pip, ensuring all application
+dependencies are available.
+
+@item
+Application code: Copies server code from the repository into the container at
+@file{/app}.
+
+@item
+Security: Creates a non-root user (@code{appuser}) to run the application,
+reducing the attack surface if the container is compromised.
+
+@item
+Working directory: Sets @file{/app} as the working directory for all commands.
+
+@item
+Command: Runs Gunicorn WSGI server with extended timeouts for large file
+uploads (videos, images).  Gunicorn is a production-grade WSGI server that
+handles multiple concurrent requests efficiently.
+@end itemize
+
+@strong{Dockerfile.mobile} (in @file{infrastructure/docker/Dockerfile.mobile}):
+@itemize
+@item
+Base image: Ubuntu 20.04 with Flutter SDK pre-installed.
+
+@item
+Builds Flutter web application: Compiles the Flutter mobile app to web assets
+(HTML, CSS, JavaScript) optimized for production.
+
+@item
+Compiles Flutter app: Runs @code{flutter build web} with release mode
+optimizations, generating static files in @file{build/web/}.
+
+@item
+Serves static files: Uses Nginx to serve the compiled web assets, providing
+efficient static file serving and reverse proxy capabilities.
+@end itemize
+
+@subsection Docker Compose
+
+Docker Compose defines multi-container applications in a single configuration
+file.  It simplifies managing complex applications with multiple services,
+networks, and volumes.
+
+@strong{What is Docker Compose?}  Docker Compose is a tool for defining and
+running multi-container Docker applications.  A single @file{docker-compose.yml}
+file describes all services, their dependencies, volumes, and networks.  It
+enables you to start an entire application stack with a single command.
+
+The @file{infrastructure/docker/docker-compose.yml} file defines:
+
+@itemize
+@item
+@strong{db}: PostgreSQL 15 database container with persistent volume for data
+storage.  Configured with database name, user, and password via environment
+variables.
+
+@item
+@strong{redis}: Redis 7 cache/session store container with persistent volume.
+Used for session storage, caching, and rate limiting.
+
+@item
+@strong{server}: Django application container (built from Dockerfile).  Connects
+to database and Redis, serves the API on port 8000.
+
+@item
+@strong{mobile}: Flutter web application container (built from
+Dockerfile.mobile).  Serves the compiled web app on port 3000.
+
+@item
+@strong{nginx}: Reverse proxy container for routing and static file serving.
+Routes API requests to the Django server, serves static files directly, and
+handles SSL termination (if configured).
+@end itemize
+
+Services are connected via a Docker network, allowing them to communicate using
+service names as hostnames (e.g., @code{db} resolves to the database container).
+
+@subsection Nginx Configuration
+
+Nginx acts as a reverse proxy, routing requests to appropriate services and
+serving static files efficiently.  The Nginx configuration is defined in
+@file{infrastructure/docker/nginx.conf}.
+
+@strong{What is a reverse proxy?}  A reverse proxy sits between clients and
+servers, forwarding requests to the appropriate backend service.  It can also
+handle SSL termination, load balancing, caching, and request/response
+modification.
+
+Nginx configuration features:
+
+@itemize
+@item
+Proxies API requests to Django server: Routes requests matching @code{/api/}
+to the Django server container.
+
+@item
+Serves static files directly: Serves CSS, JavaScript, and images from the
+static files directory without proxying, improving performance.
+
+@item
+Serves media files: Serves user-uploaded images and videos from
+@file{/app/media/} with appropriate MIME types and caching headers.
+
+@item
+Implements bot blocking: Includes bot blocker rules from
+@display
+@file{infrastructure/security/bot-blocker/}
+@end display
+to block malicious bots and scrapers.
+
+@item
+Honeypot endpoints: Includes honeypot configuration from
+@display
+@file{infrastructure/security/honeypot/}
+@end display
+to detect and log suspicious traffic.
+
+@item
+Maintenance mode: Supports serving a maintenance page when maintenance mode is
+enabled.
+
+@item
+Large file uploads: Configured with @code{client_max_body_size 100M} to handle
+video uploads.
+
+@item
+Security headers: Adds security headers (X-Frame-Options,
+X-Content-Type-Options, etc.) to responses.
+@end itemize
+
+@subsection Building and Running
+
+From the repository root, use Makefile targets for convenience:
+
+@example
+# Build all Docker images
+make docker-build
+
+# Build specific images
+make docker-build-server
+make docker-build-mobile
+
+# Start all services in detached mode
+make docker-test
+
+# View logs from all services
+make docker-test-logs
+
+# Stop all services
+make docker-test-stop
+
+# Clean up images and volumes
+make docker-clean
+@end example
+
+Alternatively, use Docker Compose directly:
+
+@example
+# Navigate to docker directory
+cd infrastructure/docker
+
+# Build and start all services
+docker-compose up -d
+
+# View logs
+docker-compose logs -f
+
+# View logs from specific service
+docker-compose logs -f server
+
+# Stop all services
+docker-compose down
+
+# Stop and remove volumes (WARNING: deletes data)
+docker-compose down -v
+@end example
+
+The @code{-d} flag runs containers in detached mode (background).  Without it,
+containers run in the foreground and output logs directly to the terminal.
+
+Service endpoints when running:
+@itemize
+@item
+Server API: @code{http://localhost:8000}
+@item
+Mobile web app: @code{http://localhost:3000}
+@item
+Database: @code{localhost:5432}
+@item
+Redis: @code{localhost:6379}
+@item
+Nginx (if configured): @code{http://localhost/}
+@end itemize
+
+@subsection Development Workflow
+
+For local development with Docker:
+
+@enumerate
+@item
+Start the development stack: @code{make docker-test} or
+@code{docker-compose up -d}
+
+@item
+Make code changes: Edit files in the repository.  With volume mounts
+configured, changes are reflected immediately (Django auto-reloads on code
+changes).
+
+@item
+Run database migrations:
+@example
+docker-compose exec server python manage.py migrate
+@end example
+
+@item
+Create a superuser:
+@example
+docker-compose exec server python manage.py createsuperuser
+@end example
+
+@item
+Run tests:
+@example
+docker-compose exec server python manage.py test
+@end example
+
+@item
+View logs: @code{docker-compose logs -f server} to monitor application output
+
+@item
+Stop services: @code{make docker-test-stop} or @code{docker-compose down}
+@end enumerate
+

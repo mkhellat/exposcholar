@@ -1,0 +1,1590 @@
+@node Synchronization
+@chapter Synchronization and APIs
+
+This chapter explains how the Flutter mobile app synchronizes data with the
+Django server.  ExpoScholar uses a unidirectional synchronization model:
+data flows from the mobile app to the server (upload only).  The app follows
+an offline-first approach, meaning data is stored locally first and
+uploaded to the server when network is available.
+
+@menu
+* Synchronization Overview::
+* Unidirectional Sync Model::
+* Offline-First Architecture::
+* Authentication Flow::
+* Network Traffic Handling::
+* Booth Synchronization::
+* Item Synchronization::
+* API Endpoints::
+* Progress Tracking::
+* Error Handling::
+@end menu
+
+@node Synchronization Overview
+@section Synchronization Overview
+
+Synchronization uploads data created or modified on the mobile app to the
+server.  This enables users to access their data from the web interface and
+ensures data is backed up on the server.
+
+@strong{Important}: ExpoScholar synchronization is @strong{unidirectional}
+(mobile to server only).  The mobile app does not download or fetch data
+from the server.  All data originates in the mobile app and is uploaded to
+the server.
+
+@strong{Key principles}:
+@itemize
+@item
+@strong{Offline-first}: All data is saved locally immediately, even without
+network connectivity.
+
+@item
+@strong{Upload-only}: Data flows from mobile to server; no downloading.
+
+@item
+@strong{Intelligent}: Only modified data is synchronized, reducing network
+traffic and improving performance.
+
+@item
+@strong{Resilient}: Sync operations can be cancelled without data loss.
+Note: Individual file uploads cannot be paused and resumed; if an upload
+fails, it must restart from the beginning.
+
+@item
+@strong{Transparent}: Users see sync status and progress in real-time.
+@end itemize
+
+@strong{What gets synchronized}:
+@itemize
+@item
+Booths: Exhibition spaces with metadata, images, and videos.
+
+@item
+Items: Products or exhibits within booths, including images and details.
+
+@item
+Media files: Images and videos are uploaded as part of booth/item sync.
+
+@item
+Metadata: Timestamps, sync status, and modification tracking.
+@end itemize
+
+@strong{What does NOT get synchronized}:
+@itemize
+@item
+Locally deleted items: Items marked as deleted in the mobile app remain on
+the server (soft delete).  Deletion is local-only.
+
+@item
+App settings: User preferences and configuration stay local.
+
+@item
+Temporary data: Cache and temporary files are not synced.
+
+@item
+Server-side changes: Data modified on the server (via web interface) is
+not downloaded to the mobile app.
+@end itemize
+
+@strong{Manual sync only}: All synchronization operations must be manually
+triggered by the user.  There is no automatic background syncing.  Users can
+trigger sync from:
+@itemize
+@item
+Settings screen: "Sync Now" button.
+@item
+Home screen: Sync status indicator (tap to sync).
+@item
+Booth list: Pull-to-refresh gesture.
+@end itemize
+
+Sync does not automatically start when network becomes available---users must
+explicitly initiate sync operations.
+
+@node Unidirectional Sync Model
+@section Unidirectional Sync Model
+
+ExpoScholar uses a unidirectional synchronization model where data flows
+only from the mobile app to the server.
+
+@strong{What is unidirectional sync?}  Unidirectional sync means data
+travels in one direction only: from the mobile app (source) to the server
+(destination).  The mobile app never fetches or downloads data from the
+server.
+
+@subsection Sync Flow
+
+The synchronization process:
+
+@enumerate
+@item
+@strong{Local creation}: User creates or modifies data in the mobile app.
+
+@item
+@strong{Local storage}: Data is immediately saved to the local SQLite
+database.
+
+@item
+@strong{Sync detection}: The app identifies which records need syncing
+(based on sync flags).
+
+@item
+@strong{Upload}: When online, the app uploads pending data to the server.
+
+@item
+@strong{Server response}: Server returns the server-side ID for the
+uploaded record.
+
+@item
+@strong{Local update}: Mobile app stores the server ID and marks the record
+as synced.
+@end enumerate
+
+@subsection Why Unidirectional?
+
+This design choice offers several advantages:
+
+@itemize
+@item
+@strong{Simplicity}: No complex conflict resolution logic needed.
+
+@item
+@strong{Predictability}: Mobile app is the single source of truth for data
+creation.
+
+@item
+@strong{Performance}: No need to compare local and server data.
+
+@item
+@strong{Offline capability}: Users can work completely offline without
+worrying about server state.
+
+@item
+@strong{Data ownership}: Users control their data locally; server is a
+backup and web access point.
+@end itemize
+
+@subsection Limitations
+
+The unidirectional model has some limitations:
+
+@itemize
+@item
+@strong{No server-side edits}: Changes made on the web interface are not
+reflected in the mobile app.
+
+@item
+@strong{No multi-device sync}: Data created on one mobile device does not
+appear on another mobile device automatically.
+
+@item
+@strong{Manual refresh}: Users must manually create data in the mobile app
+to see it there.
+
+@item
+@strong{Web-first workflow}: If users primarily use the web interface, the
+mobile app may not contain all their data.
+@end itemize
+
+These limitations are intentional design choices that prioritize simplicity
+and offline-first operation.
+
+@node Offline-First Architecture
+@section Offline-First Architecture
+
+ExpoScholar follows an offline-first architecture, meaning the app works
+completely offline and synchronizes when network becomes available.
+
+@strong{Why offline-first?}:
+@itemize
+@item
+@strong{Reliability}: Users can work even in areas with poor or no network
+connectivity.
+
+@item
+@strong{Speed}: Local operations are instant; no network latency.
+
+@item
+@strong{Battery efficiency}: Reduces constant network polling.
+
+@item
+@strong{User experience}: No "waiting for network" messages during normal
+use.
+@end itemize
+
+@subsection Local Storage
+
+All data is stored in SQLite database on the device:
+
+@itemize
+@item
+@strong{Booths table}: Stores booth data with sync status flags.
+
+@item
+@strong{Items table}: Stores item data linked to booths.
+
+@item
+@strong{Media tables}: Tracks image and video file paths.
+
+@item
+@strong{Sync flags}:
+@code{isSynced}, @code{lastModified}, @code{lastSyncAt},
+@code{serverId}, @code{newImagePaths}, @code{newVideoPaths}.
+Note: The sync process does not use @code{isNew} or @code{isModified}
+flags; it determines sync need by comparing @code{isSynced} status and
+@code{lastModified} vs @code{lastSyncAt} timestamps.
+@end itemize
+
+Media files (images, videos) are stored in app-specific directories:
+@itemize
+@item
+Android:
+@file{app_data_dir/booth_images/},
+@file{app_data_dir/booth_videos/},
+@file{app_data_dir/item_images/}.
+
+@item
+iOS:
+@file{Documents/booth_images/},
+@file{Documents/booth_videos/},
+@file{Documents/item_images/}.
+@end itemize
+
+@subsection Sync Status Tracking
+
+Each booth and item tracks its sync status:
+
+@itemize
+@item
+@code{isSynced}:
+Whether the record has ever been synced to the server.
+
+@item
+@code{serverId}:
+Server-side ID (null for unsynced records). Set after successful
+upload.
+
+@item
+@code{lastModified}:
+Timestamp of last local modification.
+
+@item
+@code{lastSyncAt}:
+Timestamp of last successful sync.
+
+@item
+@code{newImagePaths}, @code{newVideoPaths}:
+Lists of media files added since last sync (for existing
+booths/items).
+
+@item
+@code{deletedImagePaths}, @code{deletedVideoPaths}:
+Lists of media files deleted since last sync (tracked but not synced).
+@end itemize
+
+These flags allow the sync process to determine what needs to be
+uploaded to the server.
+
+@subsection Connectivity Monitoring
+
+The @code{SyncProvider} continuously monitors network connectivity
+using the @code{connectivity_plus} package:
+
+@itemize
+@item
+Detects when device goes online or offline.
+
+@item
+Updates @code{_isOnline} status when network state changes.
+
+@item
+Updates sync status display when network becomes available (e.g.,
+shows pending counts), but does @strong{not} automatically trigger
+sync. Sync must be manually initiated by the user.
+
+@item
+If sync is in progress when network is lost, the sync operation
+continues until it completes or fails. Sync does not automatically
+restart when network returns---users must manually trigger sync again.
+
+@item
+Updates UI to show online/offline status and pending sync counts.
+@end itemize
+
+@node Authentication Flow
+@section Authentication Flow
+
+All synchronization requires authentication. The mobile app uses JWT
+(JSON Web Token) authentication to prove user identity to the server.
+
+@subsection Obtaining Tokens
+
+When a user logs in:
+
+@enumerate
+@item
+Mobile app sends email and password to @code{POST /api/v1/token/}.
+
+@item
+Server validates credentials and returns:
+@itemize
+@item
+@code{access}:
+Short-lived access token (typically 5 minutes).
+
+@item
+@code{refresh}:
+Long-lived refresh token (typically 7 days).
+@end itemize
+
+@item
+Mobile app stores tokens securely in memory (not persisted to disk).
+
+@item
+Access token is included in all API requests via @code{Authorization:
+Bearer <token>} header.
+@end enumerate
+
+@subsection Token Refresh
+
+Token refresh occurs only when a sync request receives a 401
+(Unauthorized) response:
+
+@enumerate
+@item
+Server returns @code{401 Unauthorized} status during a sync operation.
+
+@item
+SyncProvider detects the 401 error and calls
+@code{_tryRefreshToken()}, which sends @code{POST
+/api/v1/token/refresh/} with the refresh token.
+
+@item
+If refresh succeeds, server returns a new access token.
+
+@item
+SyncProvider updates the token and retries the original request once.
+
+@item
+If refresh fails, sync stops and user is prompted to log in again.
+@end enumerate
+
+@strong{Important}:
+Token refresh is @strong{not} automatic or proactive.  It only occurs
+reactively when a 401 error is encountered during sync.  This happens
+transparently to the user, but sync operations may pause briefly
+during the refresh and retry.
+
+@subsection Sync Authentication
+
+During synchronization:
+
+@itemize
+@item
+SyncProvider obtains the current access token from AuthProvider.
+
+@item
+Token is included in all sync API requests.
+
+@item
+If token expires during sync (401 error), it is refreshed once and the
+request is retried.  If refresh fails, sync stops and user must log in
+again.
+
+@item
+If refresh fails, sync is paused and user is prompted to log in again.
+@end itemize
+
+@node Network Traffic Handling
+@section Network Traffic Handling
+
+Synchronization handles network traffic carefully to support large
+file uploads over unstable or slow connections.  This section explains
+the network layer implementation and design decisions.
+
+@subsection HTTP Limitations
+
+Standard HTTP libraries have limitations that make them unsuitable for
+large file uploads:
+
+@itemize
+@item
+@strong{Short timeouts}:
+Default HTTP timeouts (typically 30-60 seconds) are too short for
+large video files that may take minutes or hours to upload.
+
+@item
+@strong{Connection drops}:
+Unstable networks cause connections to drop, requiring full re-upload.
+
+@item
+@strong{No progress tracking}:
+Standard HTTP libraries don't provide byte-level progress during
+uploads.
+
+@item
+@strong{No retry logic}:
+Connection failures require manual retry.
+
+@item
+@strong{No keep-alive}:
+Each request opens a new connection, adding overhead.
+@end itemize
+
+These limitations are particularly problematic for mobile apps that
+may operate on slow cellular networks or unstable Wi-Fi connections.
+
+@subsection Dio Network Client
+
+ExpoScholar uses Dio (a powerful HTTP client for Dart) instead of the
+standard @code{http} package.  Dio provides features essential for
+reliable large file uploads.
+
+@strong{What is Dio?}  Dio is a Dart HTTP client library that extends
+the standard HTTP functionality with interceptors, timeouts, progress
+tracking, and better error handling.
+
+@subsection Dio Configuration
+
+The sync provider creates a custom Dio client configured for large
+uploads:
+
+@itemize
+@item
+@strong{Extended timeouts}:
+30 minutes for connect, receive, and send operations.  This allows
+large video files (hundreds of megabytes) to upload even on slow
+connections.
+
+@item
+@strong{Persistent connections}:
+Keep-alive connections reduce overhead by reusing TCP connections
+across requests.
+
+@item
+@strong{No forced timeout resets}:
+Unlike some HTTP clients, Dio doesn't reset timeouts during active
+data transfer, allowing long-running uploads to complete.
+
+@item
+@strong{Streaming progress}:
+Dio provides @code{onSendProgress} callbacks that report bytes
+uploaded in real-time, enabling accurate progress tracking.
+
+@item
+@strong{Follow redirects}:
+Automatically follows HTTP redirects (up to 5 hops) if the server
+redirects requests.
+@end itemize
+
+@subsection Connection Reset Handling
+
+Unstable networks often cause "Connection reset by peer" errors during
+uploads.  The sync provider handles these gracefully:
+
+@itemize
+@item
+@strong{Detection}:
+Dio interceptors detect connection reset errors and timeout errors.
+
+@item
+@strong{Automatic retry}:
+On connection reset, the upload is automatically retried once after a
+short delay.
+
+@item
+@strong{Full re-upload}:
+The retry starts from the beginning.  ExpoScholar does not support
+pausing and resuming individual file uploads.  If an upload fails or
+is cancelled, it must restart from byte 0.
+
+@item
+@strong{Progress preservation}:
+Progress tracking continues across retries, so users see accurate
+overall progress even if a retry occurs.
+@end itemize
+
+@strong{Why no upload pause/resume?}  ExpoScholar does not support
+pausing and resuming individual file uploads.  Implementing partial
+upload resume would require:
+
+@itemize
+@item
+Server support for HTTP range requests or custom resume protocols.
+
+@item
+Complex state management to track which bytes were uploaded.
+
+@item
+Additional error handling for partial upload failures.
+
+@item
+More complex code that's harder to maintain and debug.
+
+@item
+Persistent storage of upload state across app restarts.
+@end itemize
+
+Instead, ExpoScholar uses extended timeouts (30 minutes) and automatic
+retry, which is simpler and works well for most use cases.  If an
+upload fails after multiple retries, the user can manually retry the
+sync operation, which will restart the upload from the beginning.
+
+@strong{Note}: The sync process itself can be paused between
+booths/items (not during individual file uploads), but this is
+different from pausing an active upload.  If a file upload is in
+progress and gets cancelled, it must restart from the beginning.
+
+@subsection Interceptors
+
+Dio interceptors provide hooks into the request/response lifecycle:
+
+@itemize
+@item
+@strong{Request interceptor}:
+Logs outgoing requests, headers, and data types for debugging.
+
+@item
+@strong{Response interceptor}:
+Logs incoming responses, status codes, and data types.
+
+@item
+@strong{Error interceptor}:
+Detects connection resets, timeouts, and other errors.  Logs detailed
+error information for troubleshooting.
+@end itemize
+
+Interceptors enable comprehensive logging without cluttering the main
+sync logic.
+
+@subsection Multipart Form Data
+
+Large file uploads use multipart/form-data encoding:
+
+@itemize
+@item
+@strong{FormData}: Dio's @code{FormData} class handles multipart
+encoding automatically.
+
+@item
+@strong{File streaming}: Files are streamed from disk, not loaded
+entirely into memory.  This allows uploading files larger than
+available RAM.
+
+@item
+@strong{Multiple files}: Multiple images/videos can be included in a
+single request, reducing overhead.
+
+@item
+@strong{Progress tracking}: Dio tracks progress across all files in
+the multipart request.
+@end itemize
+
+@subsection Network Resilience
+
+The network layer is designed to handle:
+
+@itemize
+@item
+@strong{Slow connections}: Extended timeouts allow uploads to complete
+even on very slow networks (e.g., 2G cellular).
+
+@item
+@strong{Unstable connections}: Automatic retry handles temporary
+connection drops.
+
+@item
+@strong{Low bandwidth}: Streaming uploads don't require buffering
+entire files in memory.
+
+@item
+@strong{Network switching}: If the device switches networks (Wi-Fi to
+cellular), the connection may reset, but retry logic handles this.
+
+@item
+@strong{Intermittent connectivity}: Sync stops when offline and
+restarts when connectivity returns.  Note: Individual uploads do not
+resume; they restart from the beginning.
+@end itemize
+
+@subsection Comparison with Standard HTTP
+
+The following table compares Dio configuration with standard HTTP
+behavior:
+
+@ifhtml
+@html
+<table border="1" cellpadding="8" cellspacing="0" style="border-collapse: collapse; width: 100%; margin: 1em 0;">
+<thead>
+<tr style="background-color: #f0f0f0; font-weight: bold;">
+<th style="border: 1px solid #333; padding: 8px; text-align: left;">Feature</th>
+<th style="border: 1px solid #333; padding: 8px; text-align: left;">Standard HTTP</th>
+<th style="border: 1px solid #333; padding: 8px; text-align: left;">ExpoScholar Dio</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="border: 1px solid #333; padding: 8px; font-weight: bold;">Connection timeout</td>
+<td style="border: 1px solid #333; padding: 8px;">30-60 seconds</td>
+<td style="border: 1px solid #333; padding: 8px;">30 minutes</td>
+</tr>
+<tr>
+<td style="border: 1px solid #333; padding: 8px; font-weight: bold;">Keep-alive</td>
+<td style="border: 1px solid #333; padding: 8px;">Not guaranteed</td>
+<td style="border: 1px solid #333; padding: 8px;">Enabled (<code>persistentConnection: true</code>)</td>
+</tr>
+<tr>
+<td style="border: 1px solid #333; padding: 8px; font-weight: bold;">Progress tracking</td>
+<td style="border: 1px solid #333; padding: 8px;">Not available</td>
+<td style="border: 1px solid #333; padding: 8px;">Byte-level via <code>onSendProgress</code></td>
+</tr>
+<tr>
+<td style="border: 1px solid #333; padding: 8px; font-weight: bold;">Retry on reset</td>
+<td style="border: 1px solid #333; padding: 8px;">Manual only</td>
+<td style="border: 1px solid #333; padding: 8px;">Automatic retry</td>
+</tr>
+<tr>
+<td style="border: 1px solid #333; padding: 8px; font-weight: bold;">Large file support</td>
+<td style="border: 1px solid #333; padding: 8px;">Limited by timeout</td>
+<td style="border: 1px solid #333; padding: 8px;">Extended timeouts support hours-long uploads</td>
+</tr>
+<tr>
+<td style="border: 1px solid #333; padding: 8px; font-weight: bold;">Memory usage</td>
+<td style="border: 1px solid #333; padding: 8px;">May buffer entire file</td>
+<td style="border: 1px solid #333; padding: 8px;">Streaming (low memory)</td>
+</tr>
+</tbody>
+</table>
+@end html
+@end ifhtml
+
+@ifnothtml
+@multitable @columnfractions .23 .27 .50
+@headitem
+@strong{Feature}
+@tab @strong{Standard HTTP}
+@tab @strong{ExpoScholar Dio}
+@item
+Connection timeout
+@tab 30-60 seconds
+@tab 30 minutes
+@item
+Keep-alive
+@tab Not guaranteed
+@tab Enabled
+(@code{persistentConnection: true})
+@item
+Progress tracking
+@tab Not available
+@tab Byte-level via
+@code{onSendProgress}
+@item
+Retry on reset
+@tab Manual only
+@tab Automatic retry
+@item
+Large file support
+@tab Limited by timeout
+@tab Extended timeouts support several hours-long uploads
+@item
+Memory usage
+@tab May buffer entire file
+@tab Streaming (low memory)
+@end multitable
+@end ifnothtml
+
+@subsection Best Practices
+
+When using the sync functionality:
+
+@itemize
+@item
+@strong{Stable connection preferred}: While the sync works on unstable
+connections, a stable Wi-Fi connection provides the best experience.
+
+@item
+@strong{Patience for large files}: Large video files may take significant
+time to upload.  The progress indicator shows accurate progress.
+
+@item
+@strong{Don't interrupt}: Avoid closing the app or locking the screen
+during active sync.  If an upload is interrupted, it must restart from
+the beginning (no resume support).
+
+@item
+@strong{Monitor progress}: Check the sync dialog to see which files are
+being uploaded and overall progress.
+
+@item
+@strong{Retry if needed}: If sync fails, simply trigger sync again.  Only
+unsynced data will be uploaded.
+@end itemize
+
+@node Booth Synchronization
+@section Booth Synchronization
+
+Booth synchronization follows an intelligent algorithm that determines the
+appropriate action based on booth state.  The sync process only uploads
+data; it never downloads booths from the server.
+
+@subsection Sync Decision Logic
+
+The sync process uses @code{getBoothsNeedingSync()} to identify booths that
+need synchronization.  The decision logic examines each local booth:
+
+@ifhtml
+@html
+<table border="1" cellpadding="8" cellspacing="0" style="border-collapse: collapse; width: 100%; margin: 1em 0;">
+<thead>
+<tr style="background-color: #f0f0f0; font-weight: bold;">
+<th style="border: 1px solid #333; padding: 8px; text-align: left;">Booth State</th>
+<th style="border: 1px solid #333; padding: 8px; text-align: left;">Sync Action</th>
+<th style="border: 1px solid #333; padding: 8px; text-align: left;">API Call</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="border: 1px solid #333; padding: 8px;">Never synced (<code>isSynced = false</code> or <code>serverId = null</code>)</td>
+<td style="border: 1px solid #333; padding: 8px;">Create new booth on server</td>
+<td style="border: 1px solid #333; padding: 8px;"><code>POST /api/v1/booths/</code></td>
+</tr>
+<tr>
+<td style="border: 1px solid #333; padding: 8px;">Synced but modified (<code>lastModified &gt; lastSyncAt</code>)</td>
+<td style="border: 1px solid #333; padding: 8px;">Update booth information on server</td>
+<td style="border: 1px solid #333; padding: 8px;"><code>PUT /api/v1/booths/{serverId}/</code></td>
+</tr>
+<tr>
+<td style="border: 1px solid #333; padding: 8px;">Synced but has new media (<code>newImagePaths</code> or <code>newVideoPaths</code> not empty)</td>
+<td style="border: 1px solid #333; padding: 8px;">Update booth with new media</td>
+<td style="border: 1px solid #333; padding: 8px;"><code>PUT /api/v1/booths/{serverId}/</code></td>
+</tr>
+<tr>
+<td style="border: 1px solid #333; padding: 8px;">Synced, no changes</td>
+<td style="border: 1px solid #333; padding: 8px;">Skip (no action)</td>
+<td style="border: 1px solid #333; padding: 8px;">None</td>
+</tr>
+</tbody>
+</table>
+@end html
+@end ifhtml
+
+@ifnothtml
+@multitable @columnfractions .32 .38 .30
+@headitem
+@strong{Booth State}
+@tab @strong{Sync Action}
+@tab @strong{API Call}
+@item
+Never synced:
+@display
+@code{isSynced = false} or
+@code{serverId = null}
+@end display
+@tab @w{Create new booth on server}
+@tab @code{POST /api/v1/booths/}
+@item
+Synced but modified:
+@display
+@code{lastModified} >
+@code{lastSyncAt}
+@end display
+@tab Update booth on server
+@tab
+@code{PUT /api/v1/booths/}
+
+@code{@{serverId@}/}
+@item
+Synced but has new media
+@display
+@code{newImagePaths} or
+@code{newVideoPaths}
+     (not empty)
+@end display
+@tab Update booth with new media
+@tab
+@code{PUT /api/v1/booths/}
+
+@code{@{serverId@}/}
+@item
+Synced, no changes
+@tab Skip (no action)
+@tab None
+@end multitable
+@end ifnothtml
+
+@strong{Sync detection details}:
+@itemize
+@item
+Booths are identified as needing sync if: @code{isSynced = false}, or
+@code{lastModified > lastSyncAt}, or they have unsynced media in
+@code{newImagePaths}/@code{newVideoPaths}.
+
+@item
+The sync process does not check for booths that exist on the server but not
+locally.  It only uploads local booths that need syncing.
+
+@item
+Media tracking: For existing booths, only new images/videos (from
+@code{newImagePaths} and @code{newVideoPaths}) are uploaded, not all media.
+@end itemize
+
+@subsection Creating New Booths
+
+When a booth has never been synced (@code{serverId = null}):
+
+@enumerate
+@item
+Mobile app prepares multipart/form-data request containing:
+@itemize
+@item
+Booth metadata (title, notes, address, city, state, country, etc.).
+
+@item
+Contact information (name, email, phone, job position).
+
+@item
+All booth images (as file uploads).
+
+@item
+All booth videos (as file uploads).
+@end itemize
+
+@item
+Sends @code{POST /api/v1/booths/} request.
+
+@item
+Server creates booth record and returns booth data with server ID.
+
+@item
+Mobile app updates local database:
+@itemize
+@item
+Sets @code{serverId} to the returned ID.
+
+@item
+Sets @code{isSynced = true}.
+
+@item
+Sets @code{lastSyncAt} to current timestamp.
+
+@item
+Clears @code{newImagePaths} and @code{newVideoPaths} lists.
+@end itemize
+
+@item
+Syncs all items belonging to this booth (see @ref{Item Synchronization}).
+@end enumerate
+
+@subsection Updating Existing Booths
+
+When a booth has been synced but modified locally:
+
+@enumerate
+@item
+Mobile app compares @code{lastModified} with @code{lastSyncAt}.
+
+@item
+If @code{lastModified > lastSyncAt}, booth needs updating.
+
+@item
+Prepares multipart/form-data with:
+@itemize
+@item
+Updated booth metadata.
+
+@item
+Only new images (from @code{newImagePaths}).
+
+@item
+Only new videos (from @code{newVideoPaths}).
+
+@item
+Note: Existing images/videos are not re-uploaded.
+@end itemize
+
+@item
+Sends @code{PUT /api/v1/booths/@{serverId@}/} request.
+
+@item
+Server updates booth record and returns updated data.
+
+@item
+Mobile app updates local database sync timestamps and clears new media
+paths.
+@end enumerate
+
+@strong{Important}: When updating a booth, the mobile app's version
+overwrites the server's version.  Any changes made to the booth on the
+server (via web interface) will be lost.  This is by design in the
+unidirectional sync model where mobile is the source of truth.  The app does
+not fetch, compare, or download booths from the server---it only uploads
+local data.
+
+@subsection Media Upload
+
+Media files (images and videos) are uploaded as part of booth sync:
+
+@itemize
+@item
+@strong{New booths}: All images and videos are uploaded.
+
+@item
+@strong{Existing booths}: Only new images/videos (added since last sync) are
+uploaded.
+
+@item
+@strong{Format}: Multipart/form-data with file streams.
+
+@item
+@strong{Progress}: Byte-level progress tracking for large files.
+
+@item
+@strong{Timeout}: Extended timeouts (30+ minutes) for large video uploads.
+@end itemize
+
+The server automatically:
+@itemize
+@item
+Stores media files in @file{media/booth_images/} and @file{media/booth_videos/}.
+
+@item
+Creates database records linking media to booths.
+
+@item
+Sets first image/video as primary by default.
+
+@item
+Returns media URLs in API response.
+@end itemize
+
+@node Item Synchronization
+@section Item Synchronization
+
+Item synchronization follows similar intelligent logic but with some
+differences due to the item-to-booth relationship.  Items are synced after
+their parent booth is synced.
+
+@subsection Sync Decision Logic
+
+@ifhtml
+@html
+<table border="1" cellpadding="8" cellspacing="0" style="border-collapse: collapse; width: 100%; margin: 1em 0;">
+<thead>
+<tr style="background-color: #f0f0f0; font-weight: bold;">
+<th style="border: 1px solid #333; padding: 8px; text-align: left;">Item State</th>
+<th style="border: 1px solid #333; padding: 8px; text-align: left;">Sync Action</th>
+<th style="border: 1px solid #333; padding: 8px; text-align: left;">API Call</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="border: 1px solid #333; padding: 8px;">New item (<code>serverId = null</code>)</td>
+<td style="border: 1px solid #333; padding: 8px;">Create new item on server</td>
+<td style="border: 1px solid #333; padding: 8px;"><code>POST /api/v1/booths/{booth_id}/items/</code></td>
+</tr>
+<tr>
+<td style="border: 1px solid #333; padding: 8px;">Existing item, modified (<code>lastModified &gt; lastSyncAt</code>)</td>
+<td style="border: 1px solid #333; padding: 8px;">Update existing item on server</td>
+<td style="border: 1px solid #333; padding: 8px;"><code>PUT /api/v1/booths/{booth_id}/items/{item_id}/</code></td>
+</tr>
+<tr>
+<td style="border: 1px solid #333; padding: 8px;">Existing item, not modified</td>
+<td style="border: 1px solid #333; padding: 8px;">Skip (no action)</td>
+<td style="border: 1px solid #333; padding: 8px;">None</td>
+</tr>
+<tr>
+<td style="border: 1px solid #333; padding: 8px;">Deleted locally (<code>isDeleted = true</code>)</td>
+<td style="border: 1px solid #333; padding: 8px;">Skip (soft delete, not synced)</td>
+<td style="border: 1px solid #333; padding: 8px;">None</td>
+</tr>
+</tbody>
+</table>
+@end html
+@end ifhtml
+
+@ifnothtml
+ @multitable @columnfractions .32 .38 .35
+@headitem @strong{Item State} @tab @strong{Sync Action} @tab @strong{API Call}
+@item
+New item:
+@display
+@code{serverId = null}
+@end display
+@tab Create new item on server
+@tab
+@code{POST /api/v1/booths/}
+
+@code{@{booth_id@}/items/}
+@item
+Existing item, modified:
+@display
+@code{lastModified} >
+@code{lastSyncAt}
+@end display
+@tab Update existing item on server
+@tab
+@code{PUT /api/v1/booths/}
+
+@code{@{booth_id@}/items/}
+
+@code{@{item_id@}/}
+@item
+Existing item, not modified
+@tab Skip (no action)
+@tab None
+@item
+Deleted locally:
+@display
+@code{isDeleted = true}
+@end display
+@tab Skip (soft delete, not synced)
+@tab None
+@end multitable
+@end ifnothtml
+
+@strong{Important}: Items can only be synced if their parent booth has a
+@code{serverId}.  If a booth hasn't been synced yet, its items are skipped
+until the booth is synced first.
+
+@subsection Creating New Items
+
+When an item has never been synced:
+
+@enumerate
+@item
+Mobile app verifies the parent booth has a @code{serverId} (has been synced).
+
+@item
+Mobile app prepares multipart/form-data containing:
+@itemize
+@item
+Item metadata (name, description, price, quantity, weight, container type,
+country).
+
+@item
+All item images (as file uploads).
+@end itemize
+
+@item
+Sends @code{POST /api/v1/booths/@{booth_id@}/items/} request.
+
+@item
+Server creates item record linked to the booth.
+
+@item
+Mobile app updates local database with server ID and sync status.
+@end enumerate
+
+@subsection Updating Existing Items
+
+When an item has been modified since last sync:
+
+@enumerate
+@item
+Mobile app sends @code{PUT /api/v1/booths/@{booth_id@}/items/@{item_id@}/} with
+updated data.
+
+@item
+Server updates the existing item (does not create a duplicate).
+
+@item
+Mobile app updates sync timestamps.
+@end enumerate
+
+@strong{Important}: Item updates modify the same item on the server, not
+create new items.  This prevents duplicate items when users edit existing
+items.  The mobile app's version overwrites the server's version.  The app
+does not fetch, compare, or download items from the server---it only uploads
+local item data.  Mobile is the source of truth for items, just as it is for
+booths.
+
+@subsection Soft Delete Behavior
+
+When an item is deleted in the mobile app:
+
+@itemize
+@item
+Item is marked as @code{isDeleted = true} in local database.
+
+@item
+Item is NOT removed from database (soft delete).
+
+@item
+Item is NOT synchronized to server (skipped during sync).
+
+@item
+Item remains on server; deletion is local-only.
+
+@item
+Item can be recovered by unmarking @code{isDeleted} before next sync.
+@end itemize
+
+This design choice ensures that items deleted accidentally on mobile don't
+disappear from the web interface, providing a safety net for users.
+
+@subsection Item Sync Order
+
+Items are synchronized through @strong{dual sync paths}:
+
+@enumerate
+@item
+@strong{Per-booth sync} (via @code{_syncItemsForBooth()}): During booth sync,
+when a booth is successfully uploaded (either created or updated), all items
+for that booth are synced immediately after.  This ensures items are linked
+to their parent booth on the server and maintains the booth-item relationship.
+
+@item
+@strong{Separate item sync} (via @code{_syncItems()}): After all booths are
+synced, a separate item sync operation runs to sync any items across all
+booths that still need synchronization.  This handles items that may have
+been missed during per-booth sync or were modified independently of their
+parent booth.
+
+@item
+@strong{Sync detection}: Items are identified using @code{getItemsNeedingSync()}
+which uses the same logic as booths: @code{isSynced = false} or
+@code{lastModified > lastSyncAt} or has unsynced media in
+@code{newImagePaths}.
+@end enumerate
+
+This dual-path approach ensures comprehensive item synchronization while
+maintaining proper booth-item relationships on the server.
+
+@node API Endpoints
+@section API Endpoints
+
+This section documents the REST API endpoints used for synchronization.  All
+endpoints require JWT authentication unless noted otherwise.
+
+@strong{Note}: Some endpoints exist in the API but are not used by the
+synchronization process.  This section focuses on endpoints actually used
+during sync.
+
+@subsection Authentication Endpoints
+
+@strong{POST /api/v1/token/}:
+@itemize
+@item
+Purpose: Obtain access and refresh tokens.
+
+@item
+Request body: JSON containing @code{email} and @code{password}.
+
+@item
+Response: JSON with @code{access} and @code{refresh} tokens.
+
+@item
+Authentication: None required (public endpoint).
+
+@item
+Used by: Authentication flow, not directly by sync (but sync requires
+authentication).
+@end itemize
+
+@strong{POST /api/v1/token/refresh/}:
+@itemize
+@item
+Purpose: Refresh expired access token.
+
+@item
+Request body: JSON containing a @code{refresh} token.
+
+@item
+Response: JSON with a new @code{access} token.
+
+@item
+Authentication: None required (public endpoint).
+
+@item
+Used by: Automatic token refresh during sync operations.
+@end itemize
+
+@subsection Booth Endpoints (Used in Sync)
+
+@strong{POST /api/v1/booths/}:
+@itemize
+@item
+Purpose: Create a new booth.
+
+@item
+Request: Multipart/form-data with booth fields, images, videos.
+
+@item
+Response: Booth object with server ID and media URLs.
+
+@item
+Quota check: Verifies user hasn't exceeded subscription booth limit.
+
+@item
+Used by: Sync process when creating new booths.
+@end itemize
+
+@strong{PUT /api/v1/booths/@{id@}/}:
+@itemize
+@item
+Purpose: Update an existing booth.
+
+@item
+Request: Multipart/form-data with updated fields and new media files.
+
+@item
+Response: Updated booth object.
+
+@item
+Authorization: Only booth owner can update.
+
+@item
+Used by: Sync process when updating existing booths.
+@end itemize
+
+@subsection Booth Endpoints (Not Used in Sync)
+
+@strong{GET /api/v1/booths/list/}:
+@itemize
+@item
+Purpose: List all booths for authenticated user.
+
+@item
+Response: Array of booth objects.
+
+@item
+Note: This endpoint exists but is @strong{not used} by the synchronization
+process.  The mobile app does not download booths from the server.
+@end itemize
+
+@subsection Item Endpoints (Used in Sync)
+
+@strong{POST /api/v1/booths/@{booth_id@}/items/}:
+@itemize
+@item
+Purpose: Create a new item in a booth.
+
+@item
+Request: Multipart/form-data with item fields and images.
+
+@item
+Response: Item object with server ID.
+
+@item
+Quota check: Verifies user hasn't exceeded subscription item limit.
+
+@item
+Used by: Sync process when creating new items.
+@end itemize
+
+@strong{PUT /api/v1/booths/@{booth_id@}/items/@{item_id@}/}:
+@itemize
+@item
+Purpose: Update an existing item.
+
+@item
+Request: Multipart/form-data with updated fields and new images.
+
+@item
+Response: Updated item object.
+
+@item
+Authorization: Only item owner (via booth owner) can update.
+
+@item
+Used by: Sync process when updating existing items.
+@end itemize
+
+@subsection Item Endpoints (Not Used in Sync)
+
+@strong{GET /api/v1/booths/@{booth_id@}/items/list/}:
+@itemize
+@item
+Purpose: List all items in a booth.
+
+@item
+Response: Array of item objects.
+
+@item
+Note: This endpoint exists but is @strong{not used} by the synchronization
+process.  The mobile app does not download items from the server.
+@end itemize
+
+@subsection Media Endpoints
+
+Media endpoints are used indirectly through booth/item creation/update
+requests.  Media files are uploaded as part of multipart/form-data
+requests, not via separate endpoints.
+
+@subsection Health Check
+
+@strong{GET /api/v1/health/}:
+@itemize
+@item
+Purpose: Verify server connectivity.
+
+@item
+Response: JSON with @code{"status": "ok"}.
+
+@item
+Authentication: None required (public endpoint).
+
+@item
+Use: "Test Connection" feature in mobile app settings (not part of sync
+process).
+@end itemize
+
+@node Progress Tracking
+@section Progress Tracking
+
+Synchronization provides detailed progress information to keep users informed
+during long-running sync operations.
+
+@subsection Progress Metrics
+
+The SyncProvider tracks comprehensive progress indicators:
+
+@itemize
+@item
+@strong{Overall progress} (@code{progressValue}): Percentage complete (0.0 to
+1.0), calculated primarily from byte-level progress when total size is known.
+
+@item
+@strong{Booth/item counts}: Tracks total booths and items to sync
+(@code{totalBoothsToSync}, @code{totalItemsToSync}), and completed counts
+(@code{completedBooths}, @code{completedItems}).
+
+@item
+@strong{Byte-level progress}: Calculates total size of all files to upload
+(@code{_totalSizeToUpload}) and tracks bytes uploaded in real-time
+(@code{_totalBytesUploaded}).  This provides accurate progress for large file
+upload operations.
+
+@item
+@strong{File-level progress}: Tracks the current file being uploaded
+(@code{currentFileName}), its total size (@code{currentFileSize}), and bytes
+uploaded for that file (@code{currentFileUploaded}).
+
+@item
+@strong{Time tracking}: Tracks elapsed time using a stopwatch
+(@code{elapsedTime}, formatted as "M:SS") and calculates estimated time
+remaining (@code{estimatedTimeRemaining}, e.g., "~5m 30s") based on current
+transfer speed.
+
+@item
+@strong{Transfer speed} (@code{transferSpeed}): Calculates and displays
+current transfer speed in Mbps (e.g., "2.45 Mbps") based on bytes uploaded
+and elapsed time.
+
+@item
+@strong{Progress calculation method}: Uses byte-based progress when total size
+is known (most accurate).  Falls back to booth/item-based progress otherwise.
+Booths account for 90% of progress, items for 10% when using count-based
+calculation.
+@end itemize
+
+@subsection Progress Calculation Algorithm
+
+Progress calculation uses a multi-tiered approach for accuracy:
+
+@itemize
+@item
+@strong{Primary method (byte-based)}: Before sync starts, total size of all
+files to upload is calculated by scanning all booth images and videos.  During
+upload, Dio's @code{onSendProgress} callback provides real-time bytes
+uploaded:
+@display
+Progress = @code{_totalBytesUploaded / _totalSizeToUpload}.
+@end display
+This is the most accurate method.
+
+@item
+@strong{Fallback method (booth/item-based)}: If total size is unknown or
+booths are complete but items are syncing, progress uses booth/item counts:
+@itemize
+@item
+Booth progress:
+@display
+@code{(_completedBooths / _totalBoothsToSync) * 0.9} (90% weight)
+@end display
+@item
+Item progress:
+@display
+@code{(_completedItems / _totalItemsToSync) * 0.1} (10% weight)
+@end display
+@item
+Combined:
+@display
+@code{boothProgress + itemProgress}
+@end display
+@end itemize
+
+@item
+@strong{ETA calculation}: Estimated time remaining is calculated from:
+@itemize
+@item
+Average transfer speed = @code{_totalBytesUploaded / elapsedSeconds}
+@item
+Remaining bytes = @code{_totalSizeToUpload - _totalBytesUploaded}
+@item
+ETA = @code{remainingBytes / averageSpeed}
+@end itemize
+
+Falls back to booth-based ETA if byte data is unavailable.
+@end itemize
+
+This multi-tiered approach ensures accurate progress even when file sizes vary
+significantly or when transitioning between booth and item sync phases.
+
+@subsection Progress Display
+
+Progress is shown in:
+
+@itemize
+@item
+@strong{Sync dialog}: Modal dialog with progress bar and status text.
+
+@item
+@strong{App bar}: Sync status indicator (online/offline/syncing).
+
+@item
+@strong{Settings screen}: Last sync time and pending counts.
+
+@item
+@strong{Booth list}: Pull-to-refresh shows sync status.
+@end itemize
+
+@node Error Handling
+@section Error Handling
+
+Synchronization includes comprehensive error handling to ensure reliability and
+provide useful feedback.
+
+@subsection Network Errors
+
+@itemize
+@item
+@strong{Connection timeout}: Retries automatically with exponential backoff.
+
+@item
+@strong{Connection reset}: Detected and retried (common with large uploads).
+
+@item
+@strong{Network unavailable}: If network is lost during sync, the current
+operation may fail.  Sync does not automatically restart when network
+returns---users must manually trigger sync again.  When restarted, sync
+begins from the beginning of pending uploads (no resume from where it left
+off).
+
+@item
+@strong{DNS failure}: Error message shown to user.
+@end itemize
+
+@subsection Authentication Errors
+
+@itemize
+@item
+@strong{401 Unauthorized}: Access token expired; refreshed once automatically
+and request is retried.  If refresh fails, sync stops and user must log in
+again.
+
+@item
+@strong{403 Forbidden}: Quota exceeded or permission denied; error message
+shown.
+
+@item
+@strong{Token refresh failure}: User prompted to log in again.
+@end itemize
+
+@subsection Server Errors
+
+@itemize
+@item
+@strong{500 Internal Server Error}: Retried automatically.
+
+@item
+@strong{400 Bad Request}: Validation error; error details shown to user.
+
+@item
+@strong{413 Payload Too Large}: File too large; user notified.
+@end itemize
+
+@subsection Sync Cancellation and Lifecycle Management
+
+SyncProvider handles app lifecycle events and user-initiated cancellations:
+
+@itemize
+@item
+@strong{Manual cancellation}: Users can cancel sync operations via "Cancel"
+button in sync dialog (calls @code{cancelSync()}).  This aborts all network
+traffic immediately and releases the wake lock.  Cancelled syncs cannot be
+resumed and must be restarted from the beginning.
+
+@item
+@strong{Screen lock}: Automatically cancels sync when screen locks to
+prevent battery drain.  This is done via
+@code{WidgetsBindingObserver}.  Sync status is set to "Cancelled -
+screen locked".
+
+@item
+@strong{App background}: Automatically cancels sync (not pauses) when app
+goes to background or screen locks.  This prevents battery drain and ensures
+sync only runs when the app is in the foreground with screen on.  Sync status
+is set to "Cancelled - app hidden".
+
+@item
+@strong{Wake lock}: Prevents screen from locking during active sync (using
+@code{WakelockPlus}) to ensure progress visibility.  Wake lock is released
+when sync completes, is cancelled, or app goes to background.
+
+@item
+@strong{Pause/Resume}: Users can pause sync operations manually (via
+@code{pauseSync()}), which stops network traffic immediately.  Sync can be
+resumed (via @code{resumeSync()}) to continue from where it paused.  Note:
+Pausing cancels the current network request, so resumed sync may need to
+retry the current booth/item.
+
+@item
+@strong{State preservation}: Partially synced data is preserved.  Booths and
+items that were successfully synced before cancellation remain synced.  Failed
+uploads must restart from the beginning (no resume support for individual
+file uploads).
+@end itemize
+
+@subsection Error Recovery
+
+After errors:
+
+@itemize
+@item
+@strong{Failed booths/items}: Remain in "pending" state for retry.
+
+@item
+@strong{Successful operations}: Already synced data is not re-synced.
+
+@item
+@strong{Automatic retry}: Next sync attempt will retry failed operations.
+
+@item
+@strong{Error logging}: All errors are logged for debugging.
+@end itemize
+
+@subsection Overwrite Behavior
+
+Since synchronization is unidirectional, there is no conflict resolution:
+
+@itemize
+@item
+@strong{Mobile overwrites server}: When uploading, the mobile app's version
+always overwrites the server's version.
+
+@item
+@strong{No conflict detection}: The app does not check if the server version
+is newer.
+
+@item
+@strong{Last upload wins}: The most recent successful upload determines the
+server state.
+
+@item
+@strong{Web changes lost}: Any changes made on the web interface will be
+overwritten on the next mobile sync.
+@end itemize
+
+This is by design in the unidirectional sync model.  Users should be aware
+that mobile app data takes precedence over server data.

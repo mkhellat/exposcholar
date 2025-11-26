@@ -1,0 +1,1092 @@
+@node Makefile
+@chapter Makefile Reference
+
+The @file{Makefile} at the repository root provides GNU Make targets that
+mirror the functionality of the setup script.  This chapter documents all
+available targets, organized by purpose.
+
+@strong{What is a Makefile?}  A Makefile defines @dfn{targets} (named
+commands) and their recipes (the commands to execute).  Running @code{make
+target} executes the target's recipe.  Makefiles are common in software
+projects because they provide a standardized interface for build and
+development tasks.
+
+@strong{Why use Make instead of the setup script?}  Some developers prefer
+Make because it integrates with other build tools, supports parallel
+execution, and has built-in dependency tracking.  Both interfaces produce
+the same results---choose the one you find more comfortable.
+
+@menu
+* Installation Targets::
+* Development Targets::
+* Testing Targets::
+* Build Targets::
+* Database Targets::
+* Country Management::
+* Cleanup Targets::
+* Flutter Targets::
+* Utility Targets::
+* Infrastructure Targets::
+* Docker Targets::
+* Documentation Targets::
+@end menu
+
+@node Installation Targets
+@section Installation Targets
+
+These targets set up the development environment.
+
+@subsection help
+
+Display a categorized list of all available Make targets.
+
+@example
+make help
+@end example
+
+This is the default target if you run @code{make} without arguments.  The
+output groups targets by category (Installation, Development, Testing,
+Building, etc.) for easy navigation.
+
+@subsection install
+
+Install all project dependencies (server and mobile).
+
+@example
+make install
+@end example
+
+This target depends on @code{install-server} and @code{install-mobile},
+running both in sequence.
+
+@subsection install-server
+
+Install Python dependencies for the Django server.
+
+@example
+make install-server
+@end example
+
+This target:
+@itemize
+@item
+Creates a Python virtual environment at @file{server/.venv/} if it doesn't
+exist
+@item
+Upgrades pip to the latest version
+@item
+Installs packages from @file{server/requirements/development.txt}
+@end itemize
+
+@subsection force-install-server
+
+Force reinstall all server dependencies, even if they are already installed.
+
+@example
+make force-install-server
+@end example
+
+Use this if you suspect package corruption or want to ensure you have the
+latest compatible versions.
+
+@subsection install-mobile
+
+Install Flutter dependencies for the mobile app.
+
+@example
+make install-mobile
+@end example
+
+This runs @code{flutter pub get} in the @file{mobile/} directory to
+download and install all Dart packages listed in @file{mobile/pubspec.yaml}.
+
+@subsection setup
+
+Perform complete project setup (equivalent to @code{./setup install}).
+
+@example
+make setup
+@end example
+
+This target depends on @code{setup-server} and @code{setup-mobile}.
+
+@subsection setup-server
+
+Complete server setup including migrations, subscription plans, and
+countries.
+
+@example
+make setup-server
+@end example
+
+This target:
+@itemize
+@item
+Installs server dependencies (@code{install-server})
+@item
+Creates database migrations (@code{makemigrations})
+@item
+Applies migrations (@code{migrate})
+@item
+Sets up subscription plans
+@item
+Populates country data
+@end itemize
+
+@subsection setup-mobile
+
+Setup mobile app (install dependencies and run Flutter doctor).
+
+@example
+make setup-mobile
+@end example
+
+This installs Flutter dependencies and runs @code{flutter doctor} to verify
+the Flutter installation.
+
+@node Development Targets
+@section Development Targets
+
+These targets help during active development.
+
+@subsection check
+
+Check the entire project setup (server and mobile).
+
+@example
+make check
+@end example
+
+This runs both @code{check-server} and @code{check-mobile}.
+
+@subsection check-server
+
+Validate Django server configuration.
+
+@example
+make check-server
+@end example
+
+This runs @code{python manage.py check}, which validates Django settings,
+database connectivity, and other configuration without starting the server.
+
+@subsection check-mobile
+
+Verify Flutter mobile app setup.
+
+@example
+make check-mobile
+@end example
+
+This runs @code{flutter doctor}, which reports the status of Flutter
+installation, Android SDK, iOS toolchain (on macOS), and other
+dependencies.
+
+@subsection run-server
+
+Start the Django development server.
+
+@example
+make run-server
+@end example
+
+This activates the virtual environment and runs @code{python manage.py
+runserver}.  The server runs in the foreground---press Ctrl+C to stop it.
+
+@strong{Note}: Unlike @code{./setup start-server}, this target does not run
+the server in the background.  Use the setup script if you need
+background execution.
+
+@subsection run-mobile
+
+Run the Flutter app on a connected device or emulator.
+
+@example
+make run-mobile
+@end example
+
+This runs @code{flutter run} in the @file{mobile/} directory.  You must have
+a device connected via ADB or an emulator running.
+
+@subsection dev
+
+Start development environment (server only).
+
+@example
+make dev
+@end example
+
+This is an alias for @code{run-server}.
+
+@subsection dev-full
+
+Start full development environment (both server and mobile).
+
+@example
+make dev-full
+@end example
+
+This attempts to run both server and mobile, but note that @code{run-server}
+runs in the foreground, so the mobile app won't start until you stop the
+server.  For simultaneous execution, use the setup script's background
+process management.
+
+@node Testing Targets
+@section Testing Targets
+
+These targets run the test suites.
+
+@subsection test
+
+Run all tests (server and mobile).
+
+@example
+make test
+@end example
+
+This runs both @code{test-server} and @code{test-mobile}.
+
+@subsection test-server
+
+Run Django server tests.
+
+@example
+make test-server
+@end example
+
+This runs Django's test framework for the @code{accounts} and
+@code{exposcholar} apps with verbose output.
+
+@subsection test-mobile
+
+Run Flutter mobile app tests.
+
+@example
+make test-mobile
+@end example
+
+This runs Flutter's test framework.  If WebSocket connection issues occur
+(a known Flutter limitation), the Makefile reports this gracefully and
+suggests manual verification.
+
+@subsection test-server-coverage
+
+Run server tests with coverage reporting.
+
+@example
+make test-server-coverage
+@end example
+
+The target ensures the Python @code{coverage} module exists inside
+@file{server/.venv}, then executes:
+
+@example
+coverage run --source="apps.accounts,apps.exposcholar" \
+  manage.py test apps.accounts.tests apps.exposcholar.tests
+coverage report  # terminal summary
+coverage html    # producing @file{server/htmlcov/index.html}
+@end example
+
+The raw @code{.coverage} file stays inside @file{server/} for CI upload or
+subsequent analysis.
+
+@subsection test-mobile-coverage
+
+Run mobile tests with coverage reporting.
+
+@example
+make test-mobile-coverage
+@end example
+
+This invokes @code{flutter test --coverage}, retrying up to three times
+by default with exponential backoff (5s, 10s, 15s) to work around
+transient ``connection not upgraded to websocket'' errors that afflict
+some CI runners.  Control the behavior via environment variables:
+
+@itemize @minus
+@item @code{SKIP_MOBILE_COVERAGE=1} --- skip the Flutter phase entirely
+@item @code{MOBILE_COVERAGE_RETRIES=N} --- change retry count (default: 3)
+@item @code{MOBILE_COVERAGE_DELAY=SECONDS} --- base delay before retry (default: 5)
+@end itemize
+
+When the Flutter suite succeeds it emits @file{mobile/coverage/lcov.info}
+so you can run @code{genhtml} or upload to coverage services.
+
+@subsection test-coverage
+
+Run both coverage flows in sequence.
+
+@example
+make test-coverage
+@end example
+
+This simply depends on @code{test-server-coverage} and
+@code{test-mobile-coverage}, so all environment variables documented
+above still apply (e.g. @code{SKIP_MOBILE_COVERAGE=1 make test-coverage}
+executes only the Django portion).
+
+@subsection test-accounts
+
+Run tests for the accounts app only.
+
+@example
+make test-accounts
+@end example
+
+@subsection test-exposcholar
+
+Run tests for the exposcholar app only.
+
+@example
+make test-exposcholar
+@end example
+
+@node Build Targets
+@section Build Targets
+
+These targets create production-ready application packages.
+
+@subsection build
+
+Build all components (server and mobile).
+
+@example
+make build
+@end example
+
+This runs both @code{build-server} and @code{build-mobile}.
+
+@subsection build-server
+
+Build the Django server (collect static files).
+
+@example
+make build-server
+@end example
+
+This runs @code{python manage.py collectstatic --noinput}, which gathers
+all static files (CSS, JavaScript, images) into a single directory for
+efficient serving in production.
+
+@subsection build-mobile
+
+Build the mobile app as a debug APK.
+
+@example
+make build-mobile
+@end example
+
+This runs @code{flutter build apk} in debug mode.  For release builds, use
+the specific release targets below.
+
+@subsection build-mobile-release
+
+Build a release APK with code obfuscation.
+
+@example
+make build-mobile-release
+@end example
+
+This creates an optimized, obfuscated APK suitable for distribution.  Debug
+information is saved to @file{mobile/debug_info/} for crash reporting.
+
+@subsection build-mobile-universal
+
+Build a universal APK compatible with all Android devices.
+
+@example
+make build-mobile-universal
+@end example
+
+The output is copied to @file{builds/apk/exposcholar-VERSION-universal.apk},
+where VERSION is extracted from @file{mobile/pubspec.yaml}.
+
+@subsection build-mobile-split
+
+Build architecture-specific APKs (smaller per device).
+
+@example
+make build-mobile-split
+@end example
+
+This creates separate APKs for ARM64, ARM32, and x86_64 architectures.
+Each APK is smaller because it only contains code for one CPU type.  Output
+files are saved to @file{builds/apk/split/}.
+
+@subsection build-mobile-arm64
+
+Build an APK optimized for ARM64 devices (modern phones and tablets).
+
+@example
+make build-mobile-arm64
+@end example
+
+Output: @file{builds/apk/architecture/exposcholar-VERSION-arm64.apk}
+
+@subsection build-mobile-arm32
+
+Build an APK optimized for ARM32 devices (older phones).
+
+@example
+make build-mobile-arm32
+@end example
+
+Output: @file{builds/apk/architecture/exposcholar-VERSION-arm32.apk}
+
+@subsection build-mobile-x86_64
+
+Build an APK optimized for x86_64 devices (emulators and Intel tablets).
+
+@example
+make build-mobile-x86_64
+@end example
+
+Output: @file{builds/apk/architecture/exposcholar-VERSION-x86_64.apk}
+
+@subsection build-mobile-aab
+
+Build an Android App Bundle for Google Play Store distribution.
+
+@example
+make build-mobile-aab
+@end example
+
+The output is copied to @file{builds/aab/exposcholar-VERSION-aab.aab}.
+AAB files are Google's preferred format for Play Store uploads.
+
+@subsection build-mobile-ios
+
+Build an iOS app with obfuscation (macOS only).
+
+@example
+make build-mobile-ios
+@end example
+
+This requires Xcode and valid code signing certificates.  The build output
+is in @file{mobile/build/ios/}.
+
+@subsection build-mobile-debug
+
+Build a debug APK with logging enabled for troubleshooting.
+
+@example
+make build-mobile-debug
+@end example
+
+Debug builds are larger and include additional logging.  They are not
+optimized, making them easier to debug but unsuitable for distribution.
+Output: @file{builds/apk/debug/exposcholar-VERSION-debug.apk}
+
+@subsection build-mobile-all
+
+Build all APK variants (universal, split, and architecture-specific).
+
+@example
+make build-mobile-all
+@end example
+
+This target builds:
+@itemize
+@item
+Universal APK
+@item
+Split APKs (per architecture)
+@item
+ARM64-specific APK
+@item
+ARM32-specific APK
+@item
+x86_64-specific APK
+@item
+Android App Bundle (AAB)
+@end itemize
+
+Use this when preparing multiple distribution formats or testing all build
+configurations.
+
+@node Database Targets
+@section Database Targets
+
+These targets manage the Django database.
+
+@subsection migrate
+
+Apply pending database migrations.
+
+@example
+make migrate
+@end example
+
+This runs @code{python manage.py migrate}, which applies any unapplied
+migration files to update the database schema.
+
+@strong{What are migrations?}  Migrations are scripts that modify database
+tables.  When you change Django models, you create migrations, then apply
+them to update the database.
+
+@subsection makemigrations
+
+Create new migration files from model changes.
+
+@example
+make makemigrations
+@end example
+
+This runs @code{python manage.py makemigrations}, which scans your Django
+models and generates migration files for any changes.
+
+@node Country Management
+@section Country Management
+
+These targets manage country data in the database.
+
+@subsection populate-countries
+
+Populate the database with country information.
+
+@example
+make populate-countries
+@end example
+
+This runs Django's @code{populate_countries} management command, which loads
+country names, codes, and flags into the database.
+
+@subsection update-countries
+
+Update existing country records with flags and system status.
+
+@example
+make update-countries
+@end example
+
+This updates countries that already exist in the database, adding flag
+images and marking them as system-managed.
+
+@subsection update-server
+
+Update server with latest countries and migrations.
+
+@example
+make update-server
+@end example
+
+This runs both @code{migrate} and @code{populate-countries}, keeping the
+server up to date with the latest database schema and country data.
+
+@node Cleanup Targets
+@section Cleanup Targets
+
+These targets remove build artifacts and temporary files.
+
+@subsection clean
+
+Clean all build artifacts (server and mobile).
+
+@example
+make clean
+@end example
+
+This runs both @code{clean-server} and @code{clean-mobile}.
+
+@subsection clean-server
+
+Remove server build artifacts.
+
+@example
+make clean-server
+@end example
+
+This removes:
+@itemize
+@item
+@code{__pycache__} directories (Python bytecode cache)
+@item
+@code{*.pyc} files (compiled Python files)
+@item
+@code{.coverage} files (test coverage data)
+@end itemize
+
+@subsection clean-mobile
+
+Remove mobile app build artifacts.
+
+@example
+make clean-mobile
+@end example
+
+This runs @code{flutter clean} and removes @code{.dart_tool} and
+@code{build} directories.
+
+@node Flutter Targets
+@section Flutter Targets
+
+These targets manage Flutter-specific dependencies.
+
+@subsection flutter-deps
+
+Update Flutter dependencies to their latest compatible versions.
+
+@example
+make flutter-deps
+@end example
+
+This runs @code{flutter pub upgrade}, which updates packages in
+@file{mobile/pubspec.yaml} to newer versions while respecting version
+constraints.
+
+@subsection flutter-deps-get
+
+Install Flutter dependencies without upgrading.
+
+@example
+make flutter-deps-get
+@end example
+
+This runs
+@example
+flutter pub get,
+@end example
+which installs the exact versions specified in
+@file{mobile/pubspec.yaml}.
+
+@node Utility Targets
+@section Utility Targets
+
+These targets provide development utilities.
+
+@subsection venv-info
+
+Display information about the Python virtual environment.
+
+@example
+make venv-info
+@end example
+
+This shows the virtual environment location, Python executable path, pip
+executable path, and activation script path.
+
+@subsection safety-check
+
+Check Python dependencies for known security vulnerabilities.
+
+@example
+make safety-check
+@end example
+
+This uses the @code{pip-audit} tool (maintained by the Python Packaging
+Authority) to scan installed packages against a database of known
+vulnerabilities.  The tool exits with code 1 if vulnerabilities are found,
+causing the Makefile target to fail.  This is the expected behavior for
+security checks in CI/CD pipelines.
+
+@subsection format
+
+Format all code (Python and Dart).
+
+@example
+make format
+@end example
+
+This:
+@itemize
+@item
+Formats Python code using @code{black} and @code{isort}
+@item
+Formats Dart code using @code{dart format}
+@end itemize
+
+@subsection lint
+
+Lint all code (Python and Dart).
+
+@example
+make lint
+@end example
+
+This:
+@itemize
+@item
+Lints Python code using @code{flake8}
+@item
+Analyzes Dart code using @code{dart analyze}
+@end itemize
+
+@node Infrastructure Targets
+@section Infrastructure Targets
+
+These targets set up deployment and infrastructure components.  They
+internally call the setup script, so they provide a Make interface to the
+same functionality.
+
+@subsection infra
+
+Setup basic infrastructure components.
+
+@example
+make infra
+@end example
+
+@subsection infra-all
+
+Setup all infrastructure components.
+
+@example
+make infra-all
+@end example
+
+This runs: @code{infra}, @code{monitoring}, @code{autoscaling},
+@code{security}, @code{backup}, and @code{cicd}.
+
+@subsection monitoring
+
+Setup monitoring stack (Prometheus, Grafana, Alertmanager).
+
+@example
+make monitoring
+@end example
+
+@subsection autoscaling
+
+Setup auto-scaling components (HPA, VPA, Cluster Autoscaler).
+
+@example
+make autoscaling
+@end example
+
+@subsection security
+
+Setup security policies (Network Policies, RBAC).
+
+@example
+make security
+@end example
+
+@subsection backup
+
+Setup backup and disaster recovery automation.
+
+@example
+make backup
+@end example
+
+@subsection cicd
+
+Setup CI/CD pipeline configurations.
+
+@example
+make cicd
+@end example
+
+@subsection vps-deploy
+
+Setup VPS deployment script.
+
+@example
+make vps-deploy
+@end example
+
+@subsection infra-test
+
+Test complete infrastructure locally using Docker.
+
+@example
+make infra-test
+@end example
+
+This is an alias for @code{docker-test}.
+
+@subsection infra-test-k8s
+
+Test Kubernetes infrastructure using minikube.
+
+@example
+make infra-test-k8s
+@end example
+
+This target:
+@itemize
+@item
+Starts minikube (local Kubernetes cluster)
+@item
+Applies Kubernetes manifests from @file{infrastructure/kubernetes/}
+@item
+Waits for deployments to become available
+@end itemize
+
+@strong{Requirements}: @code{kubectl} and @code{minikube} must be
+installed.
+
+@subsection infra-test-stop-k8s
+
+Stop the Kubernetes test environment.
+
+@example
+make infra-test-stop-k8s
+@end example
+
+This stops the minikube cluster.
+
+@subsection infra-test-all
+
+Test all infrastructure components (Docker and Kubernetes).
+
+@example
+make infra-test-all
+@end example
+
+@node Docker Targets
+@section Docker Targets
+
+These targets build and manage Docker containers.
+
+@subsection docker-build
+
+Build all Docker images (server and mobile).
+
+@example
+make docker-build
+@end example
+
+This builds both @code{docker-build-server} and @code{docker-build-mobile}.
+
+@subsection docker-build-server
+
+Build the server Docker image.
+
+@example
+make docker-build-server
+@end example
+
+This builds an image tagged @code{exposcholar-server:latest} using
+@example
+@file{infrastructure/docker/Dockerfile}.
+@end example
+
+@subsection docker-build-mobile
+
+Build the mobile app Docker image.
+
+@example
+make docker-build-mobile
+@end example
+
+This builds an image tagged @code{exposcholar-mobile:latest} using
+@example
+@file{infrastructure/docker/Dockerfile.mobile}.
+@end example
+
+@subsection docker-build-prod
+
+Build all production Docker images.
+
+@example
+make docker-build-prod
+@end example
+
+This builds production variants with appropriate settings modules and build
+modes.
+
+@subsection docker-build-server-prod
+
+Build production server Docker image.
+
+@example
+make docker-build-server-prod
+@end example
+
+This builds with @code{DJANGO_SETTINGS_MODULE=config.settings.production}.
+
+@subsection docker-build-mobile-prod
+
+Build production mobile app Docker image.
+
+@example
+make docker-build-mobile-prod
+@end example
+
+This builds with @code{FLUTTER_BUILD_MODE=release}.
+
+@subsection docker-compose-build
+
+Build all services using docker-compose.
+
+@example
+make docker-compose-build
+@end example
+
+This runs @code{docker-compose build} to build all services defined in
+@file{docker-compose.yml}.
+
+@subsection docker-compose-build-prod
+
+Build production services using docker-compose.
+
+@example
+make docker-compose-build-prod
+@end example
+
+@subsection docker-test
+
+Test Docker images locally by starting a test environment.
+
+@example
+make docker-test
+@end example
+
+This target:
+@itemize
+@item
+Builds Docker images (@code{docker-build})
+@item
+Starts the database container
+@item
+Starts the server container
+@item
+Starts the mobile container
+@end itemize
+
+Access points:
+@itemize
+@item
+Server: @url{http://localhost:8000}
+@item
+Mobile: @url{http://localhost:3000}
+@item
+Database: @code{localhost:5432}
+@end itemize
+
+@subsection docker-test-stop
+
+Stop the test Docker environment.
+
+@example
+make docker-test-stop
+@end example
+
+This runs @code{docker-compose down} to stop and remove all containers.
+
+@subsection docker-test-logs
+
+Show logs from the test Docker environment.
+
+@example
+make docker-test-logs
+@end example
+
+This runs @code{docker-compose logs -f} to display real-time logs from all
+containers.
+
+@subsection docker-clean
+
+Clean Docker images, containers, and volumes.
+
+@example
+make docker-clean
+@end example
+
+This removes:
+@itemize
+@item
+All containers and volumes
+@item
+Unused images
+@item
+Unused system resources
+@end itemize
+
+@strong{Warning}: This removes all Docker resources, not just ExpoScholar
+ones.  Use with caution.
+
+@subsection docker-push
+
+Push Docker images to a registry (after building production images).
+
+@example
+make docker-push
+@end example
+
+This builds production images first, then provides instructions for
+tagging and pushing to your registry.  You must configure registry
+credentials separately.
+
+@node Documentation Targets
+@section Documentation Targets
+
+These targets build documentation from the Texinfo source files.
+
+@subsection docs-check
+
+Check if Texinfo tools are available.
+
+@example
+make docs-check
+@end example
+
+This verifies that @code{makeinfo} or @code{texi2any} is installed and
+that @file{docs/exposcholar.texi} exists.
+
+@subsection docs-info
+
+Build Info documentation.
+
+@example
+make docs-info
+@end example
+
+This generates @file{docs/exposcholar.info}.  Install it with @code{make
+install-info-docs}.
+
+@subsection docs-html
+
+Build HTML documentation.
+
+@example
+make docs-html
+@end example
+
+This generates @file{docs/exposcholar.html}, a single HTML file you can
+open in any web browser.
+
+@subsection docs-pdf
+
+Build PDF documentation (requires TeX/LaTeX).
+
+@example
+make docs-pdf
+@end example
+
+This generates @file{docs/exposcholar.pdf}.  The target checks for TeX
+and provides installation instructions if it's missing.
+
+@subsection docs
+
+Build all documentation formats (Info and HTML).
+
+@example
+make docs
+@end example
+
+This runs both @code{docs-info} and @code{docs-html}.
+
+@subsection docs-clean
+
+Clean generated documentation files.
+
+@example
+make docs-clean
+@end example
+
+This removes all generated documentation files and auxiliary build
+artifacts.
+
+@subsection install-info-docs
+
+Install Info documentation to your system.
+
+@example
+make install-info-docs
+@end example
+
+This copies the Info file to @file{$HOME/.info/} and registers it with
+the Info system.  After installation, view the manual with @code{info
+exposcholar}.

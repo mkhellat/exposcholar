@@ -1,0 +1,2012 @@
+@node Infrastructure Security
+@chapter Infrastructure Security
+
+Security hardening protects ExpoScholar from attacks and unauthorized access
+at the infrastructure level.  This includes bot blocking, honeypots, network
+policies, RBAC, pod security, and hardened Nginx configurations.
+
+@strong{What is security hardening?}  Security hardening is the process of
+securing a system by reducing its attack surface and implementing defense
+mechanisms.  It involves multiple layers of protection to defend against
+various attack vectors.  Infrastructure security focuses on protecting the
+platform, network, and container orchestration layers, complementing
+application-level security measures.
+
+@menu
+* Infrastructure Security Prerequisites::
+* Infrastructure Security Deployment Workflow::
+* Bot Blocker::
+* Honeypot::
+* Network Policies::
+* RBAC::
+* Pod Security Standards::
+* Nginx Security Configurations::
+* Infrastructure Security Operational Procedures::
+* Infrastructure Security Troubleshooting::
+* Infrastructure Security Best Practices::
+@end menu
+
+@node Infrastructure Security Prerequisites
+@section Prerequisites
+
+Before deploying infrastructure security configurations, ensure all
+prerequisites are met.  Each prerequisite is explained in detail below.
+
+@subsection Kubernetes Cluster
+
+@strong{Kubernetes cluster (version 1.24+) with @code{kubectl} access
+configured}.
+
+Infrastructure security configurations require a Kubernetes cluster to deploy
+network policies, RBAC policies, and security-hardened Nginx configurations.
+See @ref{Kubernetes Orchestration} for cluster setup and @code{kubectl}
+configuration instructions.
+
+@strong{Verifying cluster access}:
+@example
+# Check kubectl version
+kubectl version --client
+
+# Verify cluster connection
+kubectl cluster-info
+kubectl get nodes
+@end example
+
+@subsection Network Policy Support
+
+@strong{Network policy support enabled in your Kubernetes cluster}.
+
+Network policies require a network plugin that supports the NetworkPolicy API
+(e.g., Calico, Cilium, Weave Net).  Many managed Kubernetes services (EKS,
+GKE, AKS) support network policies by default.
+
+@strong{Checking network policy support}:
+@example
+# Check if network policies are available
+kubectl api-resources | grep networkpolicies
+
+# Test creating a network policy (will fail if not supported)
+kubectl apply -f - <<EOF
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: test-netpol
+  namespace: default
+spec:
+  podSelector: @{@}
+  policyTypes:
+  - Ingress
+EOF
+@end example
+
+If the test network policy applies successfully, network policies are
+supported.  Delete the test policy afterward:
+@example
+kubectl delete networkpolicy test-netpol -n default
+@end example
+
+@subsection Namespaces
+
+@strong{ExpoScholar namespaces created (@code{exposcholar} and
+@code{monitoring})}.
+
+Security policies are namespace-scoped.  Ensure the required namespaces exist
+and are properly labeled for network policy matching.
+
+@strong{Verifying namespaces}:
+@example
+# Check namespaces exist
+kubectl get namespaces exposcholar monitoring
+
+# Verify namespace labels (required for network policies)
+kubectl get namespace exposcholar -o jsonpath='@{.metadata.labels@}'
+kubectl get namespace monitoring -o jsonpath='@{.metadata.labels@}'
+@end example
+
+If namespaces are missing, create them:
+@example
+kubectl create namespace exposcholar
+kubectl label namespace exposcholar name=exposcholar
+
+kubectl create namespace monitoring
+kubectl label namespace monitoring name=monitoring
+@end example
+
+@subsection Nginx Deployment
+
+@strong{Nginx deployment exists in the @code{exposcholar} namespace}.
+
+Bot blocker and honeypot configurations require Nginx to be deployed and
+running.  The Nginx deployment must support ConfigMap mounting for security
+configurations.
+
+@strong{Verifying Nginx deployment}:
+@example
+# Check Nginx deployment exists
+kubectl get deployment nginx -n exposcholar
+
+# Verify Nginx pods are running
+kubectl get pods -n exposcholar -l app=nginx
+@end example
+
+@node Infrastructure Security Deployment Workflow
+@section Deployment Workflow
+
+This section provides step-by-step instructions for deploying all
+infrastructure security components.  Follow the workflow in order to ensure
+proper configuration and integration.
+
+@subsection High-Level Deployment Flow
+
+The deployment process follows a logical sequence:
+
+@enumerate
+@item
+@strong{Review configuration}: Review and customize security configuration
+files (network policies, RBAC, bot blocker, honeypot) for your environment.
+
+@item
+@strong{Deploy network policies}: Apply network policies to enforce
+micro-segmentation and restrict pod-to-pod communication.
+
+@item
+@strong{Deploy RBAC policies}: Apply RBAC policies to enforce
+least-privilege access for service accounts.
+
+@item
+@strong{Deploy bot blocker}: Configure and deploy bot blocker rules to block
+malicious traffic.
+
+@item
+@strong{Deploy honeypot}: Configure and deploy honeypot endpoints for threat
+detection.
+
+@item
+@strong{Deploy Nginx security configurations}: Apply hardened Nginx
+configurations with security headers and rate limiting.
+
+@item
+@strong{Verify deployment}: Confirm all security policies are active and
+functioning correctly.
+@end enumerate
+
+@strong{Estimated time}: A complete deployment typically takes 5-10 minutes,
+depending on:
+@itemize
+@item
+Configuration review and customization time.
+@item
+Network policy propagation (may take 30-60 seconds).
+@item
+Nginx configuration reload time.
+@end itemize
+
+@subsubsection Step 1: Review Configuration
+
+@strong{Purpose}: Review and customize security configuration files before
+deployment to ensure they match your environment and requirements.
+
+@strong{Configuration files to review}:
+@itemize
+@item
+@file{infrastructure/security/network-policies.yaml}: Network policies for
+pod-to-pod communication restrictions.
+
+@item
+@file{infrastructure/security/rbac.yaml}: RBAC roles and role bindings for
+service accounts.
+
+@item
+@file{infrastructure/security/bot-blocker/}: Bot blocker configuration files
+(blacklist, bots, referrers, scanners, whitelist).
+
+@item
+@file{infrastructure/security/honeypot/honeypot.conf}: Available
+honeypot endpoint definitions.
+
+@item
+@file{infrastructure/security/nginx_exposcholar_config.conf}: Nginx
+security configuration (or SIMPLE/OPTIMIZED variants).
+@end itemize
+
+@strong{Step 1.1: Review network policies}: Edit
+@file{infrastructure/security/network-policies.yaml} and verify:
+@itemize
+@item
+Namespace labels match your cluster (@code{name: exposcholar},
+@code{name: monitoring}).
+
+@item
+Pod selectors match your deployment labels (@code{app: exposcholar-server},
+@code{app: nginx}, etc.).
+
+@item
+Port numbers match your service ports (8000 for server, 5432 for PostgreSQL,
+6379 for Redis, 3000 for mobile).
+
+@item
+Ingress/egress rules match your traffic patterns.
+@end itemize
+
+@strong{Step 1.2: Review RBAC policies}: Edit
+@file{infrastructure/security/rbac.yaml} and verify:
+@itemize
+@item
+Service account names match your deployments.
+
+@item
+Role permissions match your application requirements.
+
+@item
+Cluster roles are appropriate for your cluster setup.
+@end itemize
+
+@strong{Step 1.3: Review bot blocker rules}: Edit files in
+@file{infrastructure/security/bot-blocker/} and customize:
+@itemize
+@item
+@file{blacklist.conf}: Add known malicious IP ranges for your environment.
+
+@item
+@file{whitelist.conf}: Add legitimate IPs that should never be blocked (CDNs,
+monitoring tools, search engines).
+
+@item
+@file{bots.conf}, @file{referrers.conf}, @file{scanners.conf}: Adjust patterns
+based on your threat landscape.
+@end itemize
+
+@strong{Step 1.4: Review honeypot configuration}: Edit
+@example
+@file{infrastructure/security/honeypot/honeypot.conf}
+@end example
+and verify:
+@itemize
+@item
+Honeypot endpoints are appropriate for your application.
+
+@item
+Log format matches your logging requirements.
+@end itemize
+
+@strong{Step 1.5: Select Nginx configuration}: Choose the appropriate Nginx
+configuration variant:
+@itemize
+@item
+@file{nginx_exposcholar_config.conf}: Standard production configuration (full
+feature set).
+
+@item
+@file{nginx_exposcholar_config_SIMPLE.conf}: Simplified configuration
+(low-resource environments).
+
+@item
+@file{nginx_exposcholar_config_OPTIMIZED.conf}: Enhanced configuration
+(high-traffic deployments).
+@end itemize
+
+@subsubsection Step 2: Deploy Network Policies
+
+@strong{Purpose}: Deploy network policies to enforce micro-segmentation and
+restrict pod-to-pod communication.
+
+@strong{Step 2.1: Apply network policies}:
+@example
+kubectl apply -f infrastructure/security/network-policies.yaml
+@end example
+
+@strong{Step 2.2: Verify network policies are applied}:
+@example
+# List all network policies
+kubectl get networkpolicies -n exposcholar
+kubectl get networkpolicies -n monitoring
+
+# View network policy details
+kubectl describe networkpolicy exposcholar-server-netpol -n exposcholar
+@end example
+
+@strong{Step 2.3: Test network policy enforcement}: See @ref{Network Policies}
+for detailed testing procedures.
+
+@subsubsection Step 3: Deploy RBAC Policies
+
+@strong{Purpose}: Deploy RBAC policies to enforce least-privilege access for
+service accounts.
+
+@strong{Step 3.1: Apply RBAC policies}:
+@example
+kubectl apply -f infrastructure/security/rbac.yaml
+@end example
+
+@strong{Step 3.2: Verify RBAC policies are applied}:
+@example
+# List roles and role bindings
+kubectl get roles,rolebindings -n exposcholar
+
+# List cluster roles and cluster role bindings
+kubectl get clusterroles,clusterrolebindings | grep exposcholar
+
+# View role details
+kubectl describe role exposcholar-server-role -n exposcholar
+@end example
+
+@strong{Step 3.3: Test RBAC enforcement}: See @ref{RBAC} for detailed testing
+procedures.
+
+@subsubsection Step 4: Deploy Bot Blocker
+
+@strong{Purpose}: Deploy bot blocker rules to block malicious traffic at the
+Nginx level.
+
+@strong{Step 4.1: Create bot blocker ConfigMap}:
+@example
+kubectl create configmap bot-blocker-config \
+  --from-file=infrastructure/security/bot-blocker/ \
+  -n exposcholar \
+  --dry-run=client -o yaml | kubectl apply -f -
+@end example
+
+@strong{Step 4.2: Mount bot blocker in Nginx deployment}: Update your Nginx
+deployment to mount the bot blocker ConfigMap:
+
+@example
+# Edit Nginx deployment
+kubectl edit deployment nginx -n exposcholar
+@end example
+
+Add volume and volumeMount:
+@example
+volumes:
+- name: bot-blocker
+  configMap:
+    name: bot-blocker-config
+volumeMounts:
+- name: bot-blocker
+  mountPath: /etc/nginx/bot-blocker/
+@end example
+
+@strong{Step 4.3: Update Nginx configuration}: Ensure your Nginx configuration
+includes bot blocker files:
+@example
+include /etc/nginx/bot-blocker/*.conf;
+@end example
+
+@strong{Step 4.4: Restart Nginx}:
+@example
+kubectl rollout restart deployment/nginx -n exposcholar
+@end example
+
+@subsubsection Step 5: Deploy Honeypot
+
+@strong{Purpose}: Deploy honeypot endpoints for threat detection.
+
+@strong{Step 5.1: Create honeypot ConfigMap}:
+@example
+kubectl create configmap honeypot-config \
+  --from-file=infrastructure/security/honeypot/honeypot.conf \
+  -n exposcholar \
+  --dry-run=client -o yaml | kubectl apply -f -
+@end example
+
+@strong{Step 5.2: Mount honeypot in Nginx deployment}: Update your Nginx
+deployment to mount the honeypot ConfigMap:
+
+@example
+# Edit Nginx deployment
+kubectl edit deployment nginx -n exposcholar
+@end example
+
+Add volume and volumeMount:
+@example
+volumes:
+- name: honeypot
+  configMap:
+    name: honeypot-config
+volumeMounts:
+- name: honeypot
+  mountPath: /etc/nginx/honeypot/
+@end example
+
+@strong{Step 5.3: Update Nginx configuration}: Ensure your Nginx configuration
+includes honeypot:
+@example
+include /etc/nginx/honeypot/honeypot.conf;
+@end example
+
+@strong{Step 5.4: Restart Nginx}:
+@example
+kubectl rollout restart deployment/nginx -n exposcholar
+@end example
+
+@subsubsection Step 6: Deploy Nginx Security Configuration
+
+@strong{Purpose}: Deploy hardened Nginx configuration with security headers
+and rate limiting.
+
+@strong{Step 6.1: Create Nginx ConfigMap}: Create a ConfigMap from
+your selected Nginx configuration:
+
+@example
+# For standard configuration
+kubectl create configmap nginx-config \
+  --from-file=nginx.conf=\
+    infrastructure/security/nginx_exposcholar_config.conf \
+  -n exposcholar \
+  --dry-run=client -o yaml | kubectl apply -f -
+@end example
+
+@strong{Step 6.2: Mount Nginx configuration}: Update your Nginx deployment to
+mount the configuration ConfigMap:
+
+@example
+# Edit Nginx deployment
+kubectl edit deployment nginx -n exposcholar
+@end example
+
+Add volume and volumeMount:
+@example
+volumes:
+- name: nginx-config
+  configMap:
+    name: nginx-config
+volumeMounts:
+- name: nginx-config
+  mountPath: /etc/nginx/nginx.conf
+  subPath: nginx.conf
+@end example
+
+@strong{Step 6.3: Test Nginx configuration}: Before restarting, test the
+configuration syntax:
+
+@example
+# Create a test pod with Nginx
+kubectl run nginx-test --image=nginx:alpine --rm -it \
+  --restart=Never -- \
+  sh -c 'nginx -t -c /path/to/config'
+@end example
+
+@strong{Step 6.4: Restart Nginx}:
+@example
+kubectl rollout restart deployment/nginx -n exposcholar
+@end example
+
+@subsubsection Step 7: Verify Deployment
+
+@strong{Purpose}: Verify all security configurations are active and
+functioning correctly.
+
+@strong{Step 7.1: Verify network policies}:
+@example
+# Check network policies are applied
+kubectl get networkpolicies -A
+
+# Test connectivity (should be restricted by policies)
+kubectl run test --image=busybox --rm -it --restart=Never -- \
+  wget -O- http://exposcholar-server-service.exposcholar.\
+  svc.cluster.local:8000
+@end example
+
+@strong{Step 7.2: Verify RBAC policies}:
+@example
+# Test service account permissions
+kubectl auth can-i get pods \
+  --as=system:serviceaccount:exposcholar:exposcholar-server \
+  -n exposcholar
+@end example
+
+@strong{Step 7.3: Verify bot blocker}:
+@example
+# Test bot blocker (should be blocked)
+curl -H "User-Agent: badbot" http://yourdomain.com/
+
+# Test legitimate traffic (should be allowed)
+curl -H "User-Agent: Mozilla/5.0" http://yourdomain.com/
+@end example
+
+@strong{Step 7.4: Verify honeypot}:
+@example
+# Access honeypot endpoint (should be logged)
+curl http://yourdomain.com/wp-admin/
+
+# Check honeypot logs
+kubectl logs -n exposcholar deployment/nginx | grep honeypot
+@end example
+
+@strong{Step 7.5: Verify Nginx security headers}:
+@example
+# Check security headers are present
+curl -I http://yourdomain.com/ | \
+  grep -i "x-frame-options\|x-content-type-options"
+@end example
+
+@node Bot Blocker
+@section Bot Blocker
+
+Nginx bot blocker blocks malicious bots, scrapers, and automated
+attacks based on IP addresses, user agents, referrers, and scanner
+signatures.
+
+@strong{Configuration files} (in @file{infrastructure/security/bot-blocker/}):
+@itemize
+@item
+@file{blacklist.conf}: IP addresses and ranges known for malicious activity.
+Blocks known attackers, botnets, and compromised hosts.
+
+@item
+@file{bots.conf}: Known bot user agents.  Blocks automated tools that don't
+identify themselves properly or are known to be malicious.
+
+@item
+@file{referrers.conf}: Suspicious referrer patterns.  Blocks traffic from known
+spam referrers and malicious websites.
+
+@item
+@file{scanners.conf}: Security scanner signatures.  Blocks automated
+vulnerability scanners and penetration testing tools.
+
+@item
+@file{whitelist.conf}: IP addresses to always allow (exemptions).  Use for
+legitimate services (CDNs, monitoring tools, search engines) that might be
+incorrectly blocked.
+@end itemize
+
+These files are included in the main Nginx configuration to block traffic
+matching these patterns.  Bot blocker rules should be updated regularly as new
+threats emerge.
+
+@strong{What is a bot?}  A bot is an automated program that accesses web sites.
+Some bots are legitimate (e.g., search engine crawlers like Googlebot,
+Bingbot), while others are malicious (e.g., scrapers, vulnerability scanners,
+DDoS tools, credential stuffing bots).  Bot blocker identifies and blocks
+malicious bots based on patterns in user agents, IP addresses, and referrers.
+
+@subsection Bot Blocker Configuration
+
+Bot blocker uses Nginx @code{map} directives and @code{if} statements to
+match and block traffic patterns.
+
+@strong{Example bot blocker rule} (from @file{bots.conf}):
+@example
+if ($http_user_agent ~* (badbot|malicious|scraper)) @{
+    return 403;
+@}
+@end example
+
+@strong{Example IP blacklist} (from @file{blacklist.conf}):
+@example
+# Block specific IP ranges
+deny 192.0.2.0/24;
+deny 203.0.113.0/24;
+@end example
+
+@strong{Example whitelist} (from @file{whitelist.conf}):
+@example
+# Always allow legitimate services
+allow 198.51.100.0/24;  # CDN IP range
+allow 203.0.113.50;     # Monitoring tool IP
+@end example
+
+@subsection Bot Blocker Deployment
+
+Bot blocker is deployed as a ConfigMap mounted into the Nginx
+container.  See @ref{Infrastructure Security Deployment Workflow} for
+deployment steps.
+
+@subsection Bot Blocker Maintenance
+
+@strong{Regular updates}: Review and update bot blocker lists monthly
+or when new threats are identified.  Common sources for threat
+intelligence:
+@itemize
+@item
+Security advisories and threat intelligence feeds.
+
+@item
+Access logs showing suspicious patterns.
+
+@item
+Honeypot logs indicating attack sources.
+@end itemize
+
+@strong{Monitoring false positives}: Review access logs regularly to identify
+legitimate traffic that was incorrectly blocked.  Add false positives to the
+whitelist.
+
+@node Honeypot
+@section Honeypot
+
+Honeypot endpoints are fake URLs that appear legitimate but are designed to
+attract malicious traffic.  Any requests to these endpoints are suspicious
+and indicate scanning or attack attempts.
+
+@itemize
+@item
+Defined in @file{infrastructure/security/honeypot/honeypot.conf} with fake
+endpoints like @code{/wp-admin/}, @code{/phpmyadmin/}, @code{/.git/}, etc.
+
+@item
+Logs all requests to honeypot URLs with a distinct log format for easy
+identification.
+
+@item
+Can be used to identify and block malicious IPs by reviewing honeypot access
+logs.
+
+@item
+Mounted into Nginx configuration and served alongside normal endpoints.
+@end itemize
+
+@strong{What is a honeypot?}  A honeypot is a decoy system designed to attract
+attackers.  Any traffic to honeypot endpoints is suspicious because legitimate
+users would never access these fake URLs.  Honeypots help identify attackers
+before they reach real endpoints.
+
+@subsection Honeypot Configuration
+
+Honeypot configuration defines fake endpoints that commonly attract malicious
+traffic:
+
+@strong{WordPress honeypots}:
+@example
+location ~ ^/(wp-admin|wp-content|wp-includes|wp-login\.php) @{
+    access_log /var/log/nginx/honeypot.log honeypot;
+    return 444;  # Close connection without response
+@}
+@end example
+
+@strong{PHP-related honeypots}:
+@example
+location ~ ^/(phpmyadmin|pma|myadmin|administrator|admin) @{
+    access_log /var/log/nginx/honeypot.log honeypot;
+    return 444;
+@}
+@end example
+
+@strong{Common scanner targets}:
+@example
+location ~ ^/(\.git|\.svn|\.env|\.htaccess|backup|backups) @{
+    access_log /var/log/nginx/honeypot.log honeypot;
+    return 444;
+@}
+@end example
+
+The @code{return 444} directive closes the connection without sending a
+response, which is more effective than returning a 403 error because it doesn't
+confirm the endpoint exists.
+
+@subsection Honeypot Monitoring
+
+Review honeypot logs regularly to identify attack patterns:
+
+@example
+# View honeypot access logs
+kubectl logs -n exposcholar deployment/nginx | grep honeypot
+
+# Or if using file-based logging
+kubectl exec -n exposcholar deployment/nginx -- \
+  tail -f /var/log/nginx/honeypot.log
+@end example
+
+@strong{Actions on honeypot hits}:
+@itemize
+@item
+Investigate source IP addresses for patterns.
+
+@item
+Add persistent offenders to bot blocker blacklist.
+
+@item
+Review for patterns indicating targeted attacks.
+
+@item
+Consider blocking IP ranges if attacks are widespread.
+@end itemize
+
+@node Network Policies
+@section Network Policies
+
+Kubernetes Network Policies restrict pod-to-pod communication, implementing a
+zero-trust network model.  Network policies are a critical security control
+that significantly reduces the attack surface by preventing unauthorized
+pod-to-pod communication.
+
+@strong{What are network policies?}  Network policies are Kubernetes resources
+that control traffic flow between pods using label selectors.  They implement
+a zero-trust model: pods can only communicate if explicitly allowed.  Network
+policies work at the network layer (OSI Layer 3/4) and can restrict traffic
+based on:
+@itemize
+@item
+Source pods (using pod selectors and namespace selectors).
+
+@item
+Destination pods (using pod selectors).
+
+@item
+Ports and protocols (TCP, UDP, SCTP).
+
+@item
+Direction (ingress, egress, or both).
+@end itemize
+
+@strong{Why are network policies important?}  Without network policies, all
+pods in a cluster can communicate with each other by default.  This means that
+if an attacker compromises one pod, they can potentially access all other pods
+in the cluster.  Network policies enforce micro-segmentation, limiting the
+blast radius of a security breach.
+
+@subsection Network Policy Architecture
+
+ExpoScholar's network policies implement a defense-in-depth strategy with
+multiple layers of network isolation:
+
+@strong{Policy Structure}: Each network policy consists of:
+@itemize
+@item
+@code{podSelector}: Selects which pods the policy applies to.
+
+@item
+@code{policyTypes}: Specifies whether the policy applies to ingress, egress,
+or both.
+
+@item
+@code{ingress}: Rules defining allowed incoming traffic.
+
+@item
+@code{egress}: Rules defining allowed outgoing traffic.
+@end itemize
+
+@strong{Policy Scope}: Network policies are namespace-scoped.  Each policy
+applies to pods in a specific namespace.  Policies can reference pods in the
+same namespace or other namespaces using namespace selectors.
+
+@subsection Network Policy Components
+
+ExpoScholar defines network policies for all major components:
+
+@subsubsection Server Network Policy
+
+@strong{Policy name}: @code{exposcholar-server-netpol}
+@strong{Namespace}: @code{exposcholar}
+@strong{Applies to}: Pods with label @code{app: exposcholar-server}
+
+@strong{Ingress rules}:
+@itemize
+@item
+Allows traffic from Nginx pods (@code{app: nginx}) in the @code{exposcholar}
+namespace on port 8000.
+
+@item
+Allows traffic from mobile pods (@code{app: exposcholar-mobile}) in the
+@code{exposcholar} namespace on port 8000.
+
+@item
+Allows traffic from monitoring namespace (@code{name: monitoring}) on port
+8000 for metrics collection.
+@end itemize
+
+@strong{Egress rules}:
+@itemize
+@item
+Allows traffic to PostgreSQL pods (@code{app: postgresql}) on port 5432.
+
+@item
+Allows traffic to Redis pods (@code{app: redis}) on port 6379.
+
+@item
+Allows DNS queries (UDP/TCP port 53) to any destination (required for service
+discovery).
+
+@item
+Allows HTTPS/HTTP traffic (ports 80, 443) to any destination (required for
+external API calls).
+@end itemize
+
+@strong{Policy YAML}:
+@example
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: exposcholar-server-netpol
+  namespace: exposcholar
+spec:
+  podSelector:
+    matchLabels:
+      app: exposcholar-server
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          name: exposcholar
+      podSelector:
+        matchLabels:
+          app: nginx
+    ports:
+    - protocol: TCP
+      port: 8000
+  egress:
+  - to:
+    - podSelector:
+        matchLabels:
+          app: postgresql
+    ports:
+    - protocol: TCP
+      port: 5432
+  - to:
+    - podSelector:
+        matchLabels:
+          app: redis
+    ports:
+    - protocol: TCP
+      port: 6379
+  - to: []
+    ports:
+    - protocol: TCP
+      port: 53
+    - protocol: UDP
+      port: 53
+@end example
+
+@subsubsection Mobile Network Policy
+
+@strong{Policy name}: @code{exposcholar-mobile-netpol}
+@strong{Namespace}: @code{exposcholar}
+@strong{Applies to}: Pods with label @code{app: exposcholar-mobile}
+
+@strong{Ingress rules}:
+@itemize
+@item
+Allows traffic from Nginx pods (@code{app: nginx}) in the @code{exposcholar}
+namespace on port 3000.
+
+@item
+Allows traffic from monitoring namespace (@code{name: monitoring}) on port
+3000 for metrics collection.
+@end itemize
+
+@strong{Egress rules}:
+@itemize
+@item
+Allows traffic to server pods (@code{app: exposcholar-server}) on port 8000
+(for API calls).
+
+@item
+Allows DNS queries (UDP/TCP port 53) to any destination.
+
+@item
+Allows HTTPS/HTTP traffic (ports 80, 443) to any destination.
+@end itemize
+
+@subsubsection Database Network Policy
+
+@strong{Policy name}: @code{postgresql-netpol}
+@strong{Namespace}: @code{exposcholar}
+@strong{Applies to}: Pods with label @code{app: postgresql}
+
+@strong{Ingress rules}:
+@itemize
+@item
+Allows traffic from server pods (@code{app: exposcholar-server}) on port
+5432.
+
+@item
+Allows traffic from monitoring namespace (@code{name: monitoring}) on port
+5432 for metrics collection.
+@end itemize
+
+@strong{Egress rules}:
+@itemize
+@item
+Allows DNS queries (UDP/TCP port 53) to any destination (required for
+replication and backups).
+@end itemize
+
+@strong{Important}: The database policy has no egress to other pods,
+preventing the database from initiating connections to other services.  This
+is a security best practice: databases should only accept connections, not
+initiate them.
+
+@subsubsection Redis Network Policy
+
+@strong{Policy name}: @code{redis-netpol}
+@strong{Namespace}: @code{exposcholar}
+@strong{Applies to}: Pods with label @code{app: redis}
+
+@strong{Ingress rules}:
+@itemize
+@item
+Allows traffic from server pods (@code{app: exposcholar-server}) on port
+6379.
+
+@item
+Allows traffic from monitoring namespace (@code{name: monitoring}) on port
+6379 for metrics collection.
+@end itemize
+
+@strong{Egress rules}:
+@itemize
+@item
+Allows DNS queries (UDP/TCP port 53) to any destination.
+@end itemize
+
+@strong{Important}: Like the database policy, Redis has no egress to other
+pods, preventing Redis from initiating connections.
+
+@subsubsection Nginx Network Policy
+
+@strong{Policy name}: @code{nginx-netpol}
+@strong{Namespace}: @code{exposcholar}
+@strong{Applies to}: Pods with label @code{app: nginx}
+
+@strong{Ingress rules}:
+@itemize
+@item
+Allows traffic from any source on ports 80 and 443 (external internet
+traffic via ingress controller).
+@end itemize
+
+@strong{Egress rules}:
+@itemize
+@item
+Allows traffic to server pods (@code{app: exposcholar-server}) on port 8000.
+
+@item
+Allows traffic to mobile pods (@code{app: exposcholar-mobile}) on port 3000.
+
+@item
+Allows DNS queries (UDP/TCP port 53) to any destination.
+
+@item
+Allows HTTPS/HTTP traffic (ports 80, 443) to any destination (for upstream
+proxying and external API calls).
+@end itemize
+
+@subsubsection Monitoring Network Policy
+
+@strong{Policy name}: @code{monitoring-netpol}
+@strong{Namespace}: @code{monitoring}
+@strong{Applies to}: All pods in the monitoring namespace (@code{podSelector:
+@{@}})
+
+@strong{Ingress rules}:
+@itemize
+@item
+Allows traffic from @code{exposcholar} namespace.
+
+@item
+Allows traffic from @code{kube-system} namespace (for Kubernetes component
+metrics).
+
+@item
+Allows traffic from other pods in the monitoring namespace.
+@end itemize
+
+@strong{Egress rules}:
+@itemize
+@item
+Allows DNS queries (UDP/TCP port 53) to any destination.
+
+@item
+Allows HTTPS/HTTP traffic (ports 80, 443) to any destination (for
+scraping metrics from services).
+@end itemize
+
+@subsection Network Policy Deployment
+
+@strong{Apply network policies}:
+@example
+kubectl apply -f infrastructure/security/network-policies.yaml
+@end example
+
+@strong{Verify network policies are applied}:
+@example
+# List all network policies
+kubectl get networkpolicies -n exposcholar
+kubectl get networkpolicies -n monitoring
+
+# View network policy details
+kubectl describe networkpolicy exposcholar-server-netpol \
+  -n exposcholar
+kubectl get networkpolicy exposcholar-server-netpol \
+  -n exposcholar -o yaml
+@end example
+
+@strong{Expected output}:
+@example
+NAME                        POD-SELECTOR                    AGE
+exposcholar-server-netpol   app=exposcholar-server          2m
+exposcholar-mobile-netpol   app=exposcholar-mobile          2m
+postgresql-netpol           app=postgresql                  2m
+redis-netpol                app=redis                       2m
+nginx-netpol                app=nginx                       2m
+@end example
+
+@subsection Network Policy Testing
+
+Testing network policies is critical to ensure they work as intended and
+don't break legitimate traffic.
+
+@strong{Test 1: Verify server pod can receive traffic from Nginx}:
+@example
+# Create a test pod with Nginx label (should succeed)
+kubectl run test-nginx --image=busybox --rm -it --restart=Never \
+  -l app=nginx -n exposcholar -- \
+  wget -O- \
+    http://exposcholar-server-service.exposcholar\
+    .svc.cluster.local:8000/health/
+@end example
+
+@strong{Test 2: Verify unauthorized pod cannot access server}:
+@example
+# Create a test pod without Nginx label (should fail)
+kubectl run test-unauthorized --image=busybox --rm -it --restart=Never \
+  -n exposcholar -- \
+  wget -O- \
+    http://exposcholar-server-service.exposcholar\
+    .svc.cluster.local:8000/health/
+@end example
+
+Expected: Connection timeout or connection refused.
+
+@strong{Test 3: Verify server pod can access database}:
+@example
+# Create a test pod with server label (should succeed)
+kubectl run test-server --image=postgres:15-alpine \
+  --rm -it --restart=Never \
+  -l app=exposcholar-server -n exposcholar -- \
+  psql -h postgresql-service.exposcholar.svc.cluster.local \
+    -U postgres -c "SELECT 1;"
+@end example
+
+@strong{Test 4: Verify unauthorized pod cannot access database}:
+@example
+# Create a test pod without server label (should fail)
+kubectl run test-unauthorized-db --image=postgres:15-alpine \
+  --rm -it --restart=Never \
+  -n exposcholar -- \
+  psql -h postgresql-service.exposcholar.svc.cluster.local \
+    -U postgres -c "SELECT 1;"
+@end example
+
+Expected: Connection timeout or connection refused.
+
+@strong{Test 5: Verify DNS resolution works} (required for service discovery):
+@example
+# Test DNS from server pod
+kubectl run test-dns --image=busybox --rm -it --restart=Never \
+  -l app=exposcholar-server -n exposcholar -- \
+  nslookup postgresql-service.exposcholar.svc.cluster.local
+@end example
+
+@strong{Test 6: Verify external HTTPS access works} (required for API calls):
+@example
+# Test HTTPS from server pod
+kubectl run test-https --image=busybox --rm -it --restart=Never \
+  -l app=exposcholar-server -n exposcholar -- \
+  wget -O- https://api.example.com/
+@end example
+
+@subsection Network Policy Troubleshooting
+
+@strong{Issue: Pods cannot communicate despite network policies}.
+
+@strong{Symptoms}:
+@itemize
+@item
+Pods cannot reach each other even though network policies should allow it.
+
+@item
+Connection timeouts or connection refused errors.
+
+@item
+Services are unreachable from authorized pods.
+@end itemize
+
+@strong{Diagnosis steps}:
+@enumerate
+@item
+Verify network policies are applied:
+@example
+kubectl get networkpolicies -n exposcholar
+@end example
+
+@item
+Check pod labels match network policy selectors:
+@example
+# Check server pod labels
+kubectl get pod -n exposcholar -l app=exposcholar-server \
+  --show-labels
+
+# Check network policy selector
+kubectl get networkpolicy exposcholar-server-netpol \
+  -n exposcholar -o yaml | grep -A5 podSelector
+@end example
+
+@item
+Verify namespace labels match:
+@example
+# Check namespace labels
+kubectl get namespace exposcholar -o jsonpath='@{.metadata.labels@}'
+kubectl get namespace monitoring -o jsonpath='@{.metadata.labels@}'
+@end example
+
+@item
+Test connectivity with debug pods:
+@example
+# Test from authorized pod
+kubectl run test-authorized --image=busybox \
+  --rm -it --restart=Never \
+  -l app=nginx -n exposcholar -- \
+  wget -O- \
+    http://exposcholar-server-service.exposcholar.\
+    svc.cluster.local:8000/health/
+
+# Test from unauthorized pod
+kubectl run test-unauthorized --image=busybox \
+  --rm -it --restart=Never \
+  -n exposcholar -- \
+  wget -O- \
+    http://exposcholar-server-service.exposcholar.\
+    svc.cluster.local:8000/health/
+@end example
+
+@item
+Check network policy logs (if your CNI plugin supports it):
+@example
+# For Calico
+kubectl logs -n kube-system -l k8s-app=calico-node | \
+  grep networkpolicy
+
+# For Cilium
+kubectl logs -n kube-system -l k8s-app=cilium | \
+  grep networkpolicy
+@end example
+@end enumerate
+
+@strong{Solutions}:
+@itemize
+@item
+Ensure pod labels match network policy selectors exactly (case-sensitive).
+
+@item
+Verify namespace labels are set correctly (@code{name: exposcholar},
+@code{name: monitoring}).
+
+@item
+Check that the CNI plugin supports network policies (Calico, Cilium, Weave
+Net).
+
+@item
+Verify ports in network policies match service ports.
+
+@item
+Temporarily disable network policies to isolate the issue:
+@example
+kubectl delete networkpolicies --all -n exposcholar
+# Test connectivity
+# Re-apply policies with corrections
+@end example
+@end itemize
+
+@strong{Issue: Network policies block required traffic}.
+
+@strong{Symptoms}:
+@itemize
+@item
+Legitimate traffic is blocked by network policies.
+
+@item
+Services cannot communicate even though they should be allowed.
+
+@item
+Application functionality breaks after applying network policies.
+@end itemize
+
+@strong{Solutions}:
+@itemize
+@item
+Review network policy ingress/egress rules to identify missing rules.
+
+@item
+Add missing rules to allow required traffic:
+@example
+# Edit network policy
+kubectl edit networkpolicy exposcholar-server-netpol -n exposcholar
+
+# Add missing ingress/egress rule
+# Save and apply
+@end example
+
+@item
+Test connectivity incrementally: apply one policy at a time and test.
+
+@item
+Use @code{kubectl run} debug pods to test connectivity from different
+perspectives.
+@end itemize
+
+@subsection Network Policy Best Practices
+
+@strong{Default deny}: Start with a default-deny policy and explicitly allow
+required traffic.  This follows the principle of least privilege.
+
+@strong{Granular policies}: Create separate network policies for each component
+rather than one large policy.  This makes policies easier to understand,
+maintain, and troubleshoot.
+
+@strong{Label consistency}: Ensure pod labels are consistent and match network
+policy selectors.  Use consistent labeling conventions across all deployments.
+
+@strong{Namespace isolation}: Use namespace selectors to enforce isolation
+between namespaces.  Only allow cross-namespace traffic when necessary.
+
+@strong{Regular testing}: Test network policies regularly, especially after
+deployment changes or policy updates.
+
+@strong{Documentation}: Document why each network policy rule exists and what
+traffic it allows/denies.  This helps with troubleshooting and maintenance.
+
+@strong{Monitoring}: Monitor network policy violations (if your CNI plugin
+supports it) to identify misconfigurations or attack attempts.
+
+@node RBAC
+@section RBAC
+
+Role-Based Access Control (RBAC) restricts who can perform actions in
+Kubernetes, enforcing least-privilege access.
+
+@strong{Configuration} (@file{infrastructure/security/rbac.yaml}):
+@itemize
+@item
+Defines roles: Sets of permissions (e.g., read pods, create deployments).
+
+@item
+Defines role bindings: Assigns roles to users or service accounts.
+
+@item
+Grants least-privilege access: Only necessary permissions are granted,
+reducing the risk of privilege escalation.
+
+@item
+Used for security-critical components: Monitoring, autoscaling, and backup
+service accounts have minimal required permissions.
+@end itemize
+
+@strong{What is RBAC?}  RBAC is a method of regulating access to
+resources based on roles.  In Kubernetes, RBAC controls who can
+perform what actions on which resources.  It enables fine-grained
+access control and auditability.
+
+@subsection RBAC Components
+
+ExpoScholar defines several RBAC roles:
+
+@strong{Service Account Roles}:
+@itemize
+@item
+@code{exposcholar-server-role}: Permissions for the server service account
+(get, list, watch, create, update, patch, delete on pods, services, endpoints,
+configmaps, secrets, deployments, etc.).
+
+@item
+@code{exposcholar-mobile-role}: Permissions for the mobile service account
+(read-only access to pods, services, endpoints, configmaps, secrets,
+deployments).
+
+@item
+@code{exposcholar-operator-role}: Permissions for the operator service account
+(full access to namespace resources, including network policies).
+@end itemize
+
+@strong{Cluster Roles}:
+@itemize
+@item
+@code{exposcholar-operator-cluster-role}: Cluster-wide permissions for the
+operator (read access to nodes, persistent volumes, storage classes, metrics).
+
+@item
+@code{exposcholar-read-only}: Read-only cluster role for auditing and
+monitoring.
+
+@item
+@code{exposcholar-admin}: Full cluster access (use with extreme caution).
+@end itemize
+
+@subsection RBAC Deployment
+
+Apply RBAC policies:
+@example
+kubectl apply -f infrastructure/security/rbac.yaml
+@end example
+
+Verify RBAC policies are applied:
+@example
+# List roles and role bindings
+kubectl get roles,rolebindings -n exposcholar
+
+# List cluster roles and cluster role bindings
+kubectl get clusterroles,clusterrolebindings | grep exposcholar
+
+# View role details
+kubectl describe role exposcholar-server-role -n exposcholar
+@end example
+
+@subsection RBAC Testing
+
+Test service account permissions:
+@example
+# Test if service account can get pods
+kubectl auth can-i get pods \
+  --as=system:serviceaccount:exposcholar:exposcholar-server \
+  -n exposcholar
+
+# Test if service account can create deployments
+kubectl auth can-i create deployments \
+  --as=system:serviceaccount:exposcholar:exposcholar-server \
+  -n exposcholar
+@end example
+
+@node Pod Security Standards
+@section Pod Security Standards
+
+Pod Security Standards enforce security standards on pods, restricting
+container capabilities and preventing privilege escalation.  Pod Security
+Standards are the modern replacement for deprecated Pod Security Policies
+(PSPs) in Kubernetes 1.23+.
+
+@strong{What are Pod Security Standards?}  Pod Security Standards are a
+modern replacement for Pod Security Policies (PSPs), which were deprecated in
+Kubernetes 1.23+.  They use namespace labels to enforce security policies,
+making them easier to manage and more compatible with modern Kubernetes
+versions.  Unlike PSPs, Pod Security Standards don't require special
+admission controllers and work out of the box with Kubernetes 1.23+.
+
+@strong{Policy levels}:
+@itemize
+@item
+@code{privileged}: No restrictions (not recommended for production).
+Allows all features, including host network, privileged containers,
+and all capabilities.
+
+@item
+@code{baseline}: Minimal restrictions, allows common container features.
+Prevents known privilege escalations while allowing most workloads to run.
+
+@item
+@code{restricted}: Maximum restrictions, follows security best practices.
+Enforces the strongest security constraints, requiring pods to run as
+non-root, drop all capabilities, and use read-only root filesystems where
+possible.
+@end itemize
+
+@strong{Configuration modes}:
+@itemize
+@item
+@code{enforce}: Pods that violate the policy are rejected.  This is the
+strictest mode and should be used in production.
+
+@item
+@code{audit}: Pods that violate the policy are allowed but violations are
+logged.  Useful for identifying issues during migration.
+
+@item
+@code{warn}: Pods that violate the policy are allowed but warnings are shown.
+Useful for development and gradual migration.
+@end itemize
+
+@subsection Pod Security Standards Configuration
+
+ExpoScholar uses the @code{restricted} policy level for maximum security.
+The configuration is applied via namespace labels in
+@example
+@file{infrastructure/security/pod-security-standards.yaml}:
+@end example
+
+@example
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: exposcholar
+  labels:
+    name: exposcholar
+    # Pod Security Standards: Enforce restricted policy
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+@end example
+
+The same configuration is applied to the @code{monitoring} namespace for
+consistency.
+
+@strong{What does restricted policy enforce?}  The restricted policy enforces:
+@itemize
+@item
+@strong{Non-root containers}: Pods must run as non-root users (UID != 0).
+
+@item
+@strong{No privilege escalation}: Containers cannot gain additional privileges
+beyond those granted at startup.
+
+@item
+@strong{Drop all capabilities}: Containers must drop all Linux capabilities
+(@code{SECCOMP_DROP_ALL}).
+
+@item
+@strong{Read-only root filesystem}: Containers should use read-only root
+filesystems where possible (some workloads like databases may require
+writable filesystems).
+
+@item
+@strong{No host namespaces}: Pods cannot use host network, host IPC, or host
+PID namespaces.
+
+@item
+@strong{No host volumes}: Pods cannot mount host filesystem paths (except
+specific allowed paths like @file{/var/lib/kubelet}).
+
+@item
+@strong{No privileged containers}: Containers cannot run in privileged mode.
+@end itemize
+
+@subsection Pod Security Standards Deployment
+
+@strong{Apply Pod Security Standards}:
+@example
+kubectl apply -f infrastructure/security/pod-security-standards.yaml
+@end example
+
+Alternatively, if namespaces already exist, update them with labels:
+@example
+# Update exposcholar namespace
+kubectl label namespace exposcholar \
+  pod-security.kubernetes.io/enforce=restricted \
+  pod-security.kubernetes.io/audit=restricted \
+  pod-security.kubernetes.io/warn=restricted \
+  --overwrite
+
+# Update monitoring namespace
+kubectl label namespace monitoring \
+  pod-security.kubernetes.io/enforce=restricted \
+  pod-security.kubernetes.io/audit=restricted \
+  pod-security.kubernetes.io/warn=restricted \
+  --overwrite
+@end example
+
+@strong{Verify Pod Security Standards are applied}:
+@example
+# Check namespace labels
+kubectl get namespace exposcholar -o jsonpath='@{.metadata.labels@}' | \
+  grep pod-security
+kubectl get namespace monitoring -o jsonpath='@{.metadata.labels@}'  |  \
+  grep pod-security
+@end example
+
+@subsection Pod Security Standards Testing
+
+Test that Pod Security Standards are working by attempting to create a pod
+that violates the restricted policy:
+
+@strong{Test 1: Attempt to create a privileged pod} (should be rejected):
+@example
+kubectl run test-privileged --image=busybox --rm -it --restart=Never \
+  --privileged -n exposcholar -- sh
+@end example
+
+Expected: Pod creation is rejected with an error about Pod Security Standards.
+
+@strong{Test 2: Attempt to create a pod as root} (should be rejected):
+@example
+kubectl run test-root --image=busybox --rm -it --restart=Never \
+  --user=0 -n exposcholar -- sh
+@end example
+
+Expected: Pod creation is rejected with an error about running as root.
+
+@strong{Test 3: Create a compliant pod} (should succeed):
+@example
+kubectl run test-compliant --image=busybox --rm -it --restart=Never \
+  --user=1000 -n exposcholar -- sh
+@end example
+
+Expected: Pod is created successfully.
+
+@subsection Pod Security Standards Troubleshooting
+
+@strong{Issue: Pods are rejected with Pod Security Standards violations}.
+
+@strong{Symptoms}:
+@itemize
+@item
+Pod creation fails with errors about Pod Security Standards.
+
+@item
+Error messages mention specific violations (e.g., "running as root",
+"privileged container", "host network").
+@end itemize
+
+@strong{Solutions}:
+@itemize
+@item
+Review pod specifications to identify violations:
+@example
+kubectl describe pod <pod-name> -n exposcholar
+@end example
+
+@item
+Update pod specifications to comply with restricted policy:
+@itemize
+@item
+Set @code{securityContext.runAsNonRoot: true} or specify a non-root user.
+
+@item
+Set @code{securityContext.runAsUser} to a non-zero UID.
+
+@item
+Set @code{securityContext.allowPrivilegeEscalation: false}.
+
+@item
+Set @code{securityContext.capabilities.drop: ["ALL"]}.
+
+@item
+Set @code{securityContext.readOnlyRootFilesystem: true} where possible.
+
+@item
+Remove @code{hostNetwork}, @code{hostIPC}, @code{hostPID} if present.
+@end itemize
+
+@item
+For workloads that cannot comply (e.g., databases requiring writable
+filesystems), consider:
+@itemize
+@item
+Using @code{baseline} policy for specific namespaces (not recommended).
+
+@item
+Using @code{audit} or @code{warn} modes to allow pods while logging
+violations.
+
+@item
+Modifying the workload to comply with restricted policy (preferred).
+@end itemize
+@end itemize
+
+@strong{Issue: Existing pods fail after applying Pod Security Standards}.
+
+@strong{Solutions}:
+@itemize
+@item
+Temporarily switch to @code{audit} or @code{warn} mode to identify all
+violations:
+@example
+kubectl label namespace exposcholar \
+  pod-security.kubernetes.io/enforce=audit \
+  --overwrite
+@end example
+
+@item
+Review audit logs to identify all violations:
+@example
+kubectl get events -n exposcholar \
+  --field-selector reason=FailedCreate
+@end example
+
+@item
+Update all pod specifications to comply with restricted policy.
+
+@item
+Switch back to @code{enforce} mode once all pods are compliant.
+@end itemize
+
+@subsection Pod Security Standards Best Practices
+
+@strong{Use restricted policy in production}: The restricted policy provides
+the strongest security guarantees.  Use it in production namespaces.
+
+@strong{Gradual migration}: When migrating existing workloads:
+@enumerate
+@item
+Start with @code{warn} mode to identify violations without blocking pods.
+
+@item
+Fix violations incrementally.
+
+@item
+Switch to @code{audit} mode to log remaining violations.
+
+@item
+Fix all violations.
+
+@item
+Switch to @code{enforce} mode for maximum security.
+@end enumerate
+
+@strong{Namespace-specific policies}: Different namespaces can have different
+policy levels if needed (e.g., @code{baseline} for development,
+@code{restricted} for production).
+
+@strong{Document exceptions}: If a workload cannot comply with restricted
+policy, document why and consider alternatives.
+
+@strong{Regular audits}: Review Pod Security Standards violations regularly to
+identify and fix issues.
+
+@subsection Legacy Pod Security Policies
+
+@strong{Note}: Pod Security Policies (PSPs) are deprecated in Kubernetes
+1.23+ and removed in Kubernetes 1.25+.  The old PSP configuration file
+(@file{infrastructure/security/pod-security-policies.yaml}) is kept for
+reference only and should not be used in Kubernetes 1.24+ clusters.
+
+If you are using an older Kubernetes cluster (1.22 or earlier) that still
+supports PSPs, you can use the legacy file, but migration to Pod Security
+Standards is strongly recommended.
+
+@node Nginx Security Configurations
+@section Nginx Security Configurations
+
+Hardened Nginx configurations for production with security headers, rate
+limiting, and bot blocking.
+
+Three variants are provided:
+
+@itemize
+@item
+@file{nginx_exposcholar_config.conf}: Standard production configuration with
+security headers, rate limiting, bot blocking, honeypot, and maintenance mode
+support.
+
+@item
+@file{nginx_exposcholar_config_SIMPLE.conf}: Reduced feature set for
+low-resource environments.  Includes essential security features with reduced
+complexity.
+
+@item
+@file{nginx_exposcholar_config_OPTIMIZED.conf}: Additional caching and
+performance tuning.  Suitable for high-traffic deployments requiring maximum
+performance.
+@end itemize
+
+All configurations include:
+@itemize
+@item
+Security headers: HSTS (HTTP Strict Transport Security), X-Frame-Options,
+X-Content-Type-Options, Content-Security-Policy, Referrer-Policy.
+
+@item
+Rate limiting: Prevents abuse by limiting request rate per IP address.
+
+@item
+Bot blocker includes: Integrates bot blocker rules from
+@example
+@file{infrastructure/security/bot-blocker/}.
+@end example
+
+@item
+Honeypot endpoints: Includes honeypot configuration for threat detection.
+
+@item
+Maintenance mode support: Can serve maintenance page when enabled.
+
+@item
+Large file uploads: Configured for video uploads (100MB limit).
+@end itemize
+
+@subsection Security Headers
+
+All Nginx configurations include security headers to protect against
+common web vulnerabilities:
+
+@example
+add_header X-Frame-Options "SAMEORIGIN" always;
+add_header X-Content-Type-Options "nosniff" always;
+add_header X-XSS-Protection "1; mode=block" always;
+add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+add_header Content-Security-Policy "default-src 'self'" always;
+add_header Strict-Transport-Security "max-age=31536000;
+                                      includeSubDomains" always;
+@end example
+
+@subsection Rate Limiting
+
+Rate limiting is configured to prevent abuse:
+
+@example
+limit_req_zone $binary_remote_addr zone=api_limit:10m rate=10r/s;
+limit_req zone=api_limit burst=20 nodelay;
+@end example
+
+Adjust limits based on your traffic patterns and requirements.
+
+@node Infrastructure Security Operational Procedures
+@section Operational Procedures
+
+This section covers day-to-day operational tasks for managing infrastructure
+security configurations.
+
+@subsection Updating Bot Blocker Lists
+
+@strong{Purpose}: Keep bot blocker lists current as new threats emerge.
+
+@strong{Procedure}:
+@enumerate
+@item
+Edit bot blocker configuration files in
+@file{infrastructure/security/bot-blocker/}:
+@itemize
+@item
+@file{blacklist.conf}: Add new malicious IP ranges.
+
+@item
+@file{bots.conf}: Add new malicious user agent patterns.
+
+@item
+@file{referrers.conf}: Add new spam referrer patterns.
+
+@item
+@file{scanners.conf}: Add new scanner signatures.
+
+@item
+@file{whitelist.conf}: Add legitimate IPs that were incorrectly blocked.
+@end itemize
+
+@item
+Update the ConfigMap:
+@example
+kubectl create configmap bot-blocker-config \
+  --from-file=infrastructure/security/bot-blocker/ \
+  -n exposcholar \
+  --dry-run=client -o yaml | kubectl apply -f -
+@end example
+
+@item
+Restart Nginx to apply changes:
+@example
+kubectl rollout restart deployment/nginx -n exposcholar
+@end example
+
+@item
+Monitor logs for false positives:
+@example
+kubectl logs -n exposcholar deployment/nginx | grep "403"
+@end example
+@end enumerate
+
+@subsection Monitoring Security Events
+
+@strong{Review bot blocker blocks}:
+@example
+kubectl logs -n exposcholar deployment/nginx | grep "403"
+@end example
+
+@strong{Review honeypot hits}:
+@example
+kubectl logs -n exposcholar deployment/nginx | grep honeypot
+@end example
+
+@strong{Review network policy violations} (if logging enabled):
+@example
+kubectl get events -n exposcholar --field-selector reason=NetworkPolicy
+@end example
+
+@subsection Testing Security Configurations
+
+@strong{Test bot blocker}:
+@example
+# Should be blocked
+curl -H "User-Agent: badbot" http://yourdomain.com/
+
+# Should be allowed
+curl -H "User-Agent: Mozilla/5.0" http://yourdomain.com/
+@end example
+
+@strong{Test network policies}:
+@example
+# From unauthorized pod (should fail)
+kubectl run test --image=busybox --rm -it --restart=Never -- \
+  wget -O- \
+    http://exposcholar-server-service.exposcholar.\
+    svc.cluster.local:8000
+@end example
+
+@strong{Test RBAC}:
+@example
+# Test service account permissions
+kubectl auth can-i get pods \
+  --as=system:serviceaccount:exposcholar:exposcholar-server \
+  -n exposcholar
+@end example
+
+@node Infrastructure Security Troubleshooting
+@section Troubleshooting
+
+This section covers common issues and solutions for infrastructure security
+configurations.
+
+@subsection Bot Blocker Blocking Legitimate Traffic
+
+@strong{Symptoms}: Legitimate users or services are being blocked.
+
+@strong{Solutions}:
+@itemize
+@item
+Review access logs to identify blocked requests:
+@example
+kubectl logs -n exposcholar deployment/nginx | grep "403"
+@end example
+
+@item
+Add legitimate IPs/user agents to whitelist:
+@example
+# Edit whitelist.conf
+# Add IP or pattern
+# Update ConfigMap and restart Nginx
+@end example
+
+@item
+Adjust bot blocker rules to be less aggressive:
+@example
+# Edit bots.conf, referrers.conf, or scanners.conf
+# Remove or modify overly broad patterns
+# Update ConfigMap and restart Nginx
+@end example
+
+@item
+Test changes in staging before production.
+@end itemize
+
+@subsection Network Policies Blocking Required Traffic
+
+@strong{Symptoms}: Pods cannot communicate despite network policies.
+
+@strong{Solutions}:
+@itemize
+@item
+Review network policy definitions for missing ingress/egress rules:
+@example
+kubectl get networkpolicy -n exposcholar -o yaml
+@end example
+
+@item
+Check pod labels match network policy selectors:
+@example
+kubectl get pod -n exposcholar --show-labels
+kubectl get networkpolicy -n exposcholar -o yaml | \
+  grep -A5 podSelector
+@end example
+
+@item
+Verify policies are applied:
+@example
+kubectl get networkpolicies -n exposcholar
+@end example
+
+@item
+Test connectivity with @code{kubectl run} debug pods:
+@example
+kubectl run test --image=busybox --rm -it --restart=Never -- \
+  wget -O- \
+    http://exposcholar-server-service.exposcholar.\
+    svc.cluster.local:8000
+@end example
+
+@item
+Temporarily disable network policies to isolate the issue:
+@example
+kubectl delete networkpolicies --all -n exposcholar
+# Test connectivity
+# Re-apply policies with corrections
+@end example
+@end itemize
+
+@subsection RBAC Permission Denied Errors
+
+@strong{Symptoms}: Service accounts cannot perform required operations.
+
+@strong{Solutions}:
+@itemize
+@item
+Review RBAC policies:
+@example
+kubectl get roles,rolebindings -n exposcholar
+@end example
+
+@item
+Check service account name matches RoleBinding subjects:
+@example
+kubectl get rolebinding -n exposcholar -o yaml | grep -A5 subjects
+@end example
+
+@item
+Verify permissions:
+@example
+kubectl auth can-i <verb> <resource> \
+  --as=system:serviceaccount:exposcholar:<sa-name> \
+  -n exposcholar
+@end example
+
+@item
+Review pod logs for specific permission errors:
+@example
+kubectl logs -n exposcholar deployment/exposcholar-server
+@end example
+@end itemize
+
+@subsection Nginx Configuration Errors
+
+@strong{Symptoms}: Nginx fails to start or reload.
+
+@strong{Solutions}:
+@itemize
+@item
+Test configuration syntax:
+@example
+kubectl exec -n exposcholar deployment/nginx -- nginx -t
+@end example
+
+@item
+Review Nginx logs:
+@example
+kubectl logs -n exposcholar deployment/nginx
+@end example
+
+@item
+Check for syntax errors in configuration files.
+
+@item
+Verify file paths and permissions:
+@example
+kubectl exec -n exposcholar deployment/nginx -- ls -la /etc/nginx/
+@end example
+
+@item
+Review ConfigMap contents:
+@example
+kubectl get configmap nginx-config -n exposcholar -o yaml
+@end example
+@end itemize
+
+@node Infrastructure Security Best Practices
+@section Best Practices
+
+This section covers security best practices for infrastructure security
+configurations.
+
+@subsection Security Maintenance
+
+@strong{Regular updates}: Update bot blocker lists, security policies,
+and Nginx configurations monthly or when new threats emerge.
+
+@strong{Security audits}: Conduct quarterly security audits to review policies,
+permissions, and configurations.
+
+@strong{Threat intelligence}: Subscribe to security advisories and update
+configurations based on new threats.
+
+@strong{Incident response}: Document and test incident response procedures for
+security events.
+
+@subsection Defense in Depth
+
+@strong{Multiple layers}: Don't rely on a single security control; use multiple
+layers (network policies, RBAC, bot blocker, etc.).
+
+@strong{Fail secure}: Default to deny, then explicitly allow required traffic.
+
+@strong{Least privilege}: Grant minimum required permissions at all levels.
+
+@strong{Monitoring}: Monitor security events and respond to anomalies promptly.
+
+@subsection Configuration Management
+
+@strong{Version control}: Keep all security configurations in version control.
+
+@strong{Documentation}: Document why each security control is implemented and
+how it works.
+
+@strong{Testing}: Test security configurations in staging before production.
+
+@strong{Change management}: Use change management processes for security
+configuration updates.

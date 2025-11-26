@@ -1,0 +1,1500 @@
+@node Mobile
+@chapter Mobile Architecture (Flutter)
+
+This chapter explains the Flutter mobile application that provides the
+ExpoScholar user interface on Android and iOS devices.  The app works
+offline, synchronizes data with the Django server, and offers a native
+mobile experience.  We assume no prior knowledge of Flutter; all concepts
+are explained as they appear.
+
+@menu
+* What is Flutter?::
+* Mobile App Overview::
+* Mobile Directory Structure::
+* State Management::
+* Mobile Data Models::
+* Screens and Navigation::
+* FFmpeg Media Handling::
+* Video Compression::
+* Local Database::
+* Mobile Synchronization::
+* Platform-Specific Code::
+@end menu
+
+@node What is Flutter?
+@section What is Flutter?
+
+Flutter is Google's framework for building cross-platform mobile
+applications.  You write code in Dart (a language similar to JavaScript or
+Java), and Flutter compiles it to native Android and iOS binaries.
+
+@strong{Key advantages}:
+@itemize
+@item
+@dfn{Single codebase}: Write once, run on Android and iOS (and web,
+desktop).
+
+@item
+@dfn{High performance}: Compiled to native code, not interpreted like
+web-based frameworks.
+
+@item
+@dfn{Beautiful UI}: Custom rendering engine ensures consistent appearance
+across platforms.
+
+@item
+@dfn{Hot reload}: See code changes instantly during development without
+restarting the app.
+
+@item
+@dfn{Rich widgets}: Extensive library of pre-built UI components.
+@end itemize
+
+@strong{Flutter concepts}:
+@itemize
+@item
+@dfn{Widgets}: Everything in Flutter is a widget---buttons, text, screens,
+layouts.  Widgets are immutable and compose to build complex UIs.
+
+@item
+@dfn{State}: Data that can change over time (user input, network responses,
+database queries).  State changes trigger UI rebuilds.
+
+@item
+@dfn{Providers}: A state management pattern where providers hold data and
+notify widgets when data changes.
+
+@item
+@dfn{Navigation}: Moving between screens (routes) in the app.
+
+@item
+@dfn{Platform channels}: Communication bridge between Dart code and
+platform-specific native code (Android Java/Kotlin, iOS Swift/Objective-C).
+@end itemize
+
+@node Mobile App Overview
+@section Mobile App Overview
+
+The ExpoScholar mobile app is a Flutter application that enables users to:
+
+@enumerate
+@item
+Create and manage exhibition booths with images and videos.
+
+@item
+Add items to booths with detailed information (price, quantity, shipping
+details).
+
+@item
+Work offline---data is stored locally and synchronized when online.
+
+@item
+Capture photos and videos using the device camera.
+
+@item
+View and edit booth and item details.
+
+@item
+Synchronize data with the Django server via REST API.
+@end enumerate
+
+@strong{Key technologies}:
+@itemize
+@item
+@strong{Provider}: State management library for sharing data across the app.
+
+@item
+@strong{SQLite (sqflite)}: Local database for offline data storage.
+
+@item
+@strong{HTTP/Dio}: Networking libraries for API communication.
+
+@item
+@strong{Camera}: Plugin for capturing photos and videos.
+
+@item
+@strong{media_kit}: VLC-based video playback library providing comprehensive
+codec support and cross-platform video playback (Android, iOS, Windows, Linux,
+macOS, Web).  Replaces the simpler @code{video_player} package with a more
+robust, professional solution that avoids ExoPlayer compatibility issues.
+
+@item
+@strong{FFmpeg (ffmpeg_kit_flutter_new)}: The backbone of all video media
+handling in ExpoScholar.  Provides comprehensive video processing capabilities
+including compression, metadata extraction (via FFprobe), and thumbnail
+generation.  Uses libx264 software encoder (GPL-licensed) for reliable
+cross-platform video processing.
+
+@item
+@strong{Connectivity Plus}: Monitors network connectivity status.
+
+@item
+@strong{Path Provider}: Access to device file system directories.
+
+@item
+@strong{Shared Preferences}: Simple key-value storage for app settings.
+@end itemize
+
+@node Mobile Directory Structure
+@section Directory Structure
+
+The mobile app code lives in the @file{mobile/} directory.  Here's the
+organization:
+
+@example
+mobile/
++-- lib/                 # Dart source code
+|   +-- main.dart        # Application entry point
+|   +-- models/          # Data models (Booth, Item, Country)
+|   +-- providers/       # State management providers
+|   +-- screens/         # UI screens (pages)
+|   +-- widgets/         # Reusable UI components
+|   +-- utils/           # Helper functions and utilities
+|   +-- theme/           # App theming (colors, fonts)
+|   +-- constants/       # Constant values
+|   `-- commands/        # Management commands
++-- android/             # Android-specific configuration
++-- ios/                 # iOS-specific configuration
++-- assets/              # Images, fonts, and other resources
++-- test/                # Test files
++-- tools/               # Development and debugging tools
++-- pubspec.yaml         # Project manifest (dependencies, assets)
+`-- README.md            # Mobile-specific documentation
+@end example
+
+@strong{What is pubspec.yaml?}  The @file{pubspec.yaml} file is Flutter's
+project manifest.  It lists dependencies (packages), assets (images,
+fonts), and metadata (app name, version).  Running @code{flutter pub get}
+downloads all dependencies listed here.
+
+@node State Management
+@section State Management
+
+ExpoScholar uses the Provider pattern for state management.  Providers are
+objects that hold application state and notify widgets when data changes.
+
+@strong{What is state management?}  State management is how an app tracks
+and updates data that can change.  For example, when a user logs in, the
+authentication state changes, and the UI needs to reflect this.  Provider
+makes it easy to share state across multiple screens without passing data
+manually.
+
+@subsection Core Providers
+
+@strong{AuthProvider} (in @file{lib/providers/auth_provider.dart}):
+@itemize
+@item
+Manages user authentication state (logged in/out, JWT tokens).
+
+@item
+Handles login, logout, and token refresh.
+
+@item
+Stores authentication tokens securely.
+
+@item
+Provides authentication status to other providers.
+@end itemize
+
+@strong{SyncProvider} (in @file{lib/providers/sync_provider.dart}):
+@itemize
+@item
+Manages data synchronization between local database and server.
+
+@item
+Monitors network connectivity.
+
+@item
+Tracks sync status (online/offline, syncing, pending items).
+
+@item
+Handles booth and item synchronization with progress tracking.
+
+@item
+Manages wake locks during sync to prevent screen lock.
+
+@item
+Automatically cancels sync on app background or screen lock.
+@end itemize
+
+@strong{BoothProvider} (in @file{lib/providers/booth_provider.dart}):
+@itemize
+@item
+Manages booth data (list of booths, current booth).
+
+@item
+Provides methods to create, update, and delete booths.
+
+@item
+Caches booth data for quick access.
+@end itemize
+
+@strong{ItemProvider} (in @file{lib/providers/item_provider.dart}):
+@itemize
+@item
+Manages item data (items within booths).
+
+@item
+Provides methods to create, update, and delete items.
+
+@item
+Handles item-to-booth relationships.
+@end itemize
+
+@strong{AppProvider} (in @file{lib/providers/app_provider.dart}):
+@itemize
+@item
+Manages app-wide settings (dark mode, theme preferences).
+
+@item
+Stores user preferences in SharedPreferences.
+
+@item
+Provides app configuration to other providers.
+@end itemize
+
+@strong{ServerConfigProvider} (in @file{lib/providers/server_config_provider.dart}):
+@itemize
+@item
+Manages server connection configuration (base URL, API endpoints).
+
+@item
+Allows users to configure server address in settings.
+
+@item
+Provides server configuration to API clients.
+@end itemize
+
+@subsection Provider Initialization
+
+Providers are initialized in @file{lib/main.dart} using Flutter's
+@code{MultiProvider} widget:
+
+@example
+MultiProvider(
+  providers: [
+    ChangeNotifierProvider(create: (_) => AppProvider()),
+    ChangeNotifierProvider(create: (_) => BoothProvider()),
+    ChangeNotifierProvider(create: (_) => ItemProvider()),
+    ChangeNotifierProvider(create: (_) => ServerConfigProvider()),
+    ChangeNotifierProvider(create: (_) => SyncProvider()),
+    ChangeNotifierProvider(create: (_) => AuthProvider()),
+  ],
+  child: MaterialApp(...),
+)
+@end example
+
+This makes all providers available to any widget in the app via
+@example
+Provider.of<ProviderType>(context)
+@end example
+or @code{Consumer<ProviderType>}.
+
+@node Mobile Data Models
+@section Data Models
+
+Data models are Dart classes that represent the structure of booth, item,
+and country data.  They mirror the Django models on the server but are
+adapted for mobile use (e.g., local IDs, file paths).
+
+@strong{Booth} (in @file{lib/models/booth.dart}):
+@itemize
+@item
+Represents an exhibition booth.
+
+@item
+Fields:
+@example
+@code{id} (server ID),
+@code{localId} (local database ID),
+@code{title}, @code{notes}, @code{address}, @code{city}, @code{state},
+@code{postalCode}, @code{country}, @code{boothNumber}, @code{hall},
+@code{eventName}, @code{eventDate}, @code{website}, @code{phone}.
+@end example
+
+@item
+Contact fields:
+@example
+@code{contactFirstName}, @code{contactLastName}, @code{contactEmail},
+@code{contactPhoneNumber}, @code{contactJobPosition},
+@code{isPrimaryContact}, @code{contactAdditionalNotes}.
+@end example
+
+@item
+Media:
+@example
+@code{imagePaths} (list of image file paths), @code{primaryImageIndex},
+@code{videoPaths} (list of video file paths), @code{primaryVideoIndex}.
+@end example
+
+@item
+Sync tracking:
+@example
+@code{isSynced} (whether synced to server),
+@code{isNew} (whether created locally),
+@code{isModified} (whether changed since last sync).
+@end example
+
+@item
+Methods:
+@example
+@code{toJson()} (convert to JSON for API),
+@code{fromJson()} (create from JSON response),
+@code{toMap()} (convert to map for database).
+@end example
+@end itemize
+
+@strong{Item} (in @file{lib/models/item.dart}):
+@itemize
+@item
+Represents a product or exhibit within a booth.
+
+@item
+Fields: @code{id} (server ID), @code{localId} (local database ID),
+@code{boothId} (parent booth ID), @code{name}, @code{description},
+@code{price}, @code{quantity}, @code{weight}, @code{containerType},
+@code{country} (shipping origin), @code{imagePaths}, @code{primaryImageIndex}.
+
+@item
+Sync tracking: Similar to Booth (@code{isSynced}, @code{isNew},
+@code{isModified}).
+
+@item
+Methods: @code{toJson()}, @code{fromJson()}, @code{toMap()}.
+@end itemize
+
+@strong{Country} (in @file{lib/models/country.dart}):
+@itemize
+@item
+Represents a country for shipping and booth location.
+
+@item
+Fields: @code{id}, @code{name}, @code{code} (ISO country code).
+
+@item
+Used in dropdown selectors throughout the app.
+@end itemize
+
+@subsection Model Serialization
+
+Models include methods to convert between Dart objects and JSON (for API
+communication) and between Dart objects and maps (for database storage):
+
+@itemize
+@item
+@code{toJson()}: Converts model to JSON string for API requests.
+
+@item
+@code{fromJson()}: Creates model instance from JSON API response.
+
+@item
+@code{toMap()}: Converts model to map for SQLite database insertion.
+
+@item
+@code{fromMap()}: Creates model instance from database row.
+@end itemize
+
+This serialization ensures data consistency between local storage, API
+communication, and in-memory objects.
+
+@node Screens and Navigation
+@section Screens and Navigation
+
+Screens are the pages users see and interact with.  ExpoScholar uses a
+bottom navigation bar for main navigation and standard Flutter navigation
+for detail screens.
+
+@subsection Main Screens
+
+@strong{HomeScreenOptimized} (in @file{lib/screens/home_screen_optimized.dart}):
+@itemize
+@item
+Main entry point with bottom navigation bar.
+
+@item
+Contains three tabs: Booth List, Capture, Settings.
+
+@item
+Shows sync status indicator in app bar.
+
+@item
+Provides manual sync trigger button.
+@end itemize
+
+@strong{BoothListScreen} (in @file{lib/screens/booth_list_screen.dart}):
+@itemize
+@item
+Displays list of all user's booths.
+
+@item
+Shows booth thumbnails, titles, and sync status.
+
+@item
+Allows creating new booths and navigating to booth details.
+
+@item
+Supports pull-to-refresh to trigger sync.
+@end itemize
+
+@strong{BoothFormScreen} (in @file{lib/screens/booth_form_screen.dart}):
+@itemize
+@item
+Form for creating new booths.
+
+@item
+Fields: title, notes, address, city, state, postal code, country, booth
+number, hall, event name, event date, website, phone.
+
+@item
+Contact information section.
+
+@item
+Image and video capture/selection.
+
+@item
+Videos are saved without compression (compression can be performed manually
+later if needed).
+
+@item
+Saves to local database immediately (works offline).
+@end itemize
+
+@strong{BoothEditScreen} (in @file{lib/screens/booth_edit_screen.dart}):
+@itemize
+@item
+Form for editing existing booths.
+
+@item
+Pre-populated with current booth data.
+
+@item
+Allows updating all booth fields.
+
+@item
+Manages image and video additions/deletions.
+
+@item
+User-confirmed video compression: When videos are captured, the app prompts
+the user to compress.  If confirmed, compression proceeds with adaptive quality
+selection (see @ref{Video Compression}).
+@end itemize
+
+@strong{BoothDetailScreen} (in @file{lib/screens/booth_detail_screen.dart}):
+@itemize
+@item
+Displays full booth information.
+
+@item
+Shows images and videos in galleries.
+
+@item
+Lists all items in the booth.
+
+@item
+Provides navigation to item creation and editing.
+@end itemize
+
+@strong{ItemFormScreen} (in @file{lib/screens/item_form_screen.dart}):
+@itemize
+@item
+Form for creating new items within a booth.
+
+@item
+Fields: name, description, price, quantity, weight, container type,
+country (shipping origin).
+
+@item
+Image capture/selection.
+
+@item
+Saves to local database immediately.
+@end itemize
+
+@strong{ItemEditScreen} (in @file{lib/screens/item_edit_screen.dart}):
+@itemize
+@item
+Form for editing existing items.
+
+@item
+Pre-populated with current item data.
+
+@item
+Allows updating all item fields and images.
+@end itemize
+
+@strong{ItemDetailScreen} (in @file{lib/screens/item_detail_screen.dart}):
+@itemize
+@item
+Displays full item information.
+
+@item
+Shows item images in gallery.
+
+@item
+Displays pricing, quantity, and shipping details.
+@end itemize
+
+@strong{CaptureScreen} (in @file{lib/screens/capture_screen.dart}):
+@itemize
+@item
+Camera interface for capturing photos and videos.
+
+@item
+Supports both camera capture and gallery selection.
+
+@item
+Provides image/video preview before saving.
+
+@item
+Used by booth and item forms for media capture.
+@end itemize
+
+@strong{SettingsScreen} (in @file{lib/screens/settings_screen.dart}):
+@itemize
+@item
+App settings and preferences.
+
+@item
+Authentication (login/logout).
+
+@item
+Server configuration (base URL).
+
+@item
+Sync controls (manual sync, clear data).
+
+@item
+Data management (export, import, cleanup).
+
+@item
+App information (version, build number).
+@end itemize
+
+@subsection Navigation
+
+Flutter uses a @dfn{route stack} for navigation.  Pushing a route shows a
+new screen; popping removes the current screen and returns to the previous
+one.
+
+Navigation methods:
+@itemize
+@item
+@code{Navigator.push()}: Navigate to a new screen.
+
+@item
+@code{Navigator.pop()}: Return to previous screen.
+
+@item
+@code{Navigator.pushReplacement()}: Replace current screen (used for
+login/logout flows).
+@end itemize
+
+Example from BoothListScreen:
+@example
+Navigator.push(
+  context,
+  MaterialPageRoute(
+    builder: (context) => BoothFormScreen(),
+  ),
+);
+@end example
+
+@node FFmpeg Media Handling
+@section FFmpeg Media Handling
+
+FFmpeg (via the @code{ffmpeg_kit_flutter_new} package) is the backbone of all
+video media operations in ExpoScholar.  It provides comprehensive video
+processing capabilities that enable the app to handle video files efficiently
+on mobile devices.
+
+@strong{Why FFmpeg?}  FFmpeg is a powerful, industry-standard multimedia
+framework that provides:
+@itemize
+@item
+Professional-grade video encoding and decoding
+@item
+Extensive codec support (H.264, H.265/HEVC, and many others)
+@item
+Cross-platform compatibility (Android, iOS, and more)
+@item
+Reliable software encoding (libx264) that works consistently across devices
+@item
+Comprehensive media analysis tools (FFprobe)
+@end itemize
+
+@subsection FFmpeg Components Used
+
+The app uses three main FFmpeg components:
+
+@strong{1. FFmpeg (Video Processing)}:
+@itemize
+@item
+Used for video compression and encoding
+@item
+Implemented in @code{VideoCompressionHelper} class
+@item
+Location: @file{lib/utils/video_compression_helper.dart}
+@end itemize
+
+@strong{2. FFprobe (Media Analysis)}:
+@itemize
+@item
+Used for extracting video metadata (duration, resolution, bitrate, codec)
+@item
+Used for detecting video rotation from metadata
+@item
+Used for validating compressed video output
+@item
+Implemented in @code{VideoInfoHelper} class
+@item
+Location: @file{lib/utils/video_info_helper.dart}
+@end itemize
+
+@strong{3. FFmpeg (Thumbnail Generation)}:
+@itemize
+@item
+Used for extracting frames from videos to create thumbnails
+@item
+Implemented in @code{VideoThumbnailHelper} class
+@item
+Location: @file{lib/utils/video_thumbnail_helper.dart}
+@end itemize
+
+@subsection Video Compression
+
+See @ref{Video Compression} for detailed information about video compression
+using FFmpeg.
+
+@subsection Video Information Extraction
+
+The @code{VideoInfoHelper} class uses FFprobe to extract comprehensive
+metadata from video files:
+
+@strong{Information Extracted}:
+@itemize
+@item
+@strong{File size}: Total file size in bytes
+@item
+@strong{Duration}: Video duration in milliseconds
+@item
+@strong{Resolution}: Video dimensions (e.g., "1920x1080")
+@item
+@strong{Bitrate}: Video bitrate (e.g., "4000k" or "4M")
+@item
+@strong{Codec}: Video codec name (e.g., "h264")
+@end itemize
+
+@strong{Usage}:
+@itemize
+@item
+Used in @code{BoothEditScreen} to display video information to users
+@item
+Used to show file size and duration before compression
+@item
+Used to validate video files and detect rotation metadata
+@end itemize
+
+@strong{Example}:
+@example
+final videoInfo = await VideoInfoHelper.getVideoInfo(videoPath);
+if (videoInfo != null) @{
+  print('Duration: $@{videoInfo.formattedDuration@}');
+  print('Size: $@{videoInfo.formattedSize@}');
+  print('Resolution: $@{videoInfo.resolution@}');
+  print('Bitrate: $@{videoInfo.formattedBitrate@}');
+@}
+@end example
+
+@subsection Video Thumbnail Generation
+
+The @code{VideoThumbnailHelper} class uses FFmpeg to extract frames from videos
+and generate thumbnail images:
+
+@strong{Features}:
+@itemize
+@item
+Extracts a frame at a specific time (default: 1 second)
+@item
+Scales thumbnails to desired dimensions (default: 320x240)
+@item
+Maintains aspect ratio with padding
+@item
+High-quality JPEG output (quality level 2)
+@end itemize
+
+@strong{Usage}:
+@itemize
+@item
+Used in @code{BoothDetailScreen} to display video thumbnails in galleries
+@item
+Used in @code{BoothEditScreen} to show video previews
+@item
+Generated on-demand when videos are displayed
+@end itemize
+
+@strong{Example}:
+@example
+final thumbnailPath = await VideoThumbnailHelper.generateThumbnail(
+  videoPath,
+  timeSeconds: 1,
+  width: 320,
+  height: 240,
+);
+@end example
+
+@subsection FFmpeg Configuration
+
+@strong{Encoder Selection}:
+@itemize
+@item
+@strong{Default}: libx264 software encoder (GPL-licensed, reliable).  The
+@code{compressVideo()} method defaults to @code{skipHardwareEncoder: true},
+which bypasses hardware encoding and uses software encoding directly.
+
+@item
+@strong{Hardware encoder}: Available but disabled by default.  The hardware
+encoder (h264_mediacodec) can be enabled by setting
+@code{skipHardwareEncoder: false}, but it is known to produce videos that
+sometimes don't play correctly in some video players (e.g., ExoPlayer).
+
+@item
+@strong{Automatic fallback}: When hardware encoder is attempted, the system
+automatically validates the output and falls back to software encoder if:
+@itemize
+@item
+Hardware encoding execution fails
+@item
+Output file is suspiciously small (likely audio-only)
+@item
+Output file lacks a valid video stream with proper dimensions
+@end itemize
+
+@item
+@strong{Current usage}: The compression dialog (@code{VideoCompressionDialog})
+explicitly tries hardware encoder first (@code{skipHardwareEncoder: false}),
+while automatic compression from @code{BoothProvider} uses software encoder
+only (default behavior).
+
+@item
+@strong{Rationale}: Software encoder ensures maximum compatibility across
+devices and video players, which is why it's the default for automatic
+compression.
+@end itemize
+
+@strong{Video Format}:
+@itemize
+@item
+@strong{Container}: MP4 (maximum compatibility)
+@item
+@strong{Video codec}: H.264 (baseline profile, level 3.1)
+@item
+@strong{Audio codec}: AAC (48kHz, stereo)
+@item
+@strong{Pixel format}: yuv420p (standard, widely supported)
+@end itemize
+
+@strong{Error Handling}:
+@itemize
+@item
+Automatic fallback from hardware to software encoder if hardware fails or
+produces invalid output
+@item
+Strict output validation: checks file size, video stream existence, and
+dimensions to detect corrupted or audio-only outputs
+@item
+Comprehensive logging for debugging compression issues
+@item
+Graceful degradation: original video used if compression fails completely
+@end itemize
+
+@strong{Testing Hardware Encoder}:
+
+To test or use the hardware encoder, call @code{compressVideo()} with
+@code{skipHardwareEncoder: false}:
+
+@example
+final compressedPath = await VideoCompressionHelper.compressVideo(
+  videoPath,
+  quality: VideoQuality.medium,
+  skipHardwareEncoder: false, // Try hardware encoder first
+);
+@end example
+
+If hardware encoding fails or produces invalid output, the system will
+automatically fall back to software encoding.  Check the logs to see which
+encoder was used.
+
+@node Video Compression
+@section Video Compression
+
+Video compression is one of the core FFmpeg-based media operations in
+ExpoScholar (see @ref{FFmpeg Media Handling} for an overview of all FFmpeg
+usage).  The app includes comprehensive client-side video compression to reduce
+file sizes before upload, significantly improving sync performance and reducing
+storage requirements.
+
+@strong{Why compress videos?}  Mobile cameras capture videos at very high
+quality (often 4K/1080p at ~37 Mbps bitrate), resulting in extremely large
+files (~140MB for 30 seconds).  This causes slow uploads, high data usage,
+storage issues, and increased sync failures on unstable connections.
+
+@subsection Compression Implementation
+
+Video compression is implemented using @strong{FFmpeg} (via the
+@code{ffmpeg_kit_flutter_new} package) in the @code{VideoCompressionHelper}
+class (in @file{lib/utils/video_compression_helper.dart}).  This is part of
+the comprehensive FFmpeg-based media handling system that also includes video
+information extraction and thumbnail generation.
+
+@strong{Compression Strategy}:
+@itemize
+@item
+@strong{Encoder}: Uses libx264 software encoder (GPL, reliable) for maximum
+compatibility.  Hardware encoder support exists but is disabled by default
+due to compatibility issues.
+
+@item
+@strong{Format}: MP4 container with H.264 video codec and AAC audio codec for
+maximum compatibility across platforms.
+
+@item
+@strong{Resolution}: Scales all videos to 720p (1280x720) while maintaining
+aspect ratio, suitable for exhibition booth videos.
+
+@item
+@strong{Bitrate reduction}: Reduces bitrate from ~37 Mbps to 1.5-8 Mbps
+(depending on quality preset), achieving 80-90% file size reduction.
+
+@item
+@strong{Expected results}: Compresses 30-second videos from ~140MB to 5-15MB
+depending on quality preset.
+@end itemize
+
+@subsection Quality Presets
+
+The compression system provides four quality presets:
+
+@strong{High} (@code{VideoQuality.high}):
+@itemize
+@item
+Target: Short videos (< 1 minute)
+@item
+Bitrate: 8 Mbps
+@item
+Result: ~15MB for 30 seconds
+@item
+Audio: 192 kbps
+@end itemize
+
+@strong{Medium} (@code{VideoQuality.medium}) - @strong{Recommended}:
+@itemize
+@item
+Target: Most use cases
+@item
+Bitrate: 3 Mbps
+@item
+Result: ~10-12MB for 30 seconds
+@item
+Audio: 96 kbps
+@end itemize
+
+@strong{Balanced} (@code{VideoQuality.balanced}):
+@itemize
+@item
+Target: Longer videos (> 2 minutes)
+@item
+Bitrate: 2 Mbps
+@item
+Result: ~7-8MB for 30 seconds
+@item
+Audio: 64 kbps
+@end itemize
+
+@strong{Space Saver} (@code{VideoQuality.spaceSaver}):
+@itemize
+@item
+Target: Very long videos (> 5 minutes)
+@item
+Bitrate: 1.5 Mbps
+@item
+Result: ~5-6MB for 30 seconds
+@item
+Audio: 64 kbps
+@end itemize
+
+@subsection Adaptive Compression
+
+The system includes @code{compressVideoAdaptive()} which automatically selects
+the appropriate quality preset based on video duration:
+@itemize
+@item
+Short videos (< 1 min): High quality
+@item
+Medium videos (1-2 min): Medium quality
+@item
+Long videos (2-5 min): Balanced quality
+@item
+Very long videos (> 5 min): Space Saver quality
+@end itemize
+
+@subsection Integration
+
+Video compression is integrated into the booth creation and editing workflows:
+@itemize
+@item
+@strong{User-confirmed compression}: When videos are captured in
+@code{BoothEditScreen}, the app prompts the user with a dialog asking if they
+want to compress the video.  If the user confirms, compression proceeds using
+adaptive quality selection with a progress dialog showing compression status.
+Videos in @code{BoothFormScreen} are saved without compression (compression can
+be performed manually later if needed).
+
+@item
+@strong{Progress tracking}: The @code{VideoCompressionDialog} widget provides
+real-time progress updates during compression.
+
+@item
+@strong{Error handling}: If compression fails, the original video is used as a
+fallback, ensuring the user experience is not disrupted.
+@end itemize
+
+@subsection Technical Details
+
+@strong{Video Processing}:
+@itemize
+@item
+Rotation detection and correction from video metadata
+@item
+Aspect ratio preservation during scaling
+@item
+GOP size: 30 frames (keyframe every 30 frames)
+@item
+H.264 profile: Baseline (maximum compatibility)
+@item
+H.264 level: 3.1
+@item
+Pixel format: yuv420p (standard)
+@item
+Fast start flag: Enabled (optimized for streaming/web playback)
+@end itemize
+
+@strong{Validation}:
+@itemize
+@item
+Output file size validation (prevents corrupted outputs)
+@item
+Video stream validation (ensures playable output)
+@item
+Automatic fallback to software encoder if hardware encoder fails
+@end itemize
+
+@node Local Database
+@section Local Database
+
+The app uses SQLite (via the @code{sqflite} package) to store data locally,
+enabling offline functionality.
+
+@strong{What is SQLite?}  SQLite is a lightweight, file-based database
+engine.  It stores data in a single file on the device, making it ideal for
+mobile apps that need local storage without a server connection.
+
+@subsection DatabaseHelper
+
+The @code{DatabaseHelper} class (in @file{lib/utils/database_helper.dart})
+manages the SQLite database:
+
+@itemize
+@item
+@strong{Singleton pattern}: Only one database instance exists throughout
+the app.
+
+@item
+@strong{Initialization}: Creates database file and tables on first access.
+
+@item
+@strong{Table creation}: Defines schema for booths, items, and related
+tables.
+
+@item
+@strong{CRUD operations}: Methods to create, read, update, and delete
+records.
+
+@item
+@strong{Migration support}: Handles schema changes when app updates.
+@end itemize
+
+@subsection Database Schema
+
+@strong{booths table}:
+@itemize
+@item
+Columns: @code{local_id} (primary key), @code{server_id}, @code{title},
+@code{notes}, @code{address}, @code{city}, @code{state}, @code{postal_code},
+@code{country}, @code{booth_number}, @code{hall}, @code{event_name},
+@code{event_date}, @code{website}, @code{phone}, contact fields, sync
+status fields, timestamps.
+
+@item
+Indexes on @code{server_id} and @code{local_id} for fast lookups.
+@end itemize
+
+@strong{items table}:
+@itemize
+@item
+Columns: @code{local_id} (primary key), @code{server_id}, @code{booth_id}
+(foreign key to booths), @code{name}, @code{description}, @code{price},
+@code{quantity}, @code{weight}, @code{container_type}, @code{country}, sync
+status fields, timestamps.
+
+@item
+Indexes on @code{booth_id}, @code{server_id}, and @code{local_id}.
+@end itemize
+
+@strong{booth_images and item_images tables}:
+@itemize
+@item
+Store metadata about images (file paths, primary flag, timestamps).
+
+@item
+Linked to booths/items via foreign keys.
+@end itemize
+
+@strong{booth_videos table}:
+@itemize
+@item
+Stores metadata about booth videos (file paths, primary flag, timestamps).
+@end itemize
+
+@subsection Offline-First Design
+
+The app is designed for offline-first operation:
+
+@itemize
+@item
+@strong{Immediate local storage}: All data is saved to SQLite immediately,
+even without network.
+
+@item
+@strong{Sync flags}: Each record tracks @code{isSynced}, @code{isNew},
+@code{isModified} to determine what needs syncing.
+
+@item
+@strong{No conflict resolution}: Since mobile is the source of truth, there is
+no conflict resolution logic.  Local data always overwrites server data during
+sync operations.
+
+@item
+@strong{Queue management}: SyncProvider maintains queues of booths and items
+pending sync.
+
+@item
+@strong{Manual sync}: Sync operations must be manually triggered by the user.
+The app does not automatically sync when network becomes available, giving users
+control over when data synchronization occurs.
+@end itemize
+
+@node Mobile Synchronization
+@section Synchronization
+
+Synchronization is the process of keeping local and server data in sync.
+The @code{SyncProvider} handles synchronization, but all sync operations must
+be manually triggered by the user---there is no automatic background syncing.
+
+@subsection Sync Process
+
+@strong{1. Connectivity Monitoring}:
+@itemize
+@item
+SyncProvider monitors network connectivity using @code{connectivity_plus}.
+
+@item
+Updates @code{_isOnline} status when network state changes.
+
+@item
+Updates sync status display when network becomes available (e.g., shows
+pending counts), but does @strong{not} automatically trigger sync.  Sync must
+be manually initiated by the user.
+@end itemize
+
+@strong{2. Authentication}:
+@itemize
+@item
+SyncProvider obtains JWT token from AuthProvider.
+
+@item
+Includes token in all API requests via @code{Authorization: Bearer <token>}
+header.
+
+@item
+Refreshes token on 401 (Unauthorized) errors: When a sync request receives a
+401 response, the provider attempts to refresh the token once and retries the
+request.  Token refresh is not automatic---it only occurs when authentication
+fails during sync.
+@end itemize
+
+@strong{3. Booth Synchronization}:
+@itemize
+@item
+@strong{One-way sync (mobile to server)}: ExpoScholar uses a one-sided
+synchronization model where the mobile app is the source of truth.  The app
+only uploads local data to the server; it does not download or merge server
+data.
+
+@item
+@strong{Identifies local booths needing sync}: Queries the local database using
+@example
+@code{getBoothsNeedingSync()}
+@end example
+which identifies booths that need sync based on:
+@itemize
+@item
+Booths that have never been synced (@code{isSynced = false})
+@item
+Booths that were modified after their last sync (@code{lastModified} is after
+@code{lastSyncAt})
+@item
+Booths with unsynced media tracked via @code{newImagePaths} and
+@code{newVideoPaths} fields
+@end itemize
+
+@item
+@strong{Creates new booths}: For booths without a @code{serverId}, sends a
+@code{POST} request to create a new booth entry on the server, including all
+booth data, images, and videos.
+
+@item
+@strong{Updates existing booths}: For booths with a @code{serverId}, sends a
+@code{PUT} request to update the server entry with local changes, including
+only new images/videos (not previously synced media).
+
+@item
+@strong{Media upload}: Handles image and video uploads using
+@code{multipart/form-data}, tracking upload progress for large files.
+
+@item
+@strong{Server ID tracking}: After successful upload, saves the server-assigned
+ID to the local database, linking the local booth with its server
+representation.
+
+@item
+@strong{No server-to-mobile sync}: The app does not fetch, compare, or download
+booths from the server.  Mobile data always overwrites server data during sync.
+@end itemize
+
+@strong{4. Item Synchronization}:
+@itemize
+@item
+@strong{One-way sync (mobile to server)}: Items follow the same one-sided sync
+model as booths---mobile is the source of truth.
+
+@item
+@strong{Dual sync paths}: Items are synchronized in two ways:
+@itemize
+@item
+@strong{Per-booth sync}: During booth sync, items for each booth are synced
+immediately after the booth is successfully uploaded (via
+@code{_syncItemsForBooth()}).  This ensures items are linked to their parent
+booth on the server.
+@item
+@strong{Separate item sync}: After all booths are synced, a separate item sync
+operation runs (via @code{_syncItems()}) to sync any items that still need
+synchronization across all booths.  This handles items that may have been
+missed or modified independently.
+@end itemize
+
+@item
+@strong{Identifies items needing sync}: Uses @code{getItemsNeedingSync()} which
+identifies items based on @code{isSynced} flag and @code{lastModified} vs
+@code{lastSyncAt} comparison (same logic as booths).
+
+@item
+@strong{Creates new items}: For items without a @code{serverId}, sends a
+@code{POST} request to create the item under its parent booth on the server.
+
+@item
+@strong{Updates existing items}: For items with a @code{serverId}, sends a
+@code{PUT} request to update the server entry with local changes, including
+only new images (via @code{newImagePaths}).
+
+@item
+@strong{Media upload}: Handles item image uploads using @code{multipart/form-data}.
+
+@item
+@strong{No server-to-mobile sync}: Items are never downloaded from the server;
+local item data always overwrites server data.
+@end itemize
+
+@strong{5. Progress Tracking}:
+@itemize
+@item
+@strong{Booth/item counts}: Tracks total booths and items to sync, and completed
+counts for each.
+
+@item
+@strong{Byte-level progress}: Calculates total size of all files to upload and
+tracks bytes uploaded in real-time.  Progress is calculated as bytes uploaded
+divided by total bytes, providing accurate progress for large file uploads.
+
+@item
+@strong{File-level progress}: Tracks the current file being uploaded
+(@code{currentFileName}), its size (@code{currentFileSize}), and bytes
+uploaded (@code{currentFileUploaded}).
+
+@item
+@strong{Time tracking}: Tracks elapsed time using a stopwatch
+(@code{elapsedTime}) and calculates estimated time remaining
+(@code{estimatedTimeRemaining}) based on current transfer speed.
+
+@item
+@strong{Transfer speed}: Calculates and displays current transfer speed in
+Mbps (@code{transferSpeed}).
+
+@item
+@strong{Progress calculation}: Uses byte-based progress when total size is
+known, falls back to booth/item-based progress otherwise.  Booths account for
+90% of progress, items for 10%.
+
+@item
+@strong{UI updates}: All progress metrics are exposed via Provider and update
+the UI in real-time through sync dialogs.
+@end itemize
+
+@subsection Sync Status
+
+SyncProvider exposes several status indicators:
+
+@itemize
+@item
+@code{isOnline}: Whether device has network connectivity.
+
+@item
+@code{isSyncing}: Whether a sync operation is currently in progress.
+
+@item
+@code{syncStatus}: Human-readable status string with possible values:
+@itemize
+@item
+"Offline" - No network connectivity
+@item
+"Not signed in" - User not authenticated
+@item
+"Synced" - All data synced (no pending items)
+@item
+"Synced on X" - Last sync time (e.g., "Synced on 5m ago", "Synced on 2h ago")
+@item
+"X pending" - Number of booths/items waiting to sync
+@item
+"Syncing..." - Sync operation in progress
+@item
+"Syncing items... (X/Y)" - Syncing items with progress
+@item
+"Paused" - Sync paused by user
+@item
+"Cancelled" - Sync cancelled
+@item
+"Cancelled - screen locked" - Sync cancelled due to screen lock
+@item
+"Cancelled - app hidden" - Sync cancelled due to app backgrounding
+@item
+Error messages - Various error states
+@end itemize
+
+@item
+@code{pendingBooths}: Number of booths waiting to sync.
+
+@item
+@code{pendingItems}: Number of items waiting to sync.
+
+@item
+@code{lastSyncTime}: Timestamp of last successful sync.
+
+@item
+@code{error}: Error message if sync fails.
+
+@item
+@code{isPaused}: Whether sync is currently paused.
+
+@item
+@code{elapsedTime}: Formatted elapsed time string (e.g., "2:35").
+
+@item
+@code{estimatedTimeRemaining}: Estimated time to completion (e.g., "~5m 30s").
+
+@item
+@code{transferSpeed}: Current transfer speed in Mbps (e.g., "2.45 Mbps").
+
+@item
+@code{progressValue}: Overall progress from 0.0 to 1.0.
+
+@item
+@code{currentFileName}: Name of the file currently being uploaded.
+
+@item
+@code{currentFileSize}: Size of the current file in bytes.
+
+@item
+@code{currentFileUploaded}: Bytes uploaded for the current file.
+@end itemize
+
+@subsection Manual Sync
+
+Users can trigger manual sync from:
+
+@itemize
+@item
+Settings screen: "Sync Now" button.
+
+@item
+Home screen: Sync status indicator (tap to sync).
+
+@item
+Booth list: Pull-to-refresh gesture.
+@end itemize
+
+Manual sync is the only way to trigger synchronization---all sync operations
+are user-initiated.
+
+@subsection Sync Lifecycle Management
+
+SyncProvider handles app lifecycle events:
+
+@itemize
+@item
+@strong{Screen lock}: Automatically cancels sync when screen locks to
+prevent battery drain.
+
+@item
+@strong{App background}: Automatically cancels sync (not pauses) when app goes
+to background or screen locks.  This prevents battery drain and ensures sync
+only runs when the app is in the foreground with screen on.
+
+@item
+@strong{Wake lock}: Prevents screen from locking during active sync to
+ensure progress visibility.
+
+@item
+@strong{Pause/Resume}: Users can pause sync operations manually (via
+@code{pauseSync()}), which stops network traffic immediately.  Sync can be
+resumed (via @code{resumeSync()}) to continue from where it paused.  Note:
+Pausing cancels the current network request, so resumed sync may need to
+retry the current booth/item.
+
+@item
+@strong{Manual cancellation}: Users can cancel sync operations manually (via
+@code{cancelSync()}), which aborts all network traffic and releases the wake
+lock.  Cancelled syncs cannot be resumed and must be restarted from the
+beginning.
+@end itemize
+
+@node Platform-Specific Code
+@section Platform-Specific Code
+
+While Flutter provides cross-platform code, some features require
+platform-specific implementations.
+
+@subsection Android Configuration
+
+Android-specific code lives in @file{android/}:
+
+@itemize
+@item
+@file{app/build.gradle.kts}: Build configuration (Kotlin DSL), dependencies,
+signing keys.
+
+@item
+@file{app/src/main/AndroidManifest.xml}: App permissions (camera, internet,
+storage), activities, metadata.
+
+@item
+@file{app/src/main/kotlin/}: Kotlin source code (MainActivity.kt).
+
+@item
+@file{key.properties}: Signing key configuration (must not be tracked
+in Git as it is signing material for package releae; see
+@file{key.properties.example}).
+@end itemize
+
+@strong{Key Android settings}:
+@itemize
+@item
+@code{minSdkVersion}: 21 (Android 5.0 Lollipop).
+
+@item
+@code{targetSdkVersion}: 36 (Android 14).
+
+@item
+@code{compileSdkVersion}: 36.
+
+@item
+Permissions:
+@example
+INTERNET,
+CAMERA,
+READ_EXTERNAL_STORAGE,
+WRITE_EXTERNAL_STORAGE.
+@end example
+@end itemize
+
+@subsection iOS Configuration
+
+iOS-specific code lives in @file{ios/}:
+
+@itemize
+@item
+@file{Runner/Info.plist}: App configuration, permissions, metadata.
+
+@item
+@file{Runner/AppDelegate.swift}: Swift entry point, app lifecycle handlers.
+
+@item
+@file{Runner.xcodeproj/}: Xcode project files.
+
+@item
+@file{Runner.xcworkspace/}: Xcode workspace.
+@end itemize
+
+@strong{Key iOS settings}:
+@itemize
+@item
+@code{MinimumOSVersion}: iOS 12.0.
+
+@item
+Info.plist keys: @code{NSCameraUsageDescription}, @code{NSPhotoLibraryUsageDescription}
+(required for camera/gallery access).
+@end itemize
+
+@subsection Platform Channels
+
+Platform channels allow Dart code to call native code:
+
+@itemize
+@item
+Used for features not available in Flutter plugins.
+
+@item
+Example: Custom camera controls, native file system access.
+
+@item
+ExpoScholar primarily uses existing Flutter plugins, minimizing need for
+platform channels.
+@end itemize
+
+@subsection Build Configuration
+
+Build configuration is managed through:
+
+@itemize
+@item
+@file{pubspec.yaml}: Flutter dependencies and assets.
+
+@item
+@file{android/app/build.gradle.kts}: Android build settings.
+
+@item
+@file{ios/Runner.xcodeproj/}: iOS build settings.
+
+@item
+Command-line flags: @code{--release}, @code{--obfuscate}, @code{--split-debug-info}.
+@end itemize
+
+See @ref{Build Targets} in the Makefile chapter for build command details.

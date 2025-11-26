@@ -1,0 +1,977 @@
+@node Server
+@chapter Server Architecture (Django)
+
+This chapter explains the Django web server that powers ExpoScholar.  The
+server provides a REST API for the mobile app, an administrative interface
+for managing data, and a public website.  We assume no prior knowledge of
+Django; all concepts are explained as they appear.
+
+@menu
+* What is Django?::
+* Server Overview::
+* Server Directory Structure::
+* Server Core Applications::
+* Server Data Models::
+* Server REST API::
+* Server Configuration::
+* Server Management Commands::
+* Server Security Features::
+@end menu
+
+@node What is Django?
+@section What is Django?
+
+Django is a Python web framework that simplifies building web applications.
+A @dfn{framework} is a collection of tools and conventions that handle
+common tasks so you can focus on your application's unique features.
+
+@strong{What Django provides}:
+@itemize
+@item
+@dfn{Models}: Python classes that represent database tables.  Django
+automatically creates SQL tables from your model definitions.
+
+@item
+@dfn{Views}: Functions or classes that handle HTTP requests and return
+responses (HTML pages, JSON data, etc.).
+
+@item
+@dfn{URL routing}: Maps web addresses (like @code{/api/booths/}) to view
+functions.
+
+@item
+@dfn{Template engine}: Generates HTML from templates with placeholders for
+dynamic data.
+
+@item
+@dfn{Admin interface}: An automatic web-based administration panel for
+managing data.
+
+@item
+@dfn{Authentication}: User login, password management, and permission
+systems.
+
+@item
+@dfn{Database migrations}: Scripts that modify database structure as your
+models evolve.
+@end itemize
+
+Django follows the @dfn{MVC (Model-View-Controller)} pattern, which Django
+calls @dfn{MTV (Model-Template-View)}.  Models define data structure,
+Templates define presentation, and Views handle the logic connecting them.
+
+@node Server Overview
+@section Server Overview
+
+The ExpoScholar server is a Django 5.2 application written in Python 3.11+.
+It serves three main purposes:
+
+@enumerate
+@item
+@strong{REST API}: Provides JSON endpoints for the Flutter mobile app to
+create, read, update, and delete booths, items, and other data.
+
+@item
+@strong{Administrative Interface}: Web-based tools for managing users,
+subscriptions, booths, and items through Django's admin panel and custom
+dashboards.
+
+@item
+@strong{Public Website}: Marketing pages, contact forms, and public-facing
+content.
+@end enumerate
+
+@strong{Key technologies}:
+@itemize
+@item
+@strong{Django REST Framework}: Extends Django to build REST APIs with
+automatic serialization, authentication, and documentation.
+
+@item
+@strong{JWT Authentication}: JSON Web Tokens for secure API authentication
+without storing session state on the server.
+
+@item
+@strong{Stripe and PayPal}: Payment processing integrations for subscription
+billing.
+
+@item
+@strong{SQLite}: Default database for development (lightweight, file-based).
+
+@item
+@strong{PostgreSQL}: Production database (robust, scalable, with advanced
+features).
+
+@item
+@strong{Redis}: Optional caching and session storage for production
+performance.
+@end itemize
+
+@node Server Directory Structure
+@section Server Directory Structure
+
+The server code lives in the @file{server/} directory.  Here's the
+organization:
+
+@example
+server/
++-- apps/              # Django applications (modular components)
+|   +-- accounts/      # User management, subscriptions, payments
+|   +-- exposcholar/   # Core business logic (booths, items, orders)
+|   `-- website/       # Public marketing pages
++-- config/            # Django project configuration
+|   `-- settings/      # Environment-specific settings
++-- templates/         # HTML templates
++-- static/            # Static files (CSS, JavaScript, images)
++-- media/             # User-uploaded files (not in Git)
++-- requirements/      # Python dependency lists
++-- manage.py          # Django command-line utility
+`-- README.md          # Server-specific documentation
+@end example
+
+@strong{What is a Django application?}  A Django application (or "app") is
+a self-contained module that handles a specific feature.  Apps can be
+reused across projects.  ExpoScholar uses three apps: @code{accounts} for
+user management, @code{exposcholar} for the core business logic, and
+@code{website} for public pages.
+
+@node Server Core Applications
+@section Core Applications
+
+ExpoScholar consists of three Django applications, each handling a distinct
+domain.
+
+@subsection accounts Application
+
+The @code{accounts} app manages users, authentication, subscriptions, and
+payments.
+
+@strong{Key features}:
+@itemize
+@item
+@strong{Custom User Model}: Email-based authentication (no usernames).
+Defined in @file{apps/accounts/models.py} as @code{CustomUser}.
+
+@item
+@strong{Subscription Management}: Plans, quotas, renewals, and expiration
+tracking.  Models: @code{SubscriptionPlan} and @code{Subscription}.
+
+@item
+@strong{Payment Processing}: Unified interface for Stripe and PayPal
+payments, refunds, and webhooks.  See @file{apps/accounts/payment_services.py}.
+
+@item
+@strong{Fraud Detection}: Analyzes payment patterns and user behavior to
+identify suspicious activity.  See @file{apps/accounts/fraud_detection.py}.
+
+@item
+@strong{Rate Limiting}: Prevents abuse by limiting API requests per user.
+See @file{apps/accounts/rate_limiting.py}.
+
+@item
+@strong{Audit Logging}: Records important actions (logins, payments, admin
+changes) for security and compliance.  See
+@file{apps/accounts/audit_logging.py}.
+
+@item
+@strong{Input Sanitization}: Middleware that cleans user input to prevent
+injection attacks.  See @file{apps/accounts/sanitization_middleware.py}.
+
+@item
+@strong{Session Management}: Custom session backend that isolates
+privileged admin sessions from regular user sessions.  See
+@file{apps/accounts/custom_session_backend.py}.
+@end itemize
+
+@strong{Management commands} (in @file{apps/accounts/management/commands/}):
+@itemize
+@item
+@code{setup_subscription_plans}: Creates default subscription plans in the
+database.
+
+@item
+@code{process_subscription_renewals}: Processes automatic subscription
+renewals.
+
+@item
+@code{expired_subscriptions}: Marks expired subscriptions and notifies
+users.
+
+@item
+@code{cleanup_sessions}: Removes old session data.
+
+@item
+@code{sanitize_data}: Cleans existing data to remove potentially malicious
+content.
+@end itemize
+
+@subsection exposcholar Application
+
+The @code{exposcholar} app contains the core business logic: booths, items,
+orders, categories, and the marketplace.
+
+@strong{Key features}:
+@itemize
+@item
+@strong{Booth Management}: Users create booths (exhibition spaces) with
+images, videos, and descriptions.  Model: @code{Booth}.
+
+@item
+@strong{Item Management}: Items belong to booths and represent products or
+exhibits.  Items have images, prices, quantities, and shipping information.
+Model: @code{Item}.
+
+@item
+@strong{Order System}: Users can create orders, add items, and finalize
+purchases.  Model: @code{Order}.
+
+@item
+@strong{Categories}: Organize booths and items into categories.  Model:
+@code{Category}.
+
+@item
+@strong{Countries}: Shipping destination management.  Supports both
+system-provided countries and user-created custom countries.  Model:
+@code{Country}.
+
+@item
+@strong{Container Types}: Shipping container classifications (e.g., "20ft
+Standard", "40ft High Cube").  Model: @code{ContainerType}.
+
+@item
+@strong{Marketplace}: Public-facing search and browsing interface for
+discovering items.
+
+@item
+@strong{REST API}: Complete API surface for mobile app synchronization.
+See @ref{Server REST API,,REST API}.
+@end itemize
+
+@strong{Management commands} (in @file{apps/exposcholar/management/commands/}):
+@itemize
+@item
+@code{populate_countries}: Loads a default set of countries into the
+database.
+
+@item
+@code{update_countries}: Updates existing country records with flags and
+status information.
+
+@item
+@code{populate_container_types}: Creates default shipping container types.
+@end itemize
+
+@subsection website Application
+
+The @code{website} app provides public-facing pages and marketing content.
+
+@strong{Key features}:
+@itemize
+@item
+@strong{Home Page}: Landing page with project overview and features.
+
+@item
+@strong{About Page}: Information about ExpoScholar's mission and goals.
+
+@item
+@strong{Contact Form}: Allows visitors to send messages.
+
+@item
+@strong{Privacy Policy and Terms}: Legal pages.
+
+@item
+@strong{Static Assets}: CSS, JavaScript, and images for the public site.
+@end itemize
+
+This app is intentionally minimal---most functionality lives in @code{accounts}
+and @code{exposcholar}.
+
+@node Server Data Models
+@section Data Models
+
+Django models are Python classes that define database tables.  Each model
+class becomes a table, and each attribute becomes a column.  This section
+describes the key models and their relationships.
+
+@subsection User and Subscription Models
+
+@strong{CustomUser} (in @file{apps/accounts/models.py}):
+@itemize
+@item
+Extends Django's @code{AbstractUser} to use email instead of username for
+authentication.
+
+@item
+Fields: @code{email} (unique identifier), @code{password}, @code{is_active},
+@code{is_staff}, @code{is_superuser}, @code{date_joined}, @code{profile_picture}.
+
+@item
+Related: One @code{Subscription} per user (one-to-one relationship).
+@end itemize
+
+@strong{SubscriptionPlan} (in @file{apps/accounts/models.py}):
+@itemize
+@item
+Defines available subscription tiers: "Free", "Plus", "Pro", and "Unlimited".
+
+@item
+Fields: @code{name}, @code{description}, @code{price_monthly}, @code{price_yearly},
+@code{max_booths}, @code{max_items}, @code{is_active}.
+
+@item
+Quotas: Each plan specifies maximum booths and items a user can create.
+@end itemize
+
+@strong{Subscription} (in @file{apps/accounts/models.py}):
+@itemize
+@item
+Tracks a user's active subscription to a plan.
+
+@item
+Fields: @code{user} (foreign key to CustomUser), @code{plan} (foreign key to
+SubscriptionPlan), @code{status} (active, cancelled, expired, trial, pending),
+@code{payment_frequency} (monthly or yearly), @code{start_date}, @code{end_date},
+@code{auto_renew}.
+
+@item
+Methods: @code{is_active()} checks if subscription is currently valid,
+@code{can_create_booth()} and @code{can_create_item()} enforce quota limits.
+@end itemize
+
+@subsection ExpoScholar Core Models
+
+@strong{Booth} (in @file{apps/exposcholar/models.py}):
+@itemize
+@item
+Represents an exhibition space created by a user.
+
+@item
+Fields: @code{user} (foreign key to CustomUser), @code{name}, @code{description},
+@code{category} (foreign key to Category), @code{country} (foreign key to Country),
+@code{created_at}, @code{updated_at}.
+
+@item
+Related: Many @code{Item} objects (one-to-many), many @code{BoothImage} and
+@code{BoothVideo} objects.
+
+@item
+Quota enforcement: Users cannot create more booths than their subscription
+plan allows.
+@end itemize
+
+@strong{Item} (in @file{apps/exposcholar/models.py}):
+@itemize
+@item
+Represents a product or exhibit within a booth.
+
+@item
+Fields: @code{booth} (foreign key to Booth), @code{name}, @code{description},
+@code{price}, @code{quantity}, @code{weight}, @code{container_type} (foreign key to
+ContainerType), @code{country} (shipping origin, foreign key to Country),
+@code{created_at}, @code{updated_at}.
+
+@item
+Related: Many @code{ItemImage} objects, can belong to many @code{Order} objects
+(many-to-many).
+
+@item
+Quota enforcement: Users cannot create more items than their subscription
+plan allows.
+@end itemize
+
+@strong{Order} (in @file{apps/exposcholar/models.py}):
+@itemize
+@item
+Represents a purchase order containing multiple items.
+
+@item
+Fields: @code{user} (foreign key to CustomUser), @code{status} (open, finalized,
+cancelled), @code{created_at}, @code{updated_at}, @code{finalized_at}.
+
+@item
+Related: Many @code{Item} objects (many-to-many with quantity tracking).
+
+@item
+Lifecycle: Orders start as "open", can be finalized (locked), or cancelled.
+@end itemize
+
+@strong{Category} (in @file{apps/exposcholar/models.py}):
+@itemize
+@item
+Organizes booths and items into categories (e.g., "Electronics", "Art",
+"Books").
+
+@item
+Fields: @code{name}, @code{description}, @code{slug} (URL-friendly identifier).
+
+@item
+Used for filtering and organizing content in the marketplace.
+@end itemize
+
+@strong{Country} (in @file{apps/exposcholar/models.py}):
+@itemize
+@item
+Stores country information for shipping calculations and booth locations.
+
+@item
+Fields: @code{name}, @code{code} (ISO country code), @code{flag_emoji},
+@code{region}, @code{created_by} (null for system countries, User for
+user-created), @code{is_system_country}, @code{is_active}.
+
+@item
+Supports both system-provided countries (populated by management command)
+and user-created custom countries.
+
+@item
+Constraints: System countries have unique names/codes globally; user
+countries have unique names/codes per user.
+@end itemize
+
+@strong{ContainerType} (in @file{apps/exposcholar/models.py}):
+@itemize
+@item
+Defines shipping container types (e.g., "20ft Standard", "40ft High Cube").
+
+@item
+Fields: @code{name}, @code{description}, @code{max_weight}, @code{max_volume}.
+
+@item
+Used in shipping cost calculations.
+@end itemize
+
+@subsection Model Relationships Summary
+
+@itemize
+@item
+@strong{One-to-One}: CustomUser <-> Subscription (each user has
+exactly one subscription).
+
+@item
+@strong{One-to-Many}: CustomUser -> Booth (user creates many booths),
+Booth -> Item (booth contains many items), Booth -> BoothImage/BoothVideo,
+Item -> ItemImage.
+
+@item
+@strong{Many-to-Many}: Item <-> Order (items can be in multiple
+orders, orders contain multiple items).
+
+@item
+@strong{Foreign Keys}: Booth references Category and Country, Item references
+Booth, ContainerType, and Country, Subscription references SubscriptionPlan.
+@end itemize
+
+@node Server REST API
+@section REST API
+
+The REST API (located under @code{/api/v1/}) provides JSON endpoints for the
+Flutter mobile app.  It uses Django REST Framework for serialization,
+authentication, and request handling.
+
+@strong{What is REST?}  REST (Representational State Transfer) is an
+architectural style for web APIs.  REST APIs use HTTP methods (GET, POST,
+PUT, DELETE) to perform operations on resources (booths, items, etc.).
+Responses are typically JSON.
+
+@subsection Authentication
+
+The API uses JWT (JSON Web Token) authentication:
+
+@itemize
+@item
+@code{POST /api/v1/token/}: Obtain access and refresh tokens by providing
+email and password.
+
+@item
+@code{POST /api/v1/token/refresh/}: Get a new access token using a refresh
+token.
+
+@item
+All other endpoints require the @code{Authorization: Bearer <token>} header.
+@end itemize
+
+@strong{What is JWT?}  JWT is a token-based authentication method.  The server
+signs a token containing user information.  The client sends this token with
+each request.  The server verifies the signature without storing session
+state, making it ideal for mobile apps and distributed systems.
+
+@subsection API Endpoints
+
+@strong{Health Check}:
+@itemize
+@item
+@code{GET /api/v1/health/}: Lightweight endpoint to verify server
+connectivity.  Returns:
+@example
+@{
+  "status": "ok"
+@}
+@end example
+
+@item
+No authentication required.
+@end itemize
+
+@strong{Countries}:
+@itemize
+@item
+@code{GET /api/v1/countries/}: List all countries for dropdown selection.
+
+@item
+Returns entries like:
+@example
+@{
+  "id": 1,
+  "name": "United States",
+  "code": "US"
+@}
+@end example
+@end itemize
+
+@strong{Booths}:
+@itemize
+@item
+@code{POST /api/v1/booths/}: Create a new booth.  Requires authentication.
+
+@item
+@code{GET /api/v1/booths/list/}: List all booths for the authenticated user.
+
+@item
+@code{PUT /api/v1/booths/<id>/}: Update an existing booth.
+
+@item
+Booth data includes: name, description, category, country, images, videos.
+@end itemize
+
+@strong{Items}:
+@itemize
+@item
+@code{POST /api/v1/booths/<booth_id>/items/}: Create a new item in a booth.
+
+@item
+@code{GET /api/v1/booths/<booth_id>/items/list/}: List all items in a booth.
+
+@item
+@code{PUT /api/v1/booths/<booth_id>/items/<item_id>/}: Update an existing item.
+
+@item
+Item data includes: name, description, price, quantity, weight, container
+type, country, images.
+@end itemize
+
+@strong{Item Images}:
+@itemize
+@item
+Upload an image for an item (multipart/form-data):
+@example
+POST /api/v1/booths/<booth_id>/items/<item_id>/images/
+@end example
+
+@item
+Delete an item image:
+@example
+DELETE /api/v1/booths/<booth_id>/items/<item_id>/images/<image_id>/
+@end example
+
+@item
+Set an image as the primary (display) image:
+@example
+POST /api/v1/booths/<booth_id>/items/<item_id>/images/<image_id>/
+     set-primary/
+@end example
+
+@end itemize
+
+@strong{Booth Images and Videos}:
+@itemize
+@item
+Similar endpoints exist for booth images and videos: create, delete, set
+primary.
+@end itemize
+
+@subsection API Serializers
+
+Django REST Framework uses @dfn{serializers} to convert model instances to
+JSON and validate incoming data.
+
+@strong{Key serializers} (in @file{apps/exposcholar/serializers.py}):
+@itemize
+@item
+@code{BoothSerializer}: Converts Booth models to/from JSON, includes nested
+image and video serializers.
+
+@item
+@code{ItemSerializer}: Converts Item models to/from JSON, includes nested
+image serializers.
+
+@item
+@code{BoothImageSerializer}, @code{BoothVideoSerializer},
+@code{ItemImageSerializer}: Handle media file metadata.
+@end itemize
+
+Serializers automatically handle:
+@itemize
+@item
+Field validation (required fields, data types, constraints).
+
+@item
+Nested relationships (booth includes its images and videos).
+
+@item
+Read-only fields (IDs, timestamps).
+
+@item
+Custom field transformations (e.g., converting file paths to full URLs).
+@end itemize
+
+@node Server Configuration
+@section Configuration
+
+Django settings are organized in the @file{config/settings/} directory using
+a layered approach:
+
+@itemize
+@item
+@file{base.py}: Common settings shared across all environments.
+
+@item
+@file{development.py}: Development-specific settings (debug mode, local
+database, verbose logging).
+
+@item
+@file{production.py}: Production settings (security hardening, production
+database, optimized caching).
+@end itemize
+
+The active settings file is selected by the @code{DJANGO_SETTINGS_MODULE}
+environment variable (defaults to @code{config.settings.development}).
+
+@subsection Key Settings
+
+@strong{Database}:
+@itemize
+@item
+Development: SQLite (file-based, no setup required).
+
+@item
+Production: PostgreSQL (configured via @code{DB_NAME}, @code{DB_USER},
+@code{DB_PASSWORD}, @code{DB_HOST}, @code{DB_PORT} environment variables).
+@end itemize
+
+@strong{Authentication}:
+@itemize
+@item
+Custom user model: @code{AUTH_USER_MODEL = 'accounts.CustomUser'}.
+
+@item
+JWT settings: Token expiration, refresh token rotation, algorithm
+selection.
+
+@item
+Session engine: Custom backend for isolated admin sessions.
+@end itemize
+
+@strong{Security}:
+@itemize
+@item
+@code{SECRET_KEY}: Cryptographic key for signing (must be unique and secret
+in production).
+
+@item
+@code{ALLOWED_HOSTS}: List of valid hostnames for the server.
+
+@item
+@code{DEBUG}: Boolean flag (False in production, True in development).
+
+@item
+@code{CSRF_COOKIE_SECURE}, @code{SESSION_COOKIE_SECURE}: Require HTTPS for
+cookies in production.
+@end itemize
+
+@strong{Static and Media Files}:
+@itemize
+@item
+@code{STATIC_URL}, @code{STATIC_ROOT}: Location for collected static files
+(CSS, JavaScript, images).
+
+@item
+@code{MEDIA_URL}, @code{MEDIA_ROOT}: Location for user-uploaded files
+(booth images, item images, profile pictures).
+@end itemize
+
+@strong{Payment Providers}:
+@itemize
+@item
+Stripe: @code{STRIPE_PUBLISHABLE_KEY}, @code{STRIPE_SECRET_KEY},
+@code{PAYMENT_WEBHOOK_SECRET}.
+
+@item
+PayPal: @code{PAYPAL_CLIENT_ID}, @code{PAYPAL_CLIENT_SECRET},
+@code{PAYPAL_MODE} (sandbox or live).
+@end itemize
+
+@subsection Environment Variables
+
+Settings read from environment variables (never commit secrets to Git):
+
+@table @code
+@item SECRET_KEY
+Django cryptographic key (required in production).
+
+@item DJANGO_SETTINGS_MODULE
+Selects settings file (defaults to @code{config.settings.development}).
+
+@item ALLOWED_HOSTS
+Comma-separated list of valid hostnames.
+
+@item DB_NAME, DB_USER, DB_PASSWORD, DB_HOST, DB_PORT
+PostgreSQL connection parameters.
+
+@item BASE_URL
+Absolute base URL for emails and webhooks (e.g., @code{https://exposcholar.com}).
+
+@item LOG_DIR
+Directory for log files (production).
+@end table
+
+See @file{server/env.example} for a template of required variables.
+
+@node Server Management Commands
+@section Management Commands
+
+Django management commands are custom scripts run via @code{python manage.py
+<command>}.  ExpoScholar includes several commands for setup, maintenance,
+and data management.
+
+@subsection Accounts Commands
+
+@code{python manage.py setup_subscription_plans}:
+@itemize
+@item
+Creates default subscription plans (Free, Plus, Pro, Unlimited) if they
+don't exist.
+
+@item
+Run during initial setup or when adding new plan tiers.
+@end itemize
+
+@code{python manage.py process_subscription_renewals}:
+@itemize
+@item
+Processes automatic subscription renewals for users with @code{auto_renew=True}.
+
+@item
+Typically run via cron job daily.
+
+@item
+Creates payment transactions and extends subscription end dates.
+@end itemize
+
+@code{python manage.py expired_subscriptions}:
+@itemize
+@item
+Marks expired subscriptions and sends notification emails.
+
+@item
+Run via cron job to keep subscription statuses current.
+@end itemize
+
+@code{python manage.py cleanup_sessions}:
+@itemize
+@item
+Removes old session data from the database.
+
+@item
+Helps maintain database size and performance.
+@end itemize
+
+@code{python manage.py sanitize_data}:
+@itemize
+@item
+Scans existing data for potentially malicious content and cleans it.
+
+@item
+Useful for migrating data from untrusted sources.
+@end itemize
+
+@subsection ExpoScholar Commands
+
+@code{python manage.py populate_countries}:
+@itemize
+@item
+Loads a comprehensive list of countries into the database.
+
+@item
+Sets @code{is_system_country=True} for these records.
+
+@item
+Run during initial setup (see @ref{Quick Start}).
+@end itemize
+
+@code{python manage.py update_countries}:
+@itemize
+@item
+Updates existing country records with flag emojis and status information.
+
+@item
+Useful for refreshing country data after schema changes.
+@end itemize
+
+@code{python manage.py populate_container_types}:
+@itemize
+@item
+Creates default shipping container types (20ft Standard, 40ft High Cube,
+etc.).
+
+@item
+Run during initial setup.
+@end itemize
+
+@subsection Standard Django Commands
+
+Common Django commands you'll use:
+
+@itemize
+@item
+@code{python manage.py migrate}: Apply database migrations.
+
+@item
+@code{python manage.py makemigrations}: Create migration files from model
+changes.
+
+@item
+@code{python manage.py createsuperuser}: Create an admin user.
+
+@item
+@code{python manage.py runserver}: Start the development server.
+
+@item
+@code{python manage.py collectstatic}: Gather static files for production
+deployment.
+
+@item
+@code{python manage.py test}: Run the test suite.
+@end itemize
+
+@node Server Security Features
+@section Security Features
+
+ExpoScholar implements multiple security layers to protect user data and
+prevent abuse.
+
+@subsection Input Sanitization
+
+Multiple middleware components clean user input:
+
+@itemize
+@item
+@code{InputSanitizationMiddleware}: Removes potentially malicious scripts
+and HTML from all user input.
+
+@item
+@code{PaymentSanitizationMiddleware}: Extra validation for payment-related
+forms.
+
+@item
+@code{AdminSanitizationMiddleware}: Hardens admin interface against injection
+attacks.
+
+@item
+@code{SuspiciousActivityMiddleware}: Detects and logs suspicious patterns
+(e.g., rapid requests, unusual payloads).
+@end itemize
+
+@subsection Authentication Security
+
+@itemize
+@item
+@strong{Email-based authentication}: No usernames reduces enumeration
+attacks.
+
+@item
+@strong{Password hashing}: Django uses PBKDF2 with SHA-256 by default
+(configurable to Argon2).
+
+@item
+@strong{Session isolation}: Admin sessions use a separate session backend,
+preventing privilege escalation.
+
+@item
+@strong{JWT tokens}: Stateless authentication reduces server-side session
+storage and enables horizontal scaling.
+@end itemize
+
+@subsection Rate Limiting
+
+The @code{accounts.rate_limiting} module limits API requests per user:
+
+@itemize
+@item
+Prevents brute-force attacks on login endpoints.
+
+@item
+Limits API calls to prevent abuse and ensure fair resource usage.
+
+@item
+Configurable thresholds per endpoint.
+@end itemize
+
+@subsection Fraud Detection
+
+The @code{accounts.fraud_detection} module analyzes:
+
+@itemize
+@item
+Payment patterns (unusual amounts, frequencies).
+
+@item
+User behavior (rapid account creation, suspicious activity).
+
+@item
+Geographic inconsistencies (payments from different countries than account
+location).
+
+@item
+Automatically flags suspicious accounts for manual review.
+@end itemize
+
+@subsection Audit Logging
+
+All important actions are logged:
+
+@itemize
+@item
+User logins and logouts.
+
+@item
+Payment transactions.
+
+@item
+Admin actions (user creation, subscription changes).
+
+@item
+Data modifications (booth/item creation, updates, deletions).
+
+@item
+Logs stored in @file{server/logs/audit.log} with timestamps and user
+identifiers.
+@end itemize
+
+@subsection Payment Security
+
+@itemize
+@item
+@strong{Webhook signature verification}: All payment webhooks are verified
+using provider signatures (Stripe, PayPal).
+
+@item
+@strong{HTTPS required}: Payment endpoints require secure connections in
+production.
+
+@item
+@strong{PCI compliance}: Payment data is never stored; all processing
+delegated to Stripe/PayPal.
+
+@item
+@strong{Idempotency}: Payment operations are idempotent to prevent duplicate
+charges.
+@end itemize

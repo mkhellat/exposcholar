@@ -1,0 +1,119 @@
+@node Android VM Setup Guide
+@appendixsec Android VM Setup Guide
+
+This guide explains how to build and maintain the QEMU-based Android
+virtual machine used by @code{./setup start-mobile}.
+
+@subheading Overview
+The QEMU VM provides a reproducible Android environment for Flutter
+development.  It runs Android x86 on GNU/Linux or macOS with KVM
+acceleration, forwards ADB over TCP, and supports SPICE or VNC displays.
+If you prefer the Android Studio emulator, see
+@ref{Android SDK Emulator Guide}.
+
+@subheading Prerequisites
+@itemize
+@item GNU/Linux host with hardware virtualization (Intel VT-x / AMD-V)
+@item QEMU 7+ with KVM (@code{sudo pacman -S qemu qemu-arch-extra} or
+@code{sudo apt install qemu qemu-kvm})
+@item Android SDK / platform-tools (for @code{adb})
+@item 4 GB of RAM (8 GB recommended) and 16 GB of free disk space
+@item SPICE or VNC viewer for graphical access
+@end itemize
+
+@subheading Quick Start
+@example
+mkdir -p ~/avd/qemu
+cd ~/avd/qemu
+wget @url{https://sourceforge.net/projects/android-x86/files/Release%209.0/android-x86_64-9.0-r2-k49.iso}
+qemu-img create -f qcow2 android.qcow2 16G
+
+# Install Android from ISO (one-time)
+qemu-system-x86_64 -enable-kvm -m 4G -smp 4 \
+  -hda android.qcow2 \
+  -cdrom android-x86-9.0-r2-k49.iso \
+  -boot d -vga std -cpu host
+
+# Run the installed system
+qemu-system-x86_64 -enable-kvm -m 4G -smp 4 \
+  -hda android.qcow2 \
+  -vga qxl -display spice-app \
+  -netdev user,id=net0,hostfwd=tcp::5555-:5555 \
+  -device rtl8139,netdev=net0 -cpu host
+
+# Connect ADB
+adb connect 127.0.0.1:5555
+@end example
+
+@subheading Detailed Setup
+@enumerate
+@item @strong{Prepare directories}: keep VM assets under
+@file{$HOME/avd/qemu/} so the setup script can discover them.  Record the
+absolute path to @file{android.qcow2}.
+@item @strong{Download Android x86}: Android 9.0 x86_64 is the validated
+baseline, but other Android x86 releases also work.
+@item @strong{Create the qcow2 disk}: @code{qemu-img create -f qcow2
+android.qcow2 16G}.
+@item @strong{Install Android}: boot from the ISO, create an ext4
+partition, install GRUB, and reboot into the new system.
+@item @strong{Enable developer options}: in Android Settings → About
+phone tap Build Number seven times, then enable USB debugging and Stay
+Awake.
+@item @strong{Optional improvements}: switch to virtio devices for disk
+and network, add @code{-display sdl,gl=on} for GPU acceleration, or
+enable camera passthrough with @code{-device usb-host,vendorid=...,productid=...}.
+@end enumerate
+
+@subheading Running and Connecting
+Once the VM is installed you can launch it with the full command shown in
+the quick start.  To deploy the Flutter app:
+@enumerate
+@item Start the VM (SPICE or VNC).
+@item Wait for Android to finish booting and confirm USB debugging is
+enabled.
+@item Connect with @code{adb connect 127.0.0.1:5555}.
+@item Run @code{flutter run -d 127.0.0.1:5555} or use `flutter devices`
+to select the VM.
+@end enumerate
+
+@subheading Integration with the Setup Script
+The @code{./setup start-mobile} command automatically:
+@itemize
+@item locates @file{$HOME/avd/qemu/android.qcow2} (override with
+@code{--avd-path})
+@item configures SPICE and VNC output, including SPICE client detection
+(@code{spicy} → @code{virt-manager} → @code{virt-viewer})
+@item forwards ADB on @code{127.0.0.1:5555}
+@item deploys the Flutter app and tails both QEMU and Flutter logs
+@end itemize
+Use command-line options such as @code{--adb-port}, @code{--qemu-port},
+and @code{--camera-passthrough} (see @ref{Command Options}) for custom
+setups.
+
+@subheading Troubleshooting
+@itemize
+@item @strong{VM will not boot}: confirm @file{/dev/kvm} exists, reboot
+if secure boot disabled virtualization, and try @code{-machine pc} if the
+default machine type fails.
+@item @strong{ADB connection fails}: verify port forwarding with
+@code{ss -tlnp | grep 5555}, restart ADB
+(@code{adb kill-server && adb start-server}), and run @code{adb connect
+127.0.0.1:5555} again.
+@item @strong{Network unavailable}: use @code{ping 8.8.8.8} 
+to confirm outbound connectivity, or switch to @code{-device
+virtio-net-pci}. You can do the ping either using the Terminal
+Emulator app from inside the VM or connecting to the adb shell:
+@example
+adb connect 127.0.0.1:5555
+adb shell
+x86_64:/ $ ping 8.8.8.8
+@end example
+@item @strong{Performance issues}: increase RAM/CPU
+(@code{-m 8G -smp 8}), enable virtio disks @code{-drive
+file=android.qcow2,if=virtio}, or turn on VirGL with
+@code{-display sdl,gl=on}.
+@item @strong{Display problems}: use @code{-display spice-app} plus
+@code{spicy} for best resizing support.  If no SPICE client is available,
+the setup script falls back to VNC.
+@end itemize
+

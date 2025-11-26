@@ -1,0 +1,1668 @@
+@node Reference Material
+@appendix Reference Material
+
+This appendix collects all reference material for ExpoScholar, including
+glossaries, command references, API documentation, configuration files,
+and supporting resources.
+
+@menu
+* Glossary::
+* Command Reference::
+* API Endpoint Reference::
+* Configuration Files::
+* Environment Variables::
+* File Structure::
+* Additional Resources::
+@end menu
+
+@node Glossary
+@appendixsec Glossary
+
+This glossary defines technical terms used throughout the ExpoScholar
+manual.
+
+@table @asis
+@item AAB (Android App Bundle)
+A publishing format for Android apps that includes all compiled code and
+resources.  Google Play generates optimized APKs from AAB files.
+
+@item Alertmanager
+A component of the Prometheus monitoring stack that handles alert routing,
+grouping, and notification delivery.  ExpoScholar uses Alertmanager to send
+alerts via email and Slack.
+
+@item API (Application Programming Interface)
+A set of protocols and tools for building software applications.  In
+ExpoScholar, the REST API allows the mobile app to communicate with the
+Django server.
+
+@item APK (Android Package Kit)
+The package format used by Android for distributing and installing mobile
+applications.
+
+@item ASGI (Asynchronous Server Gateway Interface)
+A Python standard for asynchronous web servers and applications.  ASGI
+supports WebSockets, HTTP/2, and async request handling.  ExpoScholar
+includes ASGI configuration for future async features.
+
+@item Authentication
+The process of verifying a user's identity, typically through username and
+password or tokens.
+
+@item Authorization
+The process of determining what actions an authenticated user is allowed
+to perform.
+
+@item AWS (Amazon Web Services)
+A cloud computing platform providing infrastructure services.  ExpoScholar
+uses AWS S3 for backup storage and Terraform for AWS resource provisioning.
+
+@item Bot
+An automated program that accesses web sites.  Some bots are legitimate
+(e.g., search engine crawlers), while others are malicious (e.g., scrapers,
+vulnerability scanners).
+
+@item CI/CD (Continuous Integration/Continuous Deployment)
+Practices that automate building, testing, and deploying software.  CI runs
+tests automatically on code changes; CD automatically deploys code that
+passes tests.
+
+@item ConfigMap (Kubernetes)
+A Kubernetes resource that stores non-sensitive configuration data as
+key-value pairs.  ConfigMaps are mounted into pods as files or environment
+variables.
+
+@item Container
+A lightweight, isolated environment for running applications.  Docker
+containers package applications with their dependencies.
+
+@item CORS (Cross-Origin Resource Sharing)
+A security mechanism that allows web pages to make requests to a different
+domain than the one serving the page.  ExpoScholar configures CORS to
+allow the mobile app to access the API.
+
+@item CronJob
+A Kubernetes resource that runs scheduled tasks, similar to the Unix
+@code{cron} utility.  ExpoScholar uses CronJobs for automated backups.
+
+@item CSRF (Cross-Site Request Forgery)
+A security attack where unauthorized commands are transmitted from a user's
+browser.  Django provides CSRF protection via middleware and tokens.
+
+@item Database Migration
+A script that modifies database schema (tables, columns, indexes) to match
+code changes.  Django migrations are version-controlled and applied
+sequentially.
+
+@item Deployment (Kubernetes)
+A Kubernetes resource that manages a set of identical pods.  Deployments
+handle rolling updates, scaling, and pod health monitoring.
+
+@item Django
+A high-level Python web framework for rapid development of web
+applications.  ExpoScholar's server component uses Django.
+
+@item Django REST Framework (DRF)
+A powerful toolkit for building Web APIs in Django.  DRF provides
+serializers, viewsets, authentication, and automatic API documentation.
+ExpoScholar uses DRF for its REST API.
+
+@item Docker
+A platform for containerizing applications, allowing them to run
+consistently across different environments.
+
+@item Flutter
+Google's UI toolkit for building cross-platform applications from a single
+codebase.  ExpoScholar's mobile app is built with Flutter.
+
+@item GPLv3 (GNU General Public License Version 3)
+A copyleft license that ensures software remains free and open source.
+ExpoScholar is licensed under GPLv3.
+
+@item Grafana
+An open-source analytics and visualization platform.  ExpoScholar uses
+Grafana to create dashboards from Prometheus metrics.
+
+@item Gunicorn
+A Python WSGI HTTP server for Unix.  Gunicorn is used to serve Django
+applications in production.  ExpoScholar's Dockerfile uses Gunicorn as the
+WSGI server.
+
+@item Honeypot
+A security mechanism that creates fake targets to detect and log malicious
+activity.  Accessing honeypot endpoints indicates bot or scanner activity.
+
+@item HPA (Horizontal Pod Autoscaler)
+A Kubernetes resource that automatically scales the number of pod replicas
+based on CPU, memory, or custom metrics.  ExpoScholar includes HPA
+configuration for automatic scaling.
+
+@item HSTS (HTTP Strict Transport Security)
+A security policy that forces browsers to use HTTPS connections.  Django
+production settings enable HSTS to prevent protocol downgrade attacks.
+
+@item HTTP (Hypertext Transfer Protocol)
+The protocol used for communication between web clients and servers.
+ExpoScholar uses HTTP for API requests.
+
+@item HTTPS (HTTP Secure)
+HTTP encrypted with TLS/SSL for secure communication.  Required for
+production deployments.
+
+@item Ingress (Kubernetes)
+A Kubernetes resource that manages external HTTP/HTTPS access to services
+within a cluster.  Ingress provides load balancing, SSL termination, and
+name-based virtual hosting.
+
+@item JWT (JSON Web Token)
+A compact, URL-safe token format used for authentication.  ExpoScholar uses
+JWT tokens for API authentication.
+
+@item Kubernetes
+A container orchestration platform for automating deployment, scaling,
+and management of containerized applications.
+
+@item Kubernetes Cluster
+A set of nodes (machines) that run containerized applications managed by
+Kubernetes.  A cluster consists of a control plane and worker nodes.
+
+@item Kubernetes Node
+A worker machine in a Kubernetes cluster.  Nodes run pods and are managed
+by the control plane.
+
+@item Makefile
+A file that defines build targets and their recipes for the @code{make}
+utility.  ExpoScholar includes a Makefile for common development tasks.
+
+@item Migration
+See server documentation for details on running and managing migrations.
+
+@item Middleware
+Software components that process requests and responses in a web
+application.  Django middleware handles authentication, CSRF protection,
+and session management.
+
+@item Model (Django)
+A Python class that represents a database table.  Django models define
+fields, relationships, and business logic.  Models are defined in
+@file{models.py} files.
+
+@item Namespace (Kubernetes)
+A virtual cluster within a Kubernetes cluster.  Namespaces provide
+isolation and organization for resources.  ExpoScholar uses the
+@code{exposcholar} namespace.
+
+@item Nginx
+A high-performance web server and reverse proxy.  ExpoScholar uses Nginx
+to serve static files and proxy requests to the Django server.
+
+@item Offline-First
+An architecture pattern where applications work without network
+connectivity, synchronizing data when network becomes available.
+
+@item Pod
+The smallest deployable unit in Kubernetes.  A pod contains one or more
+containers that share storage and network resources.
+
+@item PostgreSQL
+A powerful open-source relational database management system.  ExpoScholar
+uses PostgreSQL in production for its advanced features, reliability, and
+performance.
+
+@item Prometheus
+An open-source monitoring and alerting toolkit.  ExpoScholar uses
+Prometheus to collect metrics from applications and infrastructure
+components.
+
+@item Provider (Flutter)
+A state management pattern in Flutter that makes state accessible across
+the widget tree.  ExpoScholar uses the Provider package for state
+management.
+
+@item RBAC (Role-Based Access Control)
+A security model that restricts access based on user roles.  ExpoScholar
+implements RBAC for user permissions.
+
+@item Redis
+An in-memory data structure store used as a database, cache, and message
+broker.  ExpoScholar uses Redis for session storage and caching in
+production.
+
+@item REST API
+An API that follows REST (Representational State Transfer) principles,
+using HTTP methods (GET, POST, PUT, DELETE) to interact with resources.
+
+@item Reverse Proxy
+A server that forwards client requests to backend servers.  Nginx acts as a
+reverse proxy for ExpoScholar, routing requests to the Django server.
+
+@item S3 (Simple Storage Service)
+An AWS object storage service.  ExpoScholar uses S3 for storing automated
+backups of databases and application data.
+
+@item Secret (Kubernetes)
+A Kubernetes resource that stores sensitive data such as passwords, API
+keys, and TLS certificates.  Secrets are Base64-encoded and can be mounted
+into pods.
+
+@item Serializer (Django REST Framework)
+A component that converts complex data types (models, querysets) to Python
+native types (JSON, XML) and vice versa.  DRF serializers handle
+validation and data transformation.
+
+@item Service (Kubernetes)
+A Kubernetes resource that exposes a set of pods as a network service.
+Services provide stable IP addresses and DNS names for pods.
+
+@item SQLite
+A lightweight, file-based database engine.  ExpoScholar uses SQLite for
+development and local mobile storage.
+
+@item State Management
+The practice of organizing and sharing data (state) across different parts
+of an application.  Flutter apps use state management to keep UI in sync
+with data.
+
+@item Synchronization
+The process of keeping data consistent between the mobile app and server.
+ExpoScholar uses unidirectional sync (mobile to server only).
+
+@item Terraform
+An infrastructure-as-code tool for building, changing, and versioning
+infrastructure.  ExpoScholar includes Terraform configurations for AWS
+resource provisioning.
+
+@item TLS/SSL (Transport Layer Security/Secure Sockets Layer)
+Cryptographic protocols that provide secure communication over a network.
+HTTPS uses TLS/SSL to encrypt HTTP traffic.
+
+@item Virtual Environment
+An isolated Python environment that prevents package conflicts between
+projects.  ExpoScholar creates a virtual environment at
+@file{server/.venv/}.
+
+@item VPA (Vertical Pod Autoscaler)
+A Kubernetes component that automatically adjusts CPU and memory resource
+requests and limits for pods based on historical usage.  ExpoScholar
+includes VPA configuration for resource optimization.
+
+@item Widget (Flutter)
+A building block for Flutter UI.  Everything in Flutter is a widget,
+including buttons, text, layouts, and screens.
+
+@item WSGI (Web Server Gateway Interface)
+A Python standard for web servers and applications.  WSGI defines how web
+servers communicate with Python web applications.  ExpoScholar uses
+Gunicorn as a WSGI server in production.
+
+@item XSS (Cross-Site Scripting)
+A security vulnerability where malicious scripts are injected into web
+pages.  Django provides XSS protection through template auto-escaping and
+content security policies.
+
+@end table
+
+@node Command Reference
+@appendixsec Command Reference
+
+This section provides quick reference for common ExpoScholar commands.
+
+@menu
+* Setup Script Commands::
+* Makefile Targets::
+* Django Management Commands::
+* Flutter Commands::
+@end menu
+
+@node Setup Script Commands
+@appendixsubsec Setup Script Commands
+
+The @file{setup} script provides commands for installation, development,
+and deployment.  Run commands as @code{./setup COMMAND}.
+
+@table @asis
+@item @code{help}
+Display help message listing all available commands.
+
+@item @code{check}
+Verify system requirements (Python, Flutter, Java, Android SDK, etc.).
+
+@item @code{install}
+Perform full automated installation (server and mobile).
+
+@item @code{server}
+Set up only the Django server component.
+
+@item @code{mobile}
+Set up only the Flutter mobile application.
+
+@item @code{start-server}
+Start the Django development server in the background.
+
+@item @code{stop-server}
+Stop the running Django development server.
+
+@item @code{start-mobile}
+Launch the Flutter app on an Android emulator.
+
+@item @code{stop-mobile}
+Stop the Flutter app and Android emulator.
+
+@item @code{build-apk}
+Build a universal Android APK.
+
+@item @code{build-aab}
+Build an Android App Bundle (AAB).
+
+@item @code{test}
+Run all tests (server and mobile).
+
+@item @code{test-server}
+Run Django server tests.
+
+@item @code{test-mobile}
+Run Flutter mobile tests.
+
+@item @code{docs}
+Build documentation (Info and HTML formats).
+
+@item @code{docs-pdf}
+Build PDF documentation (requires TeX/LaTeX).
+
+@item @code{install-info-docs}
+Install Info documentation to system.
+
+@end table
+
+@node Makefile Targets
+@appendixsubsec Makefile Targets
+
+The @file{Makefile} provides targets for common development tasks.  Run
+targets as @code{make TARGET}.
+
+@subheading Installation and Setup
+
+@table @asis
+@item @code{help}
+Display help message listing all available targets.
+
+@item @code{install}
+Install all components (server and mobile).
+
+@item @code{install-server}
+Install server dependencies.
+
+@item @code{install-mobile}
+Install mobile app dependencies.
+
+@item @code{force-install-server}
+Force reinstall server dependencies.
+
+@item @code{setup}
+Set up the entire project.
+
+@item @code{setup-server}
+Complete server setup with countries and subscription plans.
+
+@item @code{setup-mobile}
+Setup mobile app (install deps, check Flutter doctor).
+
+@end table
+
+@subheading Verification and Checking
+
+@table @asis
+@item @code{check}
+Check entire project setup.
+
+@item @code{check-server}
+Check server setup.
+
+@item @code{check-mobile}
+Check mobile app setup.
+
+@end table
+
+@subheading Running Applications
+
+@table @asis
+@item @code{run}
+Run server (default).
+
+@item @code{run-server}
+Run Django development server.
+
+@item @code{run-mobile}
+Run Flutter app (requires device/emulator).
+
+@item @code{dev}
+Start development environment (server only).
+
+@item @code{dev-full}
+Start full development environment (both server and mobile app).
+
+@end table
+
+@subheading Building
+
+@table @asis
+@item @code{build}
+Build all components.
+
+@item @code{build-server}
+Build server (collect static files).
+
+@item @code{build-mobile}
+Build mobile app (APK for Android).
+
+@item @code{build-mobile-release}
+Build mobile app release APK with obfuscation.
+
+@item @code{build-mobile-universal}
+Build universal APK (compatible with all Android devices).
+
+@item @code{build-mobile-split}
+Build architecture-specific APKs (smaller file sizes per device).
+
+@item @code{build-mobile-arm64}
+Build APK for ARM64 devices only (modern phones/tablets).
+
+@item @code{build-mobile-arm32}
+Build APK for ARM32 devices only (older phones).
+
+@item @code{build-mobile-x86_64}
+Build APK for x86_64 devices only (emulators/some tablets).
+
+@item @code{build-mobile-aab}
+Build Android App Bundle with obfuscation (for Google Play Store).
+
+@item @code{build-mobile-ios}
+Build iOS app with obfuscation (requires macOS).
+
+@item @code{build-mobile-debug}
+Build debug APK with logging enabled (for troubleshooting).
+
+@item @code{build-mobile-all}
+Build all APK variants (universal + split + architecture-specific).
+
+@end table
+
+@subheading Testing
+
+@table @asis
+@item @code{test}
+Run all tests.
+
+@item @code{test-server}
+Run server tests.
+
+@item @code{test-mobile}
+Run mobile app tests.
+
+@item @code{test-coverage}
+Run server and mobile coverage suites.
+
+@item @code{test-server-coverage}
+Run server tests with coverage.
+
+@item @code{test-mobile-coverage}
+Run mobile app tests with coverage.
+
+@item @code{test-accounts}
+Run accounts app tests.
+
+@item @code{test-exposcholar}
+Run exposcholar app tests.
+
+@end table
+
+@subheading Database
+
+@table @asis
+@item @code{migrate}
+Run Django database migrations.
+
+@item @code{makemigrations}
+Create new Django migrations.
+
+@item @code{populate-countries}
+Populate system countries database.
+
+@item @code{update-countries}
+Update existing countries with flags and system status.
+
+@item @code{update-server}
+Update server with latest countries.
+
+@end table
+
+@subheading Flutter
+
+@table @asis
+@item @code{flutter-deps}
+Update Flutter dependencies.
+
+@item @code{flutter-deps-get}
+Get Flutter dependencies.
+
+@end table
+
+@subheading Code Quality
+
+@table @asis
+@item @code{format}
+Format all code (Python and Dart).
+
+@item @code{lint}
+Lint all code (Python and Dart).
+
+@item @code{safety-check}
+Check for security vulnerabilities using pip-audit.
+
+@end table
+
+@subheading Infrastructure
+
+@table @asis
+@item @code{infra}
+Setup infrastructure components.
+
+@item @code{infra-all}
+Setup all infrastructure components.
+
+@item @code{monitoring}
+Setup monitoring stack (Prometheus, Grafana).
+
+@item @code{autoscaling}
+Setup auto-scaling (HPA, VPA, Cluster Autoscaler).
+
+@item @code{security}
+Setup security policies (Network Policies, RBAC).
+
+@item @code{backup}
+Setup backup and disaster recovery.
+
+@item @code{cicd}
+Setup CI/CD pipelines.
+
+@item @code{vps-deploy}
+Setup VPS deployment script.
+
+@end table
+
+@subheading Docker
+
+@table @asis
+@item @code{docker-build}
+Build all Docker images.
+
+@item @code{docker-build-server}
+Build server Docker image.
+
+@item @code{docker-build-mobile}
+Build mobile app Docker image.
+
+@item @code{docker-build-prod}
+Build production Docker images.
+
+@item @code{docker-build-server-prod}
+Build production server Docker image.
+
+@item @code{docker-build-mobile-prod}
+Build production mobile app Docker image.
+
+@item @code{docker-compose-build}
+Build all services with docker-compose.
+
+@item @code{docker-compose-build-prod}
+Build production services with docker-compose.
+
+@item @code{docker-test}
+Test Docker images locally.
+
+@item @code{docker-test-stop}
+Stop test Docker environment.
+
+@item @code{docker-test-logs}
+Show logs from test environment.
+
+@item @code{docker-clean}
+Clean Docker images and containers.
+
+@item @code{docker-push}
+Push Docker images to registry.
+
+@end table
+
+@subheading Infrastructure Testing
+
+@table @asis
+@item @code{infra-test}
+Test complete infrastructure locally.
+
+@item @code{infra-test-k8s}
+Test Kubernetes infrastructure.
+
+@item @code{infra-test-stop-k8s}
+Stop Kubernetes test environment.
+
+@item @code{infra-test-all}
+Test all infrastructure components.
+
+@end table
+
+@subheading Documentation
+
+@table @asis
+@item @code{docs}
+Build all documentation formats (Info and HTML).
+
+@item @code{docs-check}
+Check if Texinfo documentation tools are available.
+
+@item @code{docs-info}
+Build Info documentation from Texinfo source.
+
+@item @code{docs-html}
+Build HTML documentation from Texinfo source.
+
+@item @code{docs-pdf}
+Build PDF documentation (requires TeX/LaTeX).
+
+@item @code{docs-clean}
+Clean generated documentation files.
+
+@item @code{install-info-docs}
+Install Info documentation to system.
+
+@end table
+
+@subheading Utilities
+
+@table @asis
+@item @code{venv-info}
+Show virtual environment information.
+
+@end table
+
+@subheading Cleanup
+
+@table @asis
+@item @code{clean}
+Clean all build artifacts and temporary files.
+
+@item @code{clean-server}
+Clean server artifacts.
+
+@item @code{clean-mobile}
+Clean mobile app artifacts.
+
+@end table
+
+@node Django Management Commands
+@appendixsubsec Django Management Commands
+
+Django management commands are run via @code{python manage.py COMMAND} from
+the @file{server/} directory.
+
+@table @asis
+@item @code{runserver}
+Start the Django development server.
+
+@item @code{migrate}
+Apply database migrations.
+
+@item @code{makemigrations}
+Create new database migrations.
+
+@item @code{createsuperuser}
+Create an administrative user.
+
+@item @code{collectstatic}
+Collect static files for deployment.
+
+@item @code{check}
+Validate Django configuration.
+
+@item @code{test}
+Run Django test suite.
+
+@item @code{shell}
+Open Django shell for interactive Python.
+
+@item @code{setup_subscription_plans}
+Initialize default subscription plans.
+
+@item @code{populate_countries}
+Populate initial country data.
+
+@item @code{update_countries}
+Update existing countries with flag emojis and system country status.
+
+@item @code{expired_subscriptions}
+Downgrade or lock expired subscription plans.
+
+@item @code{process_subscription_renewals}
+Run automated subscription renewals across payment gateways.
+
+@item @code{setup_admin_roles}
+Create RBAC groups (Payment Admin, Analytics Admin, etc.).
+
+@item @code{session_stats}
+Display summaries of active user sessions.
+
+@item @code{cleanup_sessions}
+Prune expired and old sessions.
+
+@item @code{sanitize_data}
+Apply data sanitization routines to models.
+
+@item @code{send_email_test}
+Test transactional email templates.
+
+@item @code{test_payment_integration}
+Test payment gateway integrations.
+
+@item @code{populate_container_types}
+Populate container type data.
+
+@end table
+
+@node Flutter Commands
+@appendixsubsec Flutter Commands
+
+Flutter commands are run from the @file{mobile/} directory.
+
+@table @asis
+@item @code{flutter doctor}
+Check Flutter installation and configuration.
+
+@item @code{flutter pub get}
+Install Flutter dependencies.
+
+@item @code{flutter analyze}
+Analyze Dart code for issues.
+
+@item @code{flutter test}
+Run Flutter test suite.
+
+@item @code{flutter build apk}
+Build Android APK.
+
+@item @code{flutter build appbundle}
+Build Android App Bundle.
+
+@item @code{flutter run}
+Run the app on a connected device or emulator.
+
+@item @code{flutter clean}
+Clean build artifacts.
+
+@end table
+
+@node API Endpoint Reference
+@appendixsec API Endpoint Reference
+
+This section documents all REST API endpoints available in ExpoScholar.
+All API endpoints are prefixed with @code{/api/v1/}.
+
+@strong{Base URL}: @code{http://localhost:8000/api/v1/} (development)
+
+@strong{Authentication}: Most endpoints require JWT authentication.  Include
+the access token in the @code{Authorization} header:
+@example
+Authorization: Bearer <access_token>
+@end example
+
+@menu
+* Authentication Endpoints::
+* Health Check::
+* Country Endpoints::
+* Booth Endpoints::
+* Item Endpoints::
+* Media Endpoints::
+@end menu
+
+@node Authentication Endpoints
+@appendixsubsec Authentication Endpoints
+
+@itemize
+@item @code{POST /api/v1/token/}
+Obtain JWT access and refresh tokens.
+
+@strong{Request body}: JSON with @code{email} and @code{password}.
+
+@strong{Response}: JSON with @code{access} and @code{refresh} tokens.
+
+@item @code{POST /api/v1/token/refresh/}
+Refresh an expired access token.
+
+@strong{Request body}: JSON with a @code{refresh} token.
+
+@strong{Response}: JSON with a new @code{access} token.
+@end itemize
+
+@node Health Check
+@appendixsubsec Health Check
+
+@table @asis
+@item @code{GET /api/v1/health/}
+Check server connectivity and health status.
+
+@strong{Authentication}: Not required.
+
+@strong{Response}:
+@example
+@{
+  "status": "ok"
+@}
+@end example
+
+@end table
+
+@node Country Endpoints
+@appendixsubsec Country Endpoints
+
+@table @asis
+@item @code{GET /api/v1/countries/}
+List all countries.
+
+@strong{Authentication}: Required.
+
+@strong{Response}:
+@example
+[
+  @{
+    "id": 1,
+    "name": "United States",
+    "code": "US"
+  @},
+  @{
+    "id": 2,
+    "name": "Canada",
+    "code": "CA"
+  @}
+]
+@end example
+
+@end table
+
+@node Booth Endpoints
+@appendixsubsec Booth Endpoints
+
+@table @asis
+@item @code{POST /api/v1/booths/}
+Create a new booth.
+
+@strong{Authentication}: Required.
+
+@strong{Request}: Multipart form data with booth fields and optional
+images/videos.
+
+@strong{Response}: Created booth object with server ID.
+
+@item @code{PUT /api/v1/booths/<booth_pk>/}
+Update an existing booth.
+
+@strong{Authentication}: Required.
+
+@strong{Request}: Multipart form data with updated fields and optional new
+media.
+
+@strong{Response}: Updated booth object.
+
+@item @code{GET /api/v1/booths/list/}
+List all booths for the authenticated user.
+
+@strong{Authentication}: Required.
+
+@strong{Response}: Array of booth objects.
+
+@end table
+
+@node Item Endpoints
+@appendixsubsec Item Endpoints
+
+@table @asis
+@item @code{POST /api/v1/booths/<booth_pk>/items/}
+Create a new item for a booth.
+
+@strong{Authentication}: Required.
+
+@strong{Request}: Multipart form data with item fields and optional images.
+
+@strong{Response}: Created item object with server ID.
+
+@item @code{PUT /api/v1/booths/<booth_pk>/items/<item_pk>/}
+Update an existing item.
+
+@strong{Authentication}: Required.
+
+@strong{Request}: Multipart form data with updated fields and optional new
+images.
+
+@strong{Response}: Updated item object.
+
+@item @code{GET /api/v1/booths/<booth_pk>/items/list/}
+List all items for a booth.
+
+@strong{Authentication}: Required.
+
+@strong{Response}: Array of item objects.
+
+@end table
+
+@node Media Endpoints
+@appendixsubsec Media Endpoints
+
+@table @asis
+@item @code{POST /api/v1/booths/<booth_pk>/images/}
+Upload an image for a booth.
+
+@strong{Authentication}: Required.
+
+@item @code{DELETE /api/v1/booths/<booth_pk>/images/<image_pk>/}
+Delete a booth image.
+
+@strong{Authentication}: Required.
+
+@item @code{POST /api/v1/booths/<booth_pk>/images/<image_pk>/set-primary/}
+Set a booth image as primary.
+
+@strong{Authentication}: Required.
+
+@item @code{POST /api/v1/booths/<booth_pk>/videos/}
+Upload a video for a booth.
+
+@strong{Authentication}: Required.
+
+@item @code{DELETE /api/v1/booths/<booth_pk>/videos/<video_pk>/}
+Delete a booth video.
+
+@strong{Authentication}: Required.
+
+@item @code{POST /api/v1/booths/<booth_pk>/videos/<video_pk>/set-primary/}
+Set a booth video as primary.
+
+@strong{Authentication}: Required.
+
+@item @code{POST /api/v1/booths/<booth_pk>/items/<item_pk>/images/}
+Upload an image for an item.
+
+@strong{Authentication}: Required.
+
+@item @code{DELETE /api/v1/booths/<booth_pk>/items/<item_pk>/images/<image_pk>/}
+Delete an item image.
+
+@strong{Authentication}: Required.
+
+@item @code{POST /api/v1/booths/<booth_pk>/items/<item_pk>/images/<image_pk>/set-primary/}
+Set an item image as primary.
+
+@strong{Authentication}: Required.
+
+@end table
+
+@node Configuration Files
+@appendixsec Configuration Files
+
+This section lists key configuration files and their purposes.
+
+@menu
+* Appendix Server Configuration::
+* Appendix Mobile Configuration::
+* Appendix Infrastructure Configuration::
+@end menu
+
+@node Appendix Server Configuration
+@appendixsubsec Server Configuration
+
+@table @asis
+@item @file{server/config/settings/base.py}
+Base Django settings shared across all environments.
+
+@item @file{server/config/settings/development.py}
+Development-specific settings (DEBUG=True, SQLite database).
+
+@item @file{server/config/settings/production.py}
+Production-specific settings (DEBUG=False, PostgreSQL, security
+settings).
+
+@item @file{server/config/urls.py}
+Main URL routing configuration.
+
+@item @file{server/config/wsgi.py}
+WSGI entry point for production deployment (Gunicorn, uWSGI).
+
+@item @file{server/config/asgi.py}
+ASGI entry point for async web server support.
+
+@item @file{server/requirements/base.txt}
+Core Python dependencies required in all environments.
+
+@item @file{server/requirements/development.txt}
+Additional dependencies for development (debuggers, linters, test
+frameworks).
+
+@item @file{server/requirements/production.txt}
+Production-specific packages (Gunicorn, etc.).
+
+@end table
+
+@node Appendix Mobile Configuration
+@appendixsubsec Mobile Configuration
+
+@table @asis
+@item @file{mobile/pubspec.yaml}
+Flutter project manifest (dependencies, assets, metadata).
+
+@item @file{mobile/analysis_options.yaml}
+Flutter analysis configuration (linting rules, code quality).
+
+@item @file{mobile/devtools_options.yaml}
+Flutter DevTools extension configuration.
+
+@item @file{mobile/android/build.gradle.kts}
+Android root build configuration (Kotlin DSL).
+
+@item @file{mobile/android/settings.gradle.kts}
+Android Gradle settings configuration.
+
+@item @file{mobile/android/gradle.properties}
+Android Gradle build properties (JVM args, AndroidX settings).
+
+@item @file{mobile/android/app/build.gradle.kts}
+Android app build configuration (Kotlin DSL).
+
+@item @file{mobile/android/app/src/main/AndroidManifest.xml}
+Android manifest (permissions, activities, app metadata).
+
+@item @file{mobile/android/app/src/debug/AndroidManifest.xml}
+Android debug manifest (debug-specific permissions).
+
+@item @file{mobile/android/app/src/profile/AndroidManifest.xml}
+Android profile manifest (profile build variant).
+
+@item @file{mobile/android/key.properties}
+Android signing key configuration (not tracked in Git).
+
+@item @file{mobile/ios/Runner/Info.plist}
+iOS application configuration.
+
+@end table
+
+@node Appendix Infrastructure Configuration
+@appendixsubsec Infrastructure Configuration
+
+@subheading Docker
+
+@table @asis
+@item @file{docker-compose.yml}
+Docker Compose configuration for local development.
+
+@item @file{infrastructure/docker/Dockerfile}
+Django server Docker image definition.
+
+@item @file{infrastructure/docker/Dockerfile.mobile}
+Flutter mobile app Docker image definition.
+
+@item @file{infrastructure/docker/docker-compose.yml}
+Docker Compose configuration for full Docker stack.
+
+@item @file{infrastructure/docker/nginx.conf}
+Nginx reverse proxy configuration.
+
+@end table
+
+@subheading Kubernetes
+
+@table @asis
+@item @file{infrastructure/kubernetes/namespace.yaml}
+Kubernetes namespace definition.
+
+@item @file{infrastructure/kubernetes/deployment.yaml}
+Kubernetes deployment configuration.
+
+@item @file{infrastructure/kubernetes/service.yaml}
+Kubernetes service definitions.
+
+@item @file{infrastructure/kubernetes/ingress.yaml}
+Kubernetes ingress configuration for external access.
+
+@item @file{infrastructure/kubernetes/configmap.yaml}
+Kubernetes ConfigMap for application configuration.
+
+@item @file{infrastructure/kubernetes/secrets.yaml}
+Kubernetes Secret template for sensitive data.
+
+@end table
+
+@subheading Security
+
+@table @asis
+@item @file{infrastructure/security/network-policies.yaml}
+Kubernetes network policies.
+
+@item @file{infrastructure/security/rbac.yaml}
+Kubernetes RBAC roles and bindings.
+
+@item @file{infrastructure/security/pod-security-standards.yaml}
+Pod Security Standards configuration.
+
+@item @file{infrastructure/security/pod-security-policies.yaml}
+Pod Security Policies configuration (deprecated, use PSS).
+
+@item @file{infrastructure/security/bot-blocker/blacklist.conf}
+Bot blocker blacklist configuration.
+
+@item @file{infrastructure/security/bot-blocker/bots.conf}
+Bot blocker bot detection rules.
+
+@item @file{infrastructure/security/bot-blocker/scanners.conf}
+Bot blocker vulnerability scanner rules.
+
+@item @file{infrastructure/security/bot-blocker/referrers.conf}
+Bot blocker referrer-based blocking rules.
+
+@item @file{infrastructure/security/bot-blocker/whitelist.conf}
+Bot blocker whitelist configuration.
+
+@item @file{infrastructure/security/honeypot/honeypot.conf}
+Honeypot endpoint configuration.
+
+@item @file{infrastructure/security/nginx_exposcholar_config.conf}
+Nginx security configuration for ExpoScholar.
+
+@item @file{infrastructure/security/nginx_exposcholar_config_SIMPLE.conf}
+Simplified Nginx security configuration.
+
+@item @file{infrastructure/security/nginx_exposcholar_config_OPTIMIZED.conf}
+Optimized Nginx security configuration.
+
+@end table
+
+@subheading Monitoring
+
+@table @asis
+@item @file{infrastructure/monitoring/prometheus.yml}
+Prometheus metrics collection configuration.
+
+@item @file{infrastructure/monitoring/alertmanager.yml}
+Alertmanager alert routing and notification configuration.
+
+@item @file{infrastructure/monitoring/k8s-monitoring.yaml}
+Kubernetes manifests for monitoring stack deployment.
+
+@item @file{infrastructure/monitoring/rules/exposcholar.yml}
+Prometheus alerting rules for ExpoScholar services.
+
+@item @file{infrastructure/monitoring/grafana-dashboards/exposcholar-overview.json}
+Grafana dashboard configuration.
+
+@end table
+
+@subheading Autoscaling
+
+@table @asis
+@item @file{infrastructure/autoscaling/hpa.yaml}
+Horizontal Pod Autoscaler configuration.
+
+@item @file{infrastructure/autoscaling/vpa.yaml}
+Vertical Pod Autoscaler configuration.
+
+@item @file{infrastructure/autoscaling/cluster-autoscaler.yaml}
+Cluster Autoscaler configuration.
+
+@end table
+
+@subheading Backup
+
+@table @asis
+@item @file{infrastructure/backup/backup-cronjob.yaml}
+Automated backup CronJob configuration.
+
+@item @file{infrastructure/backup/restore-scripts/restore-postgresql.sh}
+PostgreSQL restore script.
+
+@item @file{infrastructure/backup/restore-scripts/restore-redis.sh}
+Redis restore script.
+
+@end table
+
+@subheading Terraform
+
+@table @asis
+@item @file{infrastructure/terraform/main.tf}
+Main Terraform configuration (resources, modules).
+
+@item @file{infrastructure/terraform/variables.tf}
+Terraform variable definitions.
+
+@item @file{infrastructure/terraform/providers.tf}
+Terraform provider configurations.
+
+@item @file{infrastructure/terraform/outputs.tf}
+Terraform output definitions.
+
+@end table
+
+@node Environment Variables
+@appendixsec Environment Variables
+
+This section documents environment variables used by ExpoScholar.
+
+@menu
+* Server Environment Variables::
+* Mobile Environment Variables::
+* Infrastructure Environment Variables::
+@end menu
+
+@node Server Environment Variables
+@appendixsubsec Server Environment Variables
+
+@table @asis
+@item @code{DJANGO_SETTINGS_MODULE}
+Django settings module to use (e.g.,
+@code{config.settings.development} or
+@code{config.settings.production}).  Defaults to
+@code{config.settings.development}.
+
+@item @code{SECRET_KEY}
+Django secret key for cryptographic signing (required in production).  Must be
+a long, random, secret string.
+
+@item @code{DEBUG}
+Enable Django debug mode (@code{True} or @code{False}).  Must be @code{False}
+in production.
+
+@item @code{ALLOWED_HOSTS}
+Comma-separated list of allowed host names for the Django server.  Required in
+production.
+
+@item @code{DB_NAME}
+PostgreSQL database name (used in production settings).
+
+@item @code{DB_USER}
+PostgreSQL database username (used in production settings).
+
+@item @code{DB_PASSWORD}
+PostgreSQL database password (used in production settings).
+
+@item @code{DB_HOST}
+PostgreSQL database hostname (defaults to @code{localhost}).
+
+@item @code{DB_PORT}
+PostgreSQL database port (defaults to @code{5432}).
+
+@item @code{REDIS_URL}
+Redis connection URL (e.g., @code{redis://localhost:6379/1}).  Used for
+caching and session storage in production.
+
+@item @code{BASE_URL}
+Base URL for the application (e.g., @code{https://yourdomain.com}).  Used for
+payment redirects and email links.
+
+@item @code{EMAIL_HOST}
+SMTP server hostname for sending emails.
+
+@item @code{EMAIL_PORT}
+SMTP server port (typically @code{587} for TLS or @code{465} for SSL).
+
+@item @code{EMAIL_USE_TLS}
+Enable TLS for email (@code{True} or @code{False}).
+
+@item @code{EMAIL_HOST_USER}
+SMTP server username for authentication.
+
+@item @code{EMAIL_HOST_PASSWORD}
+SMTP server password for authentication.
+
+@item @code{DEFAULT_FROM_EMAIL}
+Default sender email address (e.g., @code{noreply@@yourdomain.com}).
+
+@item @code{SERVER_EMAIL}
+Email address for server error notifications.
+
+@item @code{CORS_ALLOWED_ORIGINS}
+Comma-separated list of allowed CORS origins for API access.
+
+@item @code{STRIPE_PUBLISHABLE_KEY}
+Stripe publishable API key (starts with @code{pk_}).
+
+@item @code{STRIPE_SECRET_KEY}
+Stripe secret API key (starts with @code{sk_}).
+
+@item @code{STRIPE_WEBHOOK_SECRET}
+Stripe webhook signing secret for verifying webhook requests.
+
+@item @code{PAYPAL_CLIENT_ID}
+PayPal client ID for API authentication.
+
+@item @code{PAYPAL_CLIENT_SECRET}
+PayPal client secret for API authentication.
+
+@item @code{PAYPAL_MODE}
+PayPal mode: @code{sandbox} for testing or @code{live} for production.
+
+@item @code{PAYPAL_WEBHOOK_SECRET}
+PayPal webhook secret for verifying webhook requests.
+
+@item @code{PAYMENT_WEBHOOK_SECRET}
+Generic payment webhook secret (fallback if gateway-specific secret not set).
+
+@item @code{PAYMENT_FRAUD_DETECTION}
+Enable payment fraud detection (@code{True} or @code{False}).
+
+@item @code{PAYMENT_MAX_AMOUNT}
+Maximum payment amount in decimal format (e.g., @code{10000.00}).
+
+@item @code{SECURE_SSL_REDIRECT}
+Force HTTPS redirects in production (@code{True} or @code{False}).
+
+@item @code{LOG_DIR}
+Directory path for log files (defaults to @code{/app/logs} in containers).
+
+@item @code{STATIC_ROOT}
+Directory path for collected static files (defaults to @code{/app/staticfiles}
+in containers).
+
+@item @code{MEDIA_ROOT}
+Directory path for user-uploaded media files (defaults to @code{/app/media}
+in containers).
+
+@end table
+
+@node Mobile Environment Variables
+@appendixsubsec Mobile Environment Variables
+
+@table @asis
+@item @code{ANDROID_HOME}
+Path to Android SDK installation.
+
+@item @code{ANDROID_SDK_ROOT}
+Path to Android SDK root (alternative to @code{ANDROID_HOME}).
+
+@item @code{FLUTTER_JAVA_HOME}
+Path to Java installation for Flutter builds.
+
+@item @code{JAVA_HOME}
+Path to Java installation.
+
+@end table
+
+@node Infrastructure Environment Variables
+@appendixsubsec Infrastructure Environment Variables
+
+@subheading AWS and Backup
+
+@table @asis
+@item @code{BACKUP_BUCKET}
+AWS S3 bucket name for storing backups (e.g., @code{exposcholar-backups}).
+
+@item @code{AWS_ACCESS_KEY_ID}
+AWS access key ID for S3 access.  Required for backup operations.
+
+@item @code{AWS_SECRET_ACCESS_KEY}
+AWS secret access key for S3 access.  Required for backup operations.
+
+@item @code{AWS_DEFAULT_REGION}
+AWS region for S3 operations (e.g., @code{us-west-2}).
+
+@end table
+
+@subheading PostgreSQL (Backup Scripts)
+
+@table @asis
+@item @code{POSTGRES_HOST}
+PostgreSQL server hostname (used by backup and restore scripts).
+
+@item @code{POSTGRES_PORT}
+PostgreSQL server port (defaults to @code{5432}).
+
+@item @code{POSTGRES_USER}
+PostgreSQL username (used by backup and restore scripts).
+
+@item @code{POSTGRES_DB}
+PostgreSQL database name (used by backup scripts).
+
+@item @code{PGPASSWORD}
+PostgreSQL password (used by backup scripts, can be set via secret).
+
+@end table
+
+@subheading Redis (Backup Scripts)
+
+@table @asis
+@item @code{REDIS_HOST}
+Redis server hostname (used by backup and restore scripts).
+
+@item @code{REDIS_PORT}
+Redis server port (defaults to @code{6379}).
+
+@item @code{REDIS_PASSWORD}
+Redis password (optional, used by restore scripts if authentication is
+enabled).
+
+@end table
+
+@node File Structure
+@appendixsec File Structure
+
+This section provides a detailed reference of the ExpoScholar directory
+structure.
+
+@example
+exposcholar/
++-- server/                          # Django server application
+|   +-- apps/                        # Django applications
+|   |   +-- accounts/                # User management
+|   |   |   +-- management/          
+|   |   |   |   `-- commands/        # Django management commands
+|   |   |   +-- templatetags/        # Custom template tags
+|   |   |   `-- tests/               # App-specific tests
+|   |   +-- exposcholar/             # Core exhibition functionality
+|   |   |   +-- management/          
+|   |   |   |   `-- commands/        # Django management commands
+|   |   |   +-- templatetags/        # Custom template tags
+|   |   |   +-- views/               # View modules
+|   |   |   `-- tests/               # App-specific tests
+|   |   `-- website/                 # Public-facing website
+|   +-- config/                      # Django project configuration
+|   |   +-- settings/                # Environment-specific settings
+|   |   |   +-- base.py              # Base settings
+|   |   |   +-- development.py       # Development settings
+|   |   |   `-- production.py        # Production settings
+|   |   +-- asgi.py                  # ASGI configuration
+|   |   +-- wsgi.py                  # WSGI configuration
+|   |   `-- urls.py                  # URL routing
+|   +-- templates/                   # HTML templates
+|   |   +-- accounts/                # Account templates
+|   |   |   +-- admin/               # Admin interface templates
+|   |   |   `-- emails/              # Email templates
+|   |   +-- exposcholar/             # Exhibition templates
+|   |   `-- website/                 # Website templates
+|   +-- static/                      # Static assets (CSS, images)
+|   +-- staticfiles/                 # Collected static files (prod.)
+|   +-- media/                       # User-uploaded files (not in Git)
+|   +-- requirements/                # Python dependencies
+|   |   +-- base.txt                 # Base dependencies
+|   |   +-- development.txt          # Development dependencies
+|   |   `-- production.txt           # Production dependencies
+|   +-- scripts/                     # Server utility scripts
+|   +-- logs/                        # Server log files
+|   +-- env.example                  # Environment variables template
+|   +-- populate_countries_manual.py # Country data script
+|   `-- manage.py                    # Django management script
++-- mobile/                          # Flutter mobile application
+|   +-- lib/                         # Dart source code
+|   |   +-- models/                  # Data models
+|   |   +-- providers/               # State management (Provider)
+|   |   +-- screens/                 # UI screens
+|   |   +-- widgets/                 # Reusable UI components
+|   |   +-- utils/                   # Helper functions
+|   |   +-- theme/                   # App theme configuration
+|   |   +-- constants/               # App constants
+|   |   +-- commands/                # Command handlers
+|   |   `-- main.dart                # Application entry point
+|   +-- android/                     # Android-specific files
+|   |   +-- app/                     # Android app configuration
+|   |   +-- build.gradle.kts         # Android build configuration
+|   |   `-- settings.gradle.kts      # Gradle settings
+|   +-- ios/                         # iOS-specific files
+|   |   `-- Runner/                  # iOS app configuration
+|   +-- web/                         # Web platform files
+|   |   `-- icons/                   # Web app icons
+|   +-- test/                        # Flutter tests
+|   |   +-- unit/                    # Unit tests
+|   |   +-- widget/                  # Widget tests
+|   |   `-- integration/             # Integration tests
+|   +-- tools/                       # Development tools
+|   |   +-- scripts/                 # Utility scripts
+|   |   `-- debug/                   # Debug utilities
+|   +-- assets/                      # Static assets
+|   |   +-- images/                  # Image files
+|   |   `-- fonts/                   # Font files
+|   +-- analysis_options.yaml        # Dart analyzer configuration
+|   +-- devtools_options.yaml        # Flutter DevTools configuration
+|   `-- pubspec.yaml                 # Flutter project manifest
++-- infrastructure/                  # Deployment configurations
+|   +-- docker/                      # Docker configurations
+|   |   +-- Dockerfile               # Server Docker image
+|   |   +-- Dockerfile.mobile        # Mobile Docker image
+|   |   +-- docker-compose.yml       # Docker Compose configuration
+|   |   `-- nginx.conf               # Nginx configuration
+|   +-- kubernetes/                  # Kubernetes manifests
+|   |   +-- namespace.yaml           # Namespace definition
+|   |   +-- deployment.yaml          # Deployment configuration
+|   |   +-- service.yaml             # Service definitions
+|   |   +-- ingress.yaml             # Ingress configuration
+|   |   +-- configmap.yaml           # ConfigMap definitions
+|   |   `-- secrets.yaml             # Secret templates
+|   +-- security/                    # Security configurations
+|   |   +-- bot-blocker/             # Bot blocker rules
+|   |   +-- honeypot/                # Honeypot configuration
+|   |   +-- network-policies.yaml    # Network policies
+|   |   +-- rbac.yaml                # RBAC configuration
+|   |   +-- pod-security-sta...yaml  # Pod Security Standards
+|   |   `-- nginx_exposcho...*.conf  # Nginx security configs
+|   +-- monitoring/                  # Monitoring stack
+|   |   +-- prometheus.yml           # Prometheus configuration
+|   |   +-- alertmanager.yml         # Alertmanager configuration
+|   |   +-- k8s-monitoring.yaml      # Kubernetes monitoring manifests
+|   |   +-- rules/                   # Prometheus alerting rules
+|   |   `-- grafana-dashboards/      # Grafana dashboards
+|   +-- autoscaling/                 # Autoscaling configurations
+|   |   +-- hpa.yaml                 # Horizontal Pod Autoscaler
+|   |   +-- vpa.yaml                 # Vertical Pod Autoscaler
+|   |   `-- cluster-autoscaler.yaml  # Cluster Autoscaler
+|   +-- backup/                      # Backup configurations
+|   |   +-- backup-cronjob.yaml      # Backup CronJobs
+|   |   `-- restore-scripts/         # Restore scripts
+|   +-- maintenance/                 # Maintenance mode
+|   |   +-- index.html               # Maintenance page
+|   |   `-- whitelist*.conf.example  # Whitelist examples
+|   `-- terraform/                   # Infrastructure as Code
+|       +-- main.tf                  # Main Terraform configuration
+|       +-- variables.tf             # Variable definitions
+|       +-- providers.tf             # Provider configurations
+|       `-- outputs.tf               # Output definitions
++-- scripts/                         # Utility scripts
+|   +-- setup/                       # Setup scripts
+|   +-- debug/                       # Debugging utilities
+|   +-- deploy/                      # Deployment scripts
+|   +-- release/                     # Release scripts
+|   `-- utils/                       # General utilities
++-- tests/                           # Test suites
+|   +-- server/                      # Django server tests
+|   +-- mobile/                      # Flutter mobile tests
+|   `-- integration/                 # End-to-end tests
++-- docs/                            # Documentation
+|   +-- exposcholar.texi             # Main Texinfo manual
+|   `-- texinfo/                     # Texinfo chapter files
+|       +-- chapters/                # Manual chapters
+|       `-- appendices/              # Manual appendices
++-- .github/                         # GitHub configuration
+|   `-- workflows/                   # GitHub Actions workflows
+|       +-- ci.yml                   # Continuous Integration
+|       `-- cd.yml                   # Continuous Deployment
++-- docker-compose.yml               # Root-level Docker Compose
++-- setup                            # Main setup script
++-- Makefile                         # GNU Make targets
++-- LICENSE                          # GPLv3 license
++-- AUTHORS                          # Contributors list
+`-- README.md                        # Project overview
+@end example
+
+
+@node Additional Resources
+@appendixsec Additional Resources
+
+This section provides links to external resources and documentation.
+
+@menu
+* Official Documentation::
+* Community Resources::
+* Learning Resources::
+@end menu
+
+@node Official Documentation
+@appendixsubsec Official Documentation
+
+@table @asis
+@item Django
+@url{https://docs.djangoproject.com/}
+
+@item Flutter
+@url{https://flutter.dev/docs}
+
+@item Docker
+@url{https://docs.docker.com/}
+
+@item Kubernetes
+@url{https://kubernetes.io/docs/}
+
+@item Nginx
+@url{https://nginx.org/en/docs/}
+
+@item PostgreSQL
+@url{https://www.postgresql.org/docs/}
+
+@item Redis
+@url{https://redis.io/docs/}
+
+@end table
+
+@node Community Resources
+@appendixsubsec Community Resources
+
+@table @asis
+@item Django Forum
+@url{https://forum.djangoproject.com/}
+
+@item Flutter Community
+@url{https://flutter.dev/community}
+
+@item Stack Overflow
+@url{https://stackoverflow.com/questions/tagged/django}
+@url{https://stackoverflow.com/questions/tagged/flutter}
+
+@end table
+
+@node Learning Resources
+@appendixsubsec Learning Resources
+
+@table @asis
+@item Django Tutorial
+@url{https://docs.djangoproject.com/en/stable/intro/tutorial01/}
+
+@item Flutter Tutorial
+@url{https://flutter.dev/docs/get-started/codelab}
+
+@item Docker Tutorial
+@url{https://docs.docker.com/get-started/}
+
+@item Kubernetes Tutorial
+@url{https://kubernetes.io/docs/tutorials/}
+
+@end table
+

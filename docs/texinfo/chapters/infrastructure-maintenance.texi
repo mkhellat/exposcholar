@@ -1,0 +1,217 @@
+@node Maintenance Mode
+@chapter Maintenance Mode
+
+Maintenance mode displays a maintenance page to users while system
+updates or repairs are performed.  It provides a professional way to
+inform users that the system is temporarily unavailable.
+
+@menu
+* Maintenance Page::
+* Enabling Maintenance Mode::
+* IP Whitelisting::
+* Maintenance Best Practices::
+@end menu
+
+@strong{What is maintenance mode?}  Maintenance mode is a state where
+the application is temporarily unavailable, showing users a
+maintenance page instead of the normal interface.  This allows
+administrators to perform updates, migrations, or repairs without user
+disruption.  Maintenance mode can be configured to allow specific IP
+addresses (whitelisting) to access the application during maintenance.
+
+@node Maintenance Page
+@section Maintenance Page
+
+The maintenance page template
+(@file{infrastructure/maintenance/index.html}) provides a
+user-friendly interface during maintenance:
+
+@itemize
+@item
+Displays a professional message explaining the maintenance and why it's
+necessary.
+
+@item
+Can include estimated downtime duration to set user expectations.
+
+@item
+Styled with CSS for professional appearance, responsive design (works on
+mobile and desktop).
+
+@item
+Served by Nginx when maintenance mode is enabled, replacing normal application
+responses.
+
+@item
+Lightweight HTML for fast loading, ensuring users see the maintenance page
+quickly.
+@end itemize
+
+The maintenance page can be customized to match your branding, include contact
+information, or provide additional details about the maintenance.
+
+@node Enabling Maintenance Mode
+@section Enabling Maintenance Mode
+
+Maintenance mode is controlled via Nginx configuration and a flag file.
+
+@strong{Method 1: Using utility scripts} (if available in
+@file{scripts/utils/}):
+
+@example
+# Enable maintenance mode
+./scripts/utils/maintenance_mode_enable.sh --reload-nginx
+
+# Disable maintenance mode
+./scripts/utils/maintenance_mode_disable.sh --reload-nginx
+
+# Check current status
+./scripts/utils/maintenance_mode_status.sh
+@end example
+
+@strong{Method 2: Manual configuration}:
+
+@enumerate
+@item
+Create maintenance directory (if not exists):
+@example
+sudo mkdir -p /opt/exposcholar/maintenance
+sudo cp infrastructure/maintenance/index.html \
+  /opt/exposcholar/maintenance/
+sudo chown www-data:www-data /opt/exposcholar/maintenance -R
+@end example
+
+@item
+Nginx checks for maintenance file:
+@display
+@file{/opt/exposcholar/maintenance/maintenance.enabled} or
+@file{/var/www/maintenance/maintenance.enabled} in Docker.
+@end display
+
+@item
+If file exists, Nginx serves maintenance page instead of proxying to
+application.
+
+@item
+Create flag file to enable:
+@example
+touch /opt/exposcholar/maintenance/maintenance.enabled
+nginx -s reload
+@end example
+
+@item
+Remove flag file to disable:
+@example
+rm /opt/exposcholar/maintenance/maintenance.enabled
+nginx -s reload
+@end example
+@end enumerate
+
+@strong{Method 3: Kubernetes ConfigMap} (for containerized deployments):
+
+@example
+# Create maintenance mode ConfigMap
+kubectl create configmap maintenance-mode \
+  --from-literal=enabled=true \
+  -n exposcholar
+
+# Update Nginx to read ConfigMap and serve maintenance page when enabled
+
+# Disable
+kubectl patch configmap maintenance-mode \
+  -n exposcholar \
+  --type merge \
+  -p '@{"data":@{"enabled":"false"@}@}'
+@end example
+
+@node IP Whitelisting
+@section IP Whitelisting
+
+Administrators can access the application during maintenance via IP
+whitelisting, allowing them to test changes or perform administrative
+tasks.
+
+@strong{Configuration files}:
+@itemize
+@item
+@file{infrastructure/maintenance/whitelist.conf.example}:
+
+IP address whitelist for Nginx.  Defines specific IP addresses or
+ranges that bypass maintenance mode.
+
+@file{infrastructure/maintenance/whitelist_geo.conf.example}:
+
+Geographic IP address whitelist using Nginx geo module.  Allows access
+based on geographic location (country codes).
+@end itemize
+
+Example IP whitelist configuration:
+
+@example
+geo $maintenance_whitelist @{
+    default 0;
+    203.0.113.0/24 1;  # Office network
+    198.51.100.50 1;    # Admin IP
+@}
+
+# In server block
+if ($maintenance_whitelist = 0) @{
+    return 503;  # Show maintenance page
+@}
+@end example
+
+Whitelisted IPs bypass maintenance mode and can access the application normally,
+enabling administrators to work during maintenance windows.
+
+@strong{Using utility scripts} (if available):
+
+@example
+# Add IP to whitelist
+./scripts/utils/maintenance_mode_whitelist.sh add 192.168.1.100
+
+# List whitelisted IPs
+./scripts/utils/maintenance_mode_whitelist.sh list
+
+# Remove IP from whitelist
+./scripts/utils/maintenance_mode_whitelist.sh remove 192.168.1.100
+@end example
+
+@node Maintenance Best Practices
+@section Best Practices
+
+Follow these best practices for effective maintenance mode usage:
+
+@itemize
+@item
+@strong{Plan maintenance windows}: Schedule during low-traffic periods to
+minimize user impact.  Consider time zones when scheduling global services.
+
+@item
+@strong{Notify users}: Announce maintenance in advance via email, website
+banner, or in-app notifications.  Provide clear information about duration and
+impact.
+
+@item
+@strong{Test maintenance mode}: Verify maintenance page displays
+correctly before enabling.  Test in staging environment first.
+
+@item
+@strong{Monitor during maintenance}: Keep monitoring systems active to detect
+issues.  Ensure alerts are configured and on-call engineers are available.
+
+@item
+@strong{Quick disable}: Ensure maintenance mode can be disabled quickly if
+issues arise.  Document the disable procedure and test it regularly.
+
+@item
+@strong{Whitelist critical IPs}: Ensure administrators and monitoring systems
+can always access the system.  Maintain a whitelist of essential IPs.
+
+@item
+@strong{Customize maintenance page}: Update the maintenance page with relevant
+information (estimated duration, contact information, reason for maintenance).
+
+@item
+@strong{Verify after maintenance}: After disabling maintenance mode, verify the
+application is functioning correctly before announcing completion.
+@end itemize

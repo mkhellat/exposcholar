@@ -1,0 +1,895 @@
+@node Setup Script
+@chapter Setup Script Reference
+
+The @file{setup} script is ExpoScholar's primary command-line interface
+for installation, development, building, and deployment.  This chapter
+documents all available commands, organized by purpose.
+
+@strong{What is a setup script?}  A setup script automates repetitive
+tasks like installing dependencies, starting servers, and building
+applications.  Instead of typing many commands manually, you run a single
+command like @code{./setup install} and the script handles the rest.
+
+@menu
+* Basic Commands::
+* Installation Commands::
+* Development Commands::
+* Build Commands::
+* Testing Commands::
+* Infrastructure Commands::
+* Documentation Commands::
+* Command Options::
+@end menu
+
+@node Basic Commands
+@section Basic Commands
+
+These commands provide information and system validation.
+
+@subsection help
+
+Display a list of all available commands and their descriptions.
+
+@example
+./setup help
+@end example
+
+Or use the short form:
+@example
+./setup -h
+./setup --help
+@end example
+
+This command shows the complete command reference, including all options
+and examples.
+
+@subsection check
+
+Verify that your system meets all requirements for running ExpoScholar.
+
+@example
+./setup check
+@end example
+
+This command checks:
+@itemize
+@item
+Python version and installation
+@item
+Flutter SDK availability
+@item
+Java version (for Android builds)
+@item
+Android SDK and NDK installation
+@item
+QEMU and KVM support (for Android emulation)
+@item
+Required system tools (Git, Make, etc.)
+@end itemize
+
+If any requirement is missing, the script reports what needs to be
+installed and provides platform-specific installation instructions.
+
+@node Installation Commands
+@section Installation Commands
+
+These commands set up the ExpoScholar development environment.
+
+@subsection install
+
+Perform a complete installation of both server and mobile components.
+This is the default command if you run @code{./setup} without arguments.
+
+@example
+./setup install
+@end example
+
+Or simply:
+@example
+./setup
+@end example
+
+This command:
+@itemize
+@item
+Creates a Python virtual environment at @file{server/.venv/}
+@item
+Installs all Python dependencies from
+@file{server/requirements/development.txt}
+@item
+Runs @code{flutter pub get} to install Flutter dependencies
+@item
+Performs basic health checks
+@end itemize
+
+@strong{What is a virtual environment?}  A virtual environment isolates
+Python packages for this project, preventing conflicts with other
+projects on your system.
+
+@subsection server
+
+Install only the Django server component.
+
+@example
+./setup server
+@end example
+
+This is useful if you only want to work on the server side or if the
+mobile setup fails and you want to proceed with server development.
+
+@subsection mobile
+
+Install only the Flutter mobile app component.
+
+@example
+./setup mobile
+@end example
+
+Use this if you only need the mobile app dependencies or if you want to
+set up components separately.
+
+@subsection update
+
+Update an existing installation with the latest dependencies and database
+migrations.
+
+@example
+./setup update
+@end example
+
+This command:
+@itemize
+@item
+Upgrades Python packages to their latest compatible versions
+@item
+Updates Flutter dependencies
+@item
+Runs any pending Django migrations
+@item
+Refreshes system data (countries, subscription plans)
+@end itemize
+
+Run this after pulling new changes from the repository.
+
+@subsection populate-countries
+
+Populate the database with country data.
+
+@example
+./setup populate-countries
+@end example
+
+This command loads country information into the database, including names,
+codes, and flags.  It is automatically run during initial setup but can
+be run manually to refresh the data.
+
+@subsection update-countries
+
+Update existing country records with flags and system status.
+
+@example
+./setup update-countries
+@end example
+
+This updates country records that already exist in the database, adding
+flag images and marking countries as system-managed.
+
+@node Development Commands
+@section Development Commands
+
+These commands manage development servers and emulators.
+
+@subsection start-server
+
+Start the Django development server.
+
+@example
+./setup start-server
+@end example
+
+This command:
+@itemize
+@item
+Activates the Python virtual environment
+@item
+Starts Django's development server on @code{http://localhost:8000}
+@item
+Runs the server in the background
+@item
+Logs output to @file{logs/django.log}
+@item
+Tracks the process ID in @file{server/.django_pid}
+@end itemize
+
+The server remains running until you stop it with @code{./setup
+stop-server} or close your terminal session.
+
+@strong{Access points}:
+@itemize
+@item
+Web interface: @url{http://localhost:8000}
+@item
+API documentation: @url{http://localhost:8000/api/}
+@item
+Admin panel: @url{http://localhost:8000/admin/}
+@end itemize
+
+@subsection stop-server
+
+Stop the running Django development server.
+
+@example
+./setup stop-server
+@end example
+
+This command gracefully terminates the server process and cleans up the
+PID file.  If the server is not running, it reports that no server was
+found.
+
+@subsection start-mobile
+
+Start the Flutter mobile app with a QEMU Android emulator.
+
+@example
+./setup start-mobile
+@end example
+
+This command:
+@itemize
+@item
+Launches a QEMU-based Android virtual machine
+@item
+Waits for the emulator to boot and become ready
+@item
+Connects via ADB (Android Debug Bridge)
+@item
+Deploys and launches the Flutter app on the emulator
+@item
+Tracks both QEMU and Flutter processes
+@end itemize
+
+The first launch may take several minutes while the emulator boots.  See
+@ref{Command Options} for customization options like custom QEMU image
+paths and port numbers.  Appendix @ref{Android VM Setup Guide} documents
+the underlying VM layout, while @ref{Android SDK Emulator Guide}
+describes how to run the Android Studio emulator as an alternative.
+
+@strong{What is QEMU?}  QEMU is a virtual machine emulator that can run
+Android on your GNU/Linux or Darwin system, allowing you to test mobile apps
+without a physical device.
+
+@subsection stop-mobile
+
+Stop the Flutter app and QEMU Android emulator.
+
+@example
+./setup stop-mobile
+@end example
+
+This command:
+@itemize
+@item
+Stops the Flutter app process
+@item
+Gracefully shuts down the QEMU emulator
+@item
+Cleans up PID files and ADB connections
+@end itemize
+
+@node Build Commands
+@section Build Commands
+
+These commands create production-ready application packages.
+
+@subsection build-apk
+
+Build an Android APK (Android Package) file.
+
+@example
+./setup build-apk
+@end example
+
+This is the general-purpose Android build entry point:
+@itemize
+@item
+Runs @code{flutter build apk} after calling @code{check_build_prerequisites},
+which ensures @code{./setup mobile} has been executed and
+@code{flutter doctor} reports a healthy environment.
+@item
+Accepts the build flags documented in @ref{Build Options,,Build Options}
+(@code{--debug}, @code{--split-per-abi}, @code{--target-platform},
+@code{--obfuscate}, @code{--debug-info-dir}, etc.) and passes them
+through to the Flutter build.
+@item
+Copies every generated artifact into @file{builds/apk/} using the naming
+pattern @code{exposcholar-<pubspec version>-<arch>.apk}.  When building a
+universal APK the suffix is @code{-universal}; when targeting a specific
+platform the suffix becomes @code{-arm64}, @code{-arm32},
+@code{-x86_64}, etc.; and when @code{--split-per-abi} is enabled each
+ABI-specific APK is copied with the detected architecture in its name.
+@item
+Prints a summary of the files it wrote (name and size) so you can verify
+the output at a glance.
+@end itemize
+
+By default the command builds a release-mode universal APK and writes it
+to a file like
+@file{builds/apk/exposcholar-0.9.3+3-universal.apk}.  You can tailor the
+build with the available flags:
+
+@example
+./setup build-apk --debug                       # debug build
+./setup build-apk --split-per-abi               # one APK per ABI
+./setup build-apk --target-platform android-x64 # emulator-only build
+./setup build-apk --obfuscate --release         # production build
+./setup build-apk --obfuscate --debug-info-dir out/symbols
+@end example
+
+@strong{What is an APK?}  An APK is the package format used to sideload
+applications onto Android devices.  The setup script delegates to
+@code{flutter build apk} and standardizes the naming, folder layout,
+and optional obfuscation/debug-symbol management.
+
+The following subsections (@code{build-universal}, @code{build-split},
+@code{build-arm64}, etc.) are thin wrappers around @code{build-apk} that
+apply the appropriate flags for you when you do not want to specify them
+manually.
+
+@subsection build-aab
+
+Build a Google Play–ready Android App Bundle (AAB).
+
+@example
+./setup build-aab [build flags]
+@end example
+
+This command mirrors @code{build-apk} but runs
+@code{flutter build appbundle}.  It performs the same prerequisite
+checks, honors the flags in @ref{Build Options,,Build Options}
+(@code{--debug}, @code{--target-platform}, @code{--obfuscate},
+@code{--debug-info-dir}, etc.), and copies the resulting bundle to
+@file{builds/aab/exposcholar-<version>-aab.aab}.  Upload that file to the
+Google Play Console; Play will generate the device-specific APKs.
+
+@strong{What is an AAB?}  An Android App Bundle is the publishing format
+required by Google Play.  It packages all code and resources in one file
+and lets Google deliver the smallest possible APK to each user.
+
+@subsection build-ios
+
+Build the iOS application (macOS + Xcode required).
+
+@example
+./setup build-ios [--release|--debug] [--no-codesign] [--obfuscate]
+@end example
+
+This command checks that you are running on macOS with Xcode installed,
+parses the standard build flags, and then runs @code{flutter build ios}
+inside @file{mobile/}.  If you pass @code{--no-codesign} (or if the
+project is not yet configured for signing) the build completes unsigned
+so you can open it in the simulator or run @code{build-ios-ipa} later.
+The resulting @code{Runner.app} lives under
+@file{mobile/build/ios/iphoneos/}.  Use this target when you want to
+compile the app for local testing or as a precursor to generating an IPA.
+
+@subsection build-ios-ipa
+
+Build an installable/signed @code{.ipa} package (macOS + Xcode required).
+
+@example
+./setup build-ios-ipa --method appstore [other build flags]
+@end example
+
+The setup script performs a three-step pipeline:
+@enumerate
+@item
+Runs @code{flutter build ios --no-codesign} with support for
+@code{--debug}/@code{--release} and @code{--obfuscate} flags.
+@item
+Calls @code{xcodebuild archive} to create @file{Runner.xcarchive} using
+automatic code signing.
+@item
+Exports the archive via @code{xcodebuild -exportArchive} according to the
+requested distribution method: @code{development}, @code{adhoc},
+@code{appstore}, or @code{enterprise}.
+@end enumerate
+
+The final package is written to
+@file{builds/ios/exposcholar-<version>-<method>.ipa} and the command
+prints the path/size.  Because Apple requires signing, the script aborts
+with guidance if automatic signing is not configured in Xcode.
+
+@subsection build-universal
+
+Build a single APK that contains code for every supported Android ABI.
+
+@example
+./setup build-universal [--release|--debug] [--obfuscate]
+@end example
+
+This wrapper calls @code{build_apk} with options that force a
+non-split build.  It writes the artifact to
+@file{builds/apk/exposcholar-<version>-universal.apk} and prints its size.
+Use it when you need one file that runs on any device (for example,
+direct sideloading outside of Google Play).
+
+@subsection build-split
+
+Build one APK per CPU architecture.
+
+@example
+./setup build-split [--release|--debug] [--obfuscate]
+@end example
+
+This wrapper enables @code{--split-per-abi}, runs the same prerequisite
+checks as @code{build-apk}, and copies each generated file to
+@example
+@file{builds/apk/split/exposcholar-<version>-<arch>.apk}.
+@end example
+Typical output includes @code{...-arm64.apk},
+@code{...-armeabi-v7a.apk}, and @code{...-x86_64.apk}.  The smaller
+footprint per APK makes this ideal for Google Play (which
+automatically selects the right ABI) or for distributing bespoke
+builds to partners.
+
+@subsection build-arm64
+
+Build an APK that targets 64-bit ARM devices (most modern phones/tablets).
+
+@example
+./setup build-arm64 [--release|--debug] [--obfuscate]
+@end example
+
+This wrapper forces @code{--target-platform android-arm64} and writes the
+result to
+@file{builds/apk/architecture/exposcholar-<version>-arm64.apk}.
+
+@subsection build-arm32
+
+Build an APK that targets 32-bit ARM devices (older phones/tablets).
+
+@example
+./setup build-arm32 [--release|--debug] [--obfuscate]
+@end example
+
+This wrapper forces @code{--target-platform android-arm} and writes the
+artifact to
+@file{builds/apk/architecture/exposcholar-<version>-arm32.apk}.
+
+@subsection build-x86_64
+
+Build an APK for x86_64 devices (emulators or Intel-based tablets).
+
+@example
+./setup build-x86_64 [--release|--debug] [--obfuscate]
+@end example
+
+This wrapper forces @code{--target-platform android-x64} and writes the
+artifact to
+@file{builds/apk/architecture/exposcholar-<version>-x86_64.apk}.
+
+@subsection build-all
+
+Build every Android artifact (universal APK, split APKs, architecture
+APKs, and the AAB) in one pass.
+
+@example
+./setup build-all
+@end example
+
+This orchestration target runs six builds sequentially—universal, split,
+ARM64, ARM32, x86_64, and the AAB—automatically enabling
+@code{--obfuscate} for each step.  When finished it prints a summary of
+all output files (paths, sizes, compatibility notes) so you can hand off
+the right artifact to QA, partners, or the Play Store.
+
+@subsection build-debug
+
+Build a debug APK with logging and hot reload enabled.
+
+@example
+./setup build-debug
+@end example
+
+This runs @code{flutter build apk --debug}, copies the result to
+@example
+@file{builds/apk/debug/exposcholar-<version>-debug.apk},
+@end example
+and prints installation guidance (for example @code{adb install
+builds/apk/debug/...}).  Use it when you need a quick sideloadable
+build for troubleshooting.
+
+Debug builds include additional logging and are not optimized, making them
+larger but easier to debug.
+
+@node Testing Commands
+@section Testing Commands
+
+These commands run the test suites.
+
+@subsection test-server
+
+Run the Django server test suite.
+
+@example
+./setup test-server
+@end example
+
+This command:
+@itemize
+@item
+Activates the virtual environment
+@item
+Runs Django tests for the @code{accounts} and @code{exposcholar} apps
+@item
+Displays verbose output showing which tests pass or fail
+@end itemize
+
+@subsection test-mobile
+
+Run the Flutter mobile app test suite.
+
+@example
+./setup test-mobile
+@end example
+
+This command runs Flutter's test framework.  If the test harness
+encounters WebSocket connection issues (a known Flutter limitation), the
+script reports this gracefully and suggests manual verification
+alternatives.
+
+@subsection test
+
+Run all tests (server and mobile).
+
+@example
+./setup test
+@end example
+
+This is equivalent to running @code{./setup test-server} followed by
+@code{./setup test-mobile}.
+
+@subsection test-coverage
+
+Run tests with coverage reports.
+
+@example
+./setup test-coverage
+@end example
+
+This command performs two phases:
+
+@enumerate
+@item @strong{Server coverage}: activates @file{server/.venv},
+installs the @code{coverage} Python module if needed, then runs
+@example
+python -m coverage run --source="apps.accounts,apps.exposcholar"
+manage.py test ....
+@end example
+After the suite completes it emits a terminal summary and writes HTML
+artifacts to @file{server/htmlcov/index.html} along with
+@file{.coverage} data in the repository root.
+@item @strong{Mobile coverage}: invokes
+@example
+flutter test --coverage
+@end example
+to generate @file{mobile/coverage/lcov.info}.  You can convert it with
+@code{genhtml} if desired.  Flutter occasionally reports transient
+``connection was not upgraded to websocket'' errors on CI hosts; rerun
+the command or run @code{flutter test --coverage} directly if you see
+those warnings.
+@end enumerate
+
+@noindent
+Use @code{--skip-mobile} to run only the Django portion (useful on CI
+workers without Flutter), or tune the retry logic with
+@code{--mobile-retries=N} and @code{--mobile-retry-delay=SECONDS} to
+control the exponential backoff that mitigates transient Flutter test
+harness failures.  By default the command attempts the Flutter phase
+three times with delays of @code{5s}, @code{10s}, and @code{15s}; when
+all retries are exhausted it exits with a non-zero status.
+
+Use these reports to spot modules that lack tests before opening a pull
+request.
+
+@node Infrastructure Commands
+@section Infrastructure Commands
+
+These commands set up deployment and infrastructure components.
+
+@subsection infrastructure
+
+Set up basic infrastructure components.
+
+@example
+./setup infrastructure
+@end example
+
+This prepares the infrastructure directory structure and validates
+configuration files.
+
+@subsection monitoring
+
+Set up the monitoring stack (Prometheus, Grafana, Alertmanager).
+
+@example
+./setup monitoring
+@end example
+
+@subsection autoscaling
+
+Set up auto-scaling components (HPA, VPA, Cluster Autoscaler).
+
+@example
+./setup autoscaling
+@end example
+
+@subsection security
+
+Set up security policies (Network Policies, RBAC, Pod Security Policies).
+
+@example
+./setup security
+@end example
+
+@subsection backup
+
+Set up backup and disaster recovery automation.
+
+@example
+./setup backup
+@end example
+
+@subsection ci-cd
+
+Set up CI/CD pipeline configurations.
+
+@example
+./setup ci-cd
+@end example
+
+@subsection vps-deploy
+
+Deploy to a VPS (Virtual Private Server).
+
+@example
+./setup vps-deploy
+@end example
+
+This command uses the deployment script at
+@file{scripts/deploy/vps-deploy.sh} to automate VPS deployment.
+
+@node Documentation Commands
+@section Documentation Commands
+
+These commands build documentation from the Texinfo source files.
+
+@subsection docs-check
+
+Verify that Texinfo tools are available for building documentation.
+
+@example
+./setup docs-check
+@end example
+
+This checks for @code{makeinfo} or @code{texi2any} and validates that
+@file{docs/exposcholar.texi} exists.  If tools are missing, it provides
+platform-specific installation instructions.
+
+@strong{What is Texinfo?}  Texinfo is GNU's documentation format that can
+generate multiple output formats (Info, HTML, PDF) from a single source
+file.
+
+@subsection docs-info
+
+Build Info documentation from the Texinfo source.
+
+@example
+./setup docs-info
+@end example
+
+This generates @file{docs/exposcholar.info}, which can be viewed with
+@code{info exposcholar} or installed system-wide with @code{./setup
+install-info-docs}.
+
+@strong{What is Info?}  Info is GNU's hypertext documentation system,
+similar to man pages but with navigation links and hierarchical
+structure.
+
+@subsection docs-html
+
+Build HTML documentation from the Texinfo source.
+
+@example
+./setup docs-html
+@end example
+
+This generates @file{docs/exposcholar.html}, a single HTML file containing
+the complete manual.  Open it in any web browser.
+
+@subsection docs-pdf
+
+Build PDF documentation from the Texinfo source.
+
+@example
+./setup docs-pdf
+@end example
+
+This generates @file{docs/exposcholar.pdf}.  Requires TeX/LaTeX to be
+installed.  If TeX is missing, the script provides installation
+instructions.
+
+@subsection docs
+
+Build all documentation formats (Info and HTML).
+
+@example
+./setup docs
+@end example
+
+This runs both @code{docs-info} and @code{docs-html} to generate both
+formats at once.
+
+@subsection docs-clean
+
+Remove all generated documentation files.
+
+@example
+./setup docs-clean
+@end example
+
+This removes @file{exposcholar.info}, @file{exposcholar.html},
+@file{exposcholar.pdf}, and all auxiliary files created during the build
+process.
+
+@subsection install-info-docs
+
+Install Info documentation to your system.
+
+@example
+./setup install-info-docs
+@end example
+
+This copies @file{docs/exposcholar.info} to @file{$HOME/.info/} and
+registers it with the Info system.  After installation, you can view the
+manual with @code{info exposcholar}.
+
+@node Command Options
+@section Command Options
+
+Many commands accept options to customize their behavior.  Options are
+specified after the command name, using @code{--option-name} or
+@code{--option-name value} syntax.
+
+@subsection Mobile Development Options
+
+@table @code
+@item --avd-path PATH
+Path to the Android QCOW2 disk image file.  Default:
+@example
+$HOME/avd/qemu/android.qcow2.
+@end example
+
+@example
+./setup start-mobile --avd-path /custom/path/android.qcow2
+@end example
+
+@item --adb-port PORT
+ADB (Android Debug Bridge) port number.  Default: @code{5555}.
+
+@example
+./setup start-mobile --adb-port 5556
+@end example
+
+@item --qemu-port PORT
+QEMU VNC port for remote display access.  Default: @code{5900}.
+
+@example
+./setup start-mobile --qemu-port 5901
+@end example
+
+@item --camera-passthrough
+Enable camera passthrough from the host system to the Android emulator.
+This allows the emulator to use your computer's physical camera.
+
+@item --camera-vendor-id ID
+USB vendor ID for camera passthrough.  Use with @code{--camera-passthrough}.
+
+@item --camera-product-id ID
+USB product ID for camera passthrough.  Use with
+@code{--camera-passthrough}.
+
+@item --share-directory DIR
+Share a directory with the VM via VirtFS (9p filesystem).  This allows
+file sharing between your host system and the Android emulator.
+
+@example
+./setup start-mobile --share-directory ~/vm_share
+@end example
+@end table
+
+@node Build Options
+@subsection Build Options
+
+@table @code
+@item --release
+Build in release mode (optimized, no debugging symbols).  This is the
+default for APK and AAB builds.
+
+@item --debug
+Build in debug mode (includes debugging symbols, not optimized).
+
+@example
+./setup build-apk --debug
+@end example
+
+@item --split-per-abi
+Build separate APKs per CPU architecture instead of a universal APK.
+
+@example
+./setup build-apk --split-per-abi
+@end example
+
+@item --target-platform PLATFORM
+Build for a specific platform.  Valid values:
+@itemize
+@item
+@code{android-arm}
+@item
+@code{android-arm64}
+@item
+@code{android-x64}
+@end itemize
+
+@example
+./setup build-apk --target-platform android-arm64
+@end example
+
+@item --obfuscate
+Enable code obfuscation for security.  Recommended for production builds.
+Obfuscation makes reverse engineering more difficult.
+
+@example
+./setup build-apk --obfuscate --release
+@end example
+
+@item --debug-info-dir DIR
+Directory for storing debug information when obfuscation is enabled.
+Default: @code{./debug_info}.
+
+@example
+./setup build-apk --obfuscate \
+  --debug-info-dir ./custom_debug_info
+@end example
+
+@item --method METHOD
+iOS distribution method (for @code{build-ios-ipa} only).  Valid values:
+@code{development}, @code{adhoc}, @code{appstore}, @code{enterprise}.
+
+@item --no-codesign
+Skip code signing (iOS only).  Generates an unsigned build, which cannot
+be installed on devices but is useful for testing the build process.
+@end table
+
+@subsection Examples
+
+Build a release APK with obfuscation:
+@example
+./setup build-apk --obfuscate --release
+@end example
+
+Build architecture-specific APKs:
+@example
+./setup build-apk --split-per-abi --release
+@end example
+
+Start mobile with custom QEMU configuration:
+@example
+./setup start-mobile --avd-path ~/custom/android.qcow2 \
+  --adb-port 5556 --qemu-port 5901
+@end example
+
+Build iOS IPA for App Store:
+@example
+./setup build-ios-ipa --method appstore --obfuscate
+@end example

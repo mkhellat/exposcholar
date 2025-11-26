@@ -1,0 +1,2748 @@
+@node Server Security Details
+@appendix Server Security Details
+
+This appendix provides comprehensive documentation of all server-side security
+features implemented in ExpoScholar's Django application.  It expands on the
+overview provided in @ref{Security} with detailed technical
+explanations, implementation details, and configuration options.
+
+@strong{Note}: Infrastructure-level security features (bot blocking, honeypots,
+Kubernetes network policies, RBAC, pod security standards) are documented in
+@ref{Infrastructure Security}.  This appendix focuses exclusively on
+application-layer security implemented in the Django server code.
+
+@menu
+* Server Security Overview::
+* Server CSRF Protection::
+* Server Input Sanitization::
+* Server XSS Prevention::
+* Server SQL Injection Prevention::
+* Server Security Headers::
+* Server Authentication Security::
+* Server Authorization and Access Control::
+* Server Rate Limiting::
+* Server Session Security::
+* Server File Upload Security::
+* Server Audit Logging::
+* Server Production Security Settings::
+* Server Security Middleware Stack::
+* Server Security Best Practices::
+@end menu
+
+@node Server Security Overview
+@appendixsec Server Security Overview
+
+ExpoScholar implements a comprehensive defense-in-depth security strategy at
+the application layer.  All security features are implemented in the Django
+server code and work together to protect against common web application
+vulnerabilities.
+
+@strong{Security Layers}:
+@itemize
+@item
+@strong{Request Processing}: CSRF protection, input sanitization, suspicious
+activity detection
+
+@item
+@strong{Data Validation}: Input validation, type checking, length limits,
+pattern matching
+
+@item
+@strong{Authentication}: Secure password hashing, JWT tokens, session
+management
+
+@item
+@strong{Authorization}: Role-based access control, permission checks, admin
+isolation
+
+@item
+@strong{Response Security}: Security headers, content security policy, XSS
+protection
+
+@item
+@strong{Infrastructure Integration}: References to infrastructure security
+features (see @ref{Infrastructure Security})
+@end itemize
+
+@strong{Key Security Components}:
+@itemize
+@item
+@code{InputSanitizer} class: Comprehensive input sanitization
+@display
+(@file{server/apps/accounts/input_sanitization.py})
+@end display
+
+@item
+Security middleware stack: Multiple middleware components for layered
+protection
+@display
+(@file{server/apps/accounts/sanitization_middleware.py})
+@end display
+
+@item
+Session management: Enhanced session security
+@display
+(@file{server/apps/accounts/session_management.py})
+@end display
+
+@item
+Authentication decorators: Secure access control
+@display
+(@file{server/apps/accounts/auth_decorators.py})
+@end display
+
+@item
+Production settings: Hardened security configuration
+@display
+(@file{server/config/settings/production.py})
+@end display
+@end itemize
+
+@node Server CSRF Protection
+@appendixsec CSRF Protection
+
+Cross-Site Request Forgery (CSRF) protection prevents malicious websites from
+making unauthorized requests on behalf of authenticated users.
+
+@strong{What is CSRF?}  CSRF is an attack where a malicious website tricks a
+user's browser into making a request to a different website where the user is
+authenticated.  This can result in unauthorized actions being performed without
+the user's knowledge.
+
+@subheading Django's Built-in CSRF Protection
+
+Django provides built-in CSRF protection through the
+@code{CsrfViewMiddleware}:
+
+@itemize
+@item
+@strong{CSRF Token Generation}: Django generates a unique CSRF token for each
+user session
+
+@item
+@strong{Token Validation}: All POST, PUT, DELETE, and PATCH requests must
+include a valid CSRF token
+
+@item
+@strong{Token Storage}: Tokens are stored in cookies and form data
+
+@item
+@strong{Automatic Protection}: Enabled by default for all state-changing
+operations
+@end itemize
+
+@strong{Configuration} (@file{server/config/settings/base.py}):
+@example
+MIDDLEWARE = [
+    # ... other middleware ...
+    "django.middleware.csrf.CsrfViewMiddleware",
+    # ... other middleware ...
+]
+@end example
+
+@strong{CSRF Cookie Settings} (
+@display
+@file{server/config/settings/base.py} and
+@file{server/config/settings/production.py}
+@end display
+):
+@itemize
+@item
+@code{CSRF_COOKIE_SECURE = True}: HTTPS only in production (set in
+@file{production.py})
+
+@item
+@code{CSRF_COOKIE_HTTPONLY = False}: Allow JavaScript access for AJAX requests
+(Django default)
+
+@item
+@code{CSRF_COOKIE_SAMESITE = 'Strict'}: Prevent cross-site requests (set in
+@file{base.py} via @code{SESSION_COOKIE_SAMESITE}, which also applies to CSRF
+cookies)
+
+@item
+@code{CSRF_USE_SESSIONS = False}: Use cookies for token storage (Django default)
+
+@item
+@code{CSRF_COOKIE_NAME = 'csrftoken'}: Default cookie name (Django default)
+
+@item
+@code{CSRF_HEADER_NAME = 'HTTP_X_CSRFTOKEN'}: Header name for AJAX requests
+(Django default)
+
+@item
+@code{CSRF_TRUSTED_ORIGINS = []}: Trusted origins for CSRF exemption
+(configure as needed for webhooks)
+@end itemize
+
+@subheading CSRF Token Usage in Templates
+
+@strong{Form-based requests}:
+@example
+<form method="post">
+    @{%% csrf_token %%@}
+    <!-- form fields -->
+</form>
+@end example
+
+@strong{AJAX requests}:
+@example
+// Get CSRF token from cookie
+function getCookie(name) @{
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') @{
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) @{
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) @{
+                cookieValue =
+                decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            @}
+        @}
+    @}
+    return cookieValue;
+@}
+
+// Include CSRF token in AJAX requests
+fetch('/api/endpoint/', @{
+    method: 'POST',
+    headers: @{
+        'X-CSRFToken': getCookie('csrftoken'),
+        'Content-Type': 'application/json',
+    @},
+    body: JSON.stringify(@{@'data': 'value'@})
+@});
+@end example
+
+@subheading CSRF Exemption
+
+Certain endpoints may need CSRF exemption (e.g., webhooks from external
+services):
+
+@example
+from django.views.decorators.csrf import csrf_exempt
+from django.utils.decorators import method_decorator
+
+@@csrf_exempt
+def webhook_endpoint(request):
+    # Webhook processing
+    pass
+
+# For class-based views
+@@method_decorator(csrf_exempt, name='dispatch')
+class WebhookView(View):
+    def post(self, request):
+        # Webhook processing
+        pass
+@end example
+
+@strong{Warning}: Only exempt endpoints that absolutely require it (e.g.,
+webhooks with signature verification).  Never exempt user-facing endpoints.
+
+@subheading CSRF Protection Best Practices
+
+@itemize
+@item
+Always include @code{@{%% csrf_token %%@}} in forms
+
+@item
+Include CSRF token in AJAX requests via @code{X-CSRFToken} header
+
+@item
+Use @code{CSRF_COOKIE_SECURE = True} in production (HTTPS only)
+
+@item
+Use @code{CSRF_COOKIE_SAMESITE = 'Strict'} to prevent cross-site requests
+
+@item
+Verify webhook signatures before processing (if using @code{csrf_exempt})
+
+@item
+Regularly audit CSRF exemptions to ensure they're still necessary
+@end itemize
+
+@node Server Input Sanitization
+@appendixsec Input Sanitization
+
+Comprehensive input sanitization is the first line of defense against
+injection attacks, XSS, and other input-based vulnerabilities.
+
+@strong{What is input sanitization?}  Input sanitization is the process of
+cleaning, validating, and normalizing user-provided data before it is processed
+or stored.  This prevents malicious code from being executed or stored in the
+database.
+
+@subheading InputSanitizer Class
+
+The @code{InputSanitizer} class
+(@file{server/apps/accounts/input_sanitization.py}) provides
+comprehensive sanitization methods:
+
+@strong{Core Methods}:
+@itemize
+@item
+@code{sanitize_text()}: General text sanitization
+
+@item
+@code{sanitize_html()}: HTML content sanitization
+
+@item
+@code{sanitize_email()}: Email address validation and sanitization
+
+@item
+@code{sanitize_url()}: URL validation and sanitization
+
+@item
+@code{sanitize_payment_data()}: Payment-specific data sanitization
+
+@item
+@code{sanitize_admin_input()}: Admin interface input sanitization
+
+@item
+@code{sanitize_query_params()}: Query parameter sanitization
+
+@item
+@code{sanitize_file_upload()}: File upload validation
+@end itemize
+
+@subheading HTML Sanitization
+
+@strong{Allowed HTML Tags}:
+@example
+ALLOWED_HTML_TAGS = [
+    'p', 'br', 'strong', 'em', 'u', 'b', 'i',
+    'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+    'blockquote', 'pre', 'code'
+]
+@end example
+
+@strong{Allowed HTML Attributes}:
+@example
+ALLOWED_HTML_ATTRIBUTES = @{
+    'a': ['href', 'title'],
+    'img': ['src', 'alt', 'title', 'width', 'height'],
+    'blockquote': ['cite'],
+    'pre': ['class'],
+    'code': ['class']
+@}
+@end example
+
+@strong{Dangerous Patterns Removed}:
+@itemize
+@item
+@code{<script>} tags and all JavaScript code
+
+@item
+@code{<iframe>} tags (prevents clickjacking)
+
+@item
+@code{<object>} and @code{<embed>} tags
+
+@item
+@code{<form>} tags (prevents form injection)
+
+@item
+@code{javascript:} and @code{vbscript:} protocols
+
+@item
+@code{data:} URLs (prevents data URI attacks)
+
+@item
+Inline event handlers (@code{onclick=}, @code{onerror=}, etc.)
+
+@item
+CSS expressions and behaviors
+@end itemize
+
+@strong{Example Usage}:
+@example
+from apps.accounts.input_sanitization import InputSanitizer
+
+# Sanitize plain text
+clean_text = InputSanitizer.sanitize_text(user_input)
+
+# Sanitize HTML content
+clean_html = InputSanitizer.sanitize_html(user_html)
+
+# Sanitize with HTML allowed
+clean_html = InputSanitizer.sanitize_text(user_input, allow_html=True)
+@end example
+
+@subheading SQL Injection Prevention
+
+The @code{InputSanitizer} detects and blocks SQL injection patterns:
+
+@strong{Detected Patterns}:
+@itemize
+@item
+@code{UNION SELECT} statements
+
+@item
+@code{DROP TABLE}, @code{DELETE FROM}, @code{INSERT INTO}, @code{UPDATE SET}
+
+@item
+@code{ALTER TABLE}, @code{CREATE TABLE}
+
+@item
+@code{EXEC()} and @code{EXECUTE()} calls
+
+@item
+Stored procedure calls (@code{sp_}, @code{xp_})
+
+@item
+SQL comments (@code{--}, @code{/* */})
+
+@item
+Multiple statement attempts (@code{; DROP}, @code{; DELETE}, etc.)
+@end itemize
+
+@strong{How It Works}:
+@itemize
+@item
+Pattern matching against known SQL injection signatures
+
+@item
+Raises @code{ValidationError} when suspicious patterns are detected
+
+@item
+Logs suspicious input for security monitoring
+
+@item
+Works in conjunction with Django's ORM (which provides additional protection)
+@end itemize
+
+@strong{Example}:
+@example
+# This will raise ValidationError
+try:
+    clean_input =
+    InputSanitizer.sanitize_text("'; DROP TABLE users; --")
+except ValidationError as e:
+    # Log and handle the error
+    logger.warning(f"SQL injection attempt detected: @{e@}")
+@end example
+
+@strong{Note}: Django's ORM provides primary protection against SQL injection
+by using parameterized queries.  Input sanitization provides an additional
+layer of defense.
+
+@subheading Path Traversal Prevention
+
+Path traversal attacks attempt to access files outside intended directories:
+
+@strong{Detected Patterns}:
+@itemize
+@item
+@code{../} and @code{..\\} (directory traversal)
+
+@item
+URL-encoded variants (@code{%2e%2e%2f}, @code{%2e%2e%5c})
+
+@item
+Double-encoded variants (@code{%252e%252e%252f})
+@end itemize
+
+@strong{Example}:
+@example
+# This will raise ValidationError
+try:
+    clean_url = InputSanitizer.sanitize_url("../../../etc/passwd")
+except ValidationError as e:
+    # Path traversal detected
+    logger.warning(f"Path traversal attempt: @{e@}")
+@end example
+
+@subheading Email Sanitization
+
+Email addresses are validated and sanitized:
+
+@itemize
+@item
+Strips whitespace and converts to lowercase
+
+@item
+Removes dangerous characters (@code{<}, @code{>}, @code{"}, @code{'})
+
+@item
+Validates email format using regex pattern
+
+@item
+Limits length to 254 characters (RFC 5321)
+
+@item
+Raises @code{ValidationError} for invalid formats
+@end itemize
+
+@subheading URL Sanitization
+
+URLs are validated and sanitized:
+
+@itemize
+@item
+Blocks dangerous protocols (@code{javascript:}, @code{vbscript:}, @code{data:},
+@code{file:})
+
+@item
+Validates URL structure using @code{urllib.parse}
+
+@item
+Detects path traversal attempts
+
+@item
+Limits length to 2048 characters
+
+@item
+Adds @code{http://} scheme if missing
+@end itemize
+
+@subheading Payment Data Sanitization
+
+Payment-related data receives enhanced sanitization via
+@code{InputSanitizer.sanitize_payment_data()}
+(@file{server/apps/accounts/input_sanitization.py}):
+
+@itemize
+@item
+Email addresses validated and sanitized (for keys like @code{email},
+@code{customer_email})
+
+@item
+URLs validated (for keys like @code{url}, @code{return_url},
+@code{cancel_url})
+
+@item
+Amounts validated (range: 0 to 1,000,000) for keys like @code{amount},
+@code{price}, @code{total}
+
+@item
+Descriptions and metadata sanitized (max 500 characters for
+@code{description}, @code{notes}, @code{metadata})
+
+@item
+Other string values sanitized (max 200 characters)
+
+@item
+Nested dictionaries and lists recursively sanitized
+
+@item
+Keys sanitized (max 100 characters)
+@end itemize
+
+@strong{Payment Sanitization Middleware}: The
+@display
+@code{PaymentSanitizationMiddleware}
+@end display
+(@file{server/apps/accounts/sanitization_middleware.py}) automatically
+applies this sanitization to payment-related endpoints and logs
+payment requests for audit purposes.
+
+@subheading File Upload Sanitization
+
+File uploads are validated for security:
+
+@itemize
+@item
+Filename sanitization (removes dangerous characters)
+
+@item
+Path traversal detection in filenames
+
+@item
+Dangerous extension blocking (@code{.exe}, @code{.bat}, @code{.js}, etc.)
+
+@item
+Content type validation (whitelist approach)
+
+@item
+File size limits (10MB maximum)
+
+@item
+Returns sanitized filename, content type, and size
+@end itemize
+
+@strong{Allowed File Types}:
+@itemize
+@item
+Images: @code{image/jpeg}, @code{image/png}, @code{image/gif}, @code{image/webp}
+
+@item
+Documents: @code{application/pdf}, @code{text/plain}, @code{text/csv}
+
+@item
+Office documents: Word, Excel (OpenXML formats)
+@end itemize
+
+@node Server XSS Prevention
+@appendixsec XSS Prevention
+
+Cross-Site Scripting (XSS) prevention protects against malicious script
+injection through user input.
+
+@strong{What is XSS?}  XSS is an attack where malicious scripts are injected
+into web pages viewed by other users.  These scripts can steal cookies, session
+tokens, or perform actions on behalf of the user.
+
+@subheading XSS Prevention Strategies
+
+ExpoScholar uses multiple layers of XSS prevention:
+
+@strong{1. Input Sanitization}:
+@itemize
+@item
+All user input is sanitized before processing (see @ref{Input Sanitization})
+
+@item
+HTML tags are stripped or sanitized based on context
+
+@item
+JavaScript code is removed from all input
+
+@item
+Event handlers are stripped from HTML attributes
+@end itemize
+
+@strong{2. Output Escaping}:
+@itemize
+@item
+Django templates automatically escape all variables by default
+
+@item
+Use @code{@{%% autoescape on %%@}} to ensure escaping is enabled
+
+@item
+Use @code{@{%% verbatim %%@}} only when necessary (with caution)
+
+@item
+Mark safe content explicitly with @code{@{%% filter safe %%@}} or
+@code{@{%% autoescape off %%@}} only for trusted content
+@end itemize
+
+@strong{3. Content Security Policy}:
+@itemize
+@item
+CSP headers restrict which scripts can execute (see @ref{Server
+Security Headers})
+
+@item
+Prevents inline scripts and eval() usage
+
+@item
+Restricts external script sources
+@end itemize
+
+@strong{4. Security Headers}:
+@itemize
+@item
+@code{X-XSS-Protection} header enables browser XSS filtering
+
+@item
+@code{X-Content-Type-Options: nosniff} prevents MIME type sniffing
+
+@item
+@code{X-Frame-Options: DENY} prevents clickjacking
+@end itemize
+
+@subheading Template Escaping
+
+Django automatically escapes template variables:
+
+@example
+@{# This is automatically escaped #@}
+<p>@{@{ user_input @}@}</p>
+
+@{# This is NOT escaped (use with caution) #@}
+<p>@{%% filter safe %%@}@{@{ trusted_content @}@}@{%% endfilter %%@}</p>
+
+@{# Explicit escaping #@}
+<p>@{%% autoescape on %%@}
+    @{@{ user_input @}@}
+@{%% endautoescape %%@}</p>
+@end example
+
+@strong{Best Practices}:
+@itemize
+@item
+Always use automatic escaping (Django default)
+
+@item
+Only mark content as safe if it's from a trusted source
+
+@item
+Sanitize user input before storing in database
+
+@item
+Use @code{bleach} library for HTML sanitization when allowing HTML
+
+@item
+Never trust user input, even from authenticated users
+@end itemize
+
+@node Server SQL Injection Prevention
+@appendixsec SQL Injection Prevention
+
+SQL injection prevention protects against malicious SQL code injection through
+user input.
+
+@strong{What is SQL injection?}  SQL injection is an attack where malicious SQL
+code is inserted into database queries, potentially allowing unauthorized data
+access or modification.
+
+@subheading Django ORM Protection
+
+Django's ORM provides primary protection against SQL injection:
+
+@strong{Parameterized Queries}:
+@itemize
+@item
+Django ORM uses parameterized queries by default
+
+@item
+User input is automatically escaped and quoted
+
+@item
+No raw SQL is constructed from user input
+
+@item
+Database drivers handle proper escaping
+@end itemize
+
+@strong{Example (Safe)}:
+@example
+# Safe: Django ORM automatically escapes
+User.objects.filter(email=user_input)
+
+# Safe: Parameterized query
+User.objects.raw("SELECT * FROM users WHERE email = %s", [user_input])
+
+# UNSAFE: Never do this
+User.objects.raw(f"SELECT * FROM users WHERE email = '@{'user_input'@}'")
+@end example
+
+@subheading Input Sanitization Layer
+
+Input sanitization provides additional protection:
+
+@itemize
+@item
+Detects SQL injection patterns before database queries
+
+@item
+Raises @code{ValidationError} when suspicious patterns are detected
+
+@item
+Logs SQL injection attempts for security monitoring
+
+@item
+Works in conjunction with ORM protection
+@end itemize
+
+@strong{Detected Patterns} (see @ref{Input Sanitization}):
+@itemize
+@item
+@code{UNION SELECT}, @code{DROP TABLE}, @code{DELETE FROM}
+
+@item
+@code{INSERT INTO}, @code{UPDATE SET}, @code{ALTER TABLE}
+
+@item
+@code{EXEC()}, @code{EXECUTE()}, stored procedures
+
+@item
+SQL comments and multiple statements
+@end itemize
+
+@subheading Raw SQL Queries
+
+When using raw SQL queries, always use parameterization:
+
+@strong{Safe Raw Queries}:
+@example
+# Safe: Parameterized
+User.objects.raw("SELECT * FROM users WHERE email = %s", [email])
+
+# Safe: Named parameters
+User.objects.raw("SELECT * FROM users WHERE email = %(email)s",
+@{@'email': email@})
+
+# UNSAFE: String formatting
+User.objects.raw(f"SELECT * FROM users WHERE email = '@{'email'@}'")
+@end example
+
+@strong{Best Practices}:
+@itemize
+@item
+Always use Django ORM when possible
+
+@item
+Use parameterized queries for raw SQL
+
+@item
+Never construct SQL queries from user input
+
+@item
+Validate and sanitize input before database operations
+
+@item
+Use database user with minimal privileges
+
+@item
+Regularly audit raw SQL queries for security
+@end itemize
+
+@node Server Security Headers
+@appendixsec Security Headers
+
+Security headers provide additional protection at the HTTP response
+level.
+
+@subheading Security Headers Configuration
+
+Security headers are added by the @code{InputSanitizationMiddleware}:
+
+@strong{Headers Added}:
+@itemize
+@item
+@code{X-Content-Type-Options: nosniff}: Prevents MIME type sniffing
+
+@item
+@code{X-Frame-Options: DENY}: Prevents clickjacking attacks
+
+@item
+@code{X-XSS-Protection: 1; mode=block}: Enables browser XSS filtering
+
+@item
+@code{Referrer-Policy: strict-origin-when-cross-origin}: Controls referrer
+information
+
+@item
+@code{Content-Security-Policy}: Restricts resource loading (see below)
+
+@item
+@code{X-Input-Sanitized: true}: Indicates input was sanitized
+@end itemize
+
+@subheading Content Security Policy (CSP)
+
+CSP restricts which resources can be loaded and executed:
+
+@strong{Development CSP} (more permissive):
+@example
+Content-Security-Policy: default-src 'self' 'unsafe-inline'
+'unsafe-eval' data: blob:;
+  script-src 'self' 'unsafe-inline' 'unsafe-eval'
+  https://cdn.jsdelivr.net https://code.jquery.com;
+  style-src 'self' 'unsafe-inline' 'unsafe-eval'
+  https://cdn.jsdelivr.net https://fonts.googleapis.com
+  https://cdnjs.cloudflare.com;
+  img-src 'self' data: blob: http: https: https://flagcdn.com;
+  font-src 'self' data: http: https: https://fonts.gstatic.com
+  https://cdnjs.cloudflare.com;
+  media-src 'self' blob:;
+  connect-src 'self' http: https: ws: wss:;
+  frame-ancestors 'self';
+@end example
+
+@strong{Production CSP} (stricter):
+@example
+Content-Security-Policy: default-src 'self';
+  script-src 'self' 'unsafe-inline' 'unsafe-eval'
+  https://cdn.jsdelivr.net https://code.jquery.com;
+  style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net
+  https://fonts.googleapis.com https://cdnjs.cloudflare.com;
+  img-src 'self' data: https: https://flagcdn.com;
+  font-src 'self' data: https://fonts.gstatic.com
+  https://cdn.jsdelivr.net https://cdnjs.cloudflare.com;
+  media-src 'self' blob:;
+  connect-src 'self' https:;
+  frame-ancestors 'none';
+@end example
+
+@strong{CSP Directives Explained}:
+@itemize
+@item
+@code{default-src}: Default policy for all resource types
+
+@item
+@code{script-src}: Controls JavaScript execution
+
+@item
+@code{style-src}: Controls CSS loading
+
+@item
+@code{img-src}: Controls image loading
+
+@item
+@code{font-src}: Controls font loading
+
+@item
+@code{media-src}: Controls media (audio/video) loading
+
+@item
+@code{connect-src}: Controls AJAX, WebSocket, and fetch requests
+
+@item
+@code{frame-ancestors}: Controls which sites can embed the page
+@end itemize
+
+@subheading Production Security Headers
+
+Additional security headers in production settings:
+
+@strong{HSTS (HTTP Strict Transport Security)}:
+@example
+SECURE_HSTS_SECONDS = 31536000  # 1 year
+SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+SECURE_HSTS_PRELOAD = False     # Set to True if preloading HSTS
+@end example
+
+@strong{SSL/TLS Settings}:
+@example
+SECURE_SSL_REDIRECT = True  # Redirect HTTP to HTTPS
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+@end example
+
+@strong{Frame Options}:
+@example
+X_FRAME_OPTIONS = 'DENY'    # Prevent embedding in frames
+@end example
+
+@node Server Authentication Security
+@appendixsec Authentication Security
+
+Authentication security ensures that user identities are verified
+securely.
+
+@subheading Password Hashing
+
+Django uses secure password hashing algorithms:
+
+@strong{Default Algorithm}: PBKDF2 with SHA-256
+
+@itemize
+@item
+Iterations: 260,000 (configurable via @code{PASSWORD_HASHERS})
+
+@item
+Salt: Random salt per password
+
+@item
+Stretching: Multiple iterations prevent brute-force attacks
+
+@item
+Upgradeable: Can migrate to stronger algorithms (e.g., Argon2)
+@end itemize
+
+@strong{Password Hasher Configuration}:
+Django uses its default password hashers unless explicitly configured.
+The default hasher is PBKDF2 with SHA-256.  To use stronger algorithms
+like Argon2, configure @code{PASSWORD_HASHERS} in your settings:
+
+@example
+PASSWORD_HASHERS = [
+    # Recommended (strongest)
+    'django.contrib.auth.hashers.Argon2PasswordHasher',
+    # Default fallback
+    'django.contrib.auth.hashers.PBKDF2PasswordHasher', 
+    'django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher',
+    'django.contrib.auth.hashers.BCryptSHA256PasswordHasher',
+]
+@end example
+
+@strong{Note}: ExpoScholar uses Django's default password hashers
+(PBKDF2 with SHA-256).  To upgrade to Argon2, add the configuration
+above to your settings file.  Django will automatically upgrade
+password hashes when users log in.
+
+@strong{Best Practices}:
+@itemize
+@item
+Use Argon2 for new deployments (strongest algorithm)
+
+@item
+Never store passwords in plain text
+
+@item
+Use strong password requirements (length, complexity)
+
+@item
+Implement password expiration policies for sensitive accounts
+
+@item
+Use two-factor authentication (2FA) for admin accounts
+@end itemize
+
+@subheading JWT Authentication
+
+JWT (JSON Web Token) tokens provide stateless authentication:
+
+@strong{JWT Configuration} (@file{server/config/settings/base.py}):
+@example
+from datetime import timedelta
+
+SIMPLE_JWT = @{
+    # Extended for large file uploads
+    'ACCESS_TOKEN_LIFETIME': timedelta(hours=24),
+    # 30 days for mobile app sync
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=30), 
+    'AUTH_HEADER_TYPES': ('Bearer',),
+@}
+@end example
+
+@strong{JWT Security Features}:
+@itemize
+@item
+Extended access tokens (24 hours) to support large file uploads and bulk sync
+operations
+
+@item
+Long-lived refresh tokens (30 days) for seamless mobile app operations
+
+@item
+Bearer token authentication via @code{AUTH_HEADER_TYPES}
+
+@item
+HMAC-SHA256 signing algorithm (default for SimpleJWT)
+
+@item
+JWT authentication configured for Django REST Framework API endpoints
+@end itemize
+
+@strong{Note}: Access tokens are extended to 24 hours (instead of the
+typical 60 minutes) to support long-running operations like large
+video uploads (up to 10GB) and bulk synchronization operations in the
+mobile app.  This matches the Nginx 24-hour timeout for seamless
+mobile app operations.
+
+@subheading Email-Based Authentication
+
+ExpoScholar uses email-based authentication instead of usernames:
+
+@strong{Benefits}:
+@itemize
+@item
+Reduces username enumeration attacks
+
+@item
+Simplifies user experience (one less credential to remember)
+
+@item
+Easier account recovery (email-based password reset)
+
+@item
+Better integration with email verification
+@end itemize
+
+@strong{Email Validation}:
+@itemize
+@item
+Email addresses are validated and sanitized (see @ref{Input Sanitization})
+
+@item
+Format validation using regex patterns
+
+@item
+Length limits (254 characters maximum)
+
+@item
+Case-insensitive matching (converted to lowercase)
+@end itemize
+
+@node Server Authorization and Access Control
+@appendixsec Authorization and Access Control
+
+Authorization ensures that authenticated users can only access resources they
+are permitted to use.
+
+@subheading Role-Based Access Control (RBAC)
+
+ExpoScholar implements RBAC through Django's permission system:
+
+@strong{Permission Levels}:
+@itemize
+@item
+@strong{Regular Users}: Can create and manage their own content
+
+@item
+@strong{Staff Users}: Can access admin interface (limited permissions)
+
+@item
+@strong{Superusers}: Full administrative access
+
+@item
+@strong{Custom Roles}: Application-specific roles (e.g., subscription admin)
+@end itemize
+
+@subheading Authentication Decorators
+
+Custom decorators provide fine-grained access control:
+
+@strong{Available Decorators} (@file{server/apps/accounts/auth_decorators.py}):
+
+@itemize
+@item
+@code{@@subscription_admin_required}: Requires subscription admin role
+
+@item
+@code{@@secure_admin_required}: Enhanced admin access with security checks
+
+@item
+@code{@@is_suspicious_admin_activity}: Detects suspicious admin activity
+@end itemize
+
+@strong{Example Usage}:
+@example
+from apps.accounts.auth_decorators import secure_admin_required
+
+@@secure_admin_required
+def admin_payment_view(request):
+    # Only accessible to admins with security checks
+    pass
+@end example
+
+@subheading Permission Checks
+
+Django's permission system provides object-level permissions:
+
+@strong{Model Permissions}:
+@itemize
+@item
+@code{add_<model>}: Can create instances
+
+@item
+@code{change_<model>}: Can modify instances
+
+@item
+@code{delete_<model>}: Can delete instances
+
+@item
+@code{view_<model>}: Can view instances
+@end itemize
+
+@strong{Example}:
+@example
+from django.contrib.auth.decorators import permission_required
+
+@@permission_required('accounts.view_payment')
+def view_payment(request, payment_id):
+    # Only users with view_payment permission
+    pass
+@end example
+
+@subheading Admin Interface Security
+
+Admin interface has additional security measures:
+
+@itemize
+@item
+Separate session backend for admin users via
+@display
+@code{custom_session_backend}
+(@file{server/apps/accounts/custom_session_backend.py})
+@end display
+
+@item
+Shorter session timeout (15 minutes default) via
+@display
+@code{ADMIN_SESSION_TIMEOUT = 900} in
+@file{server/config/settings/base.py}
+@end display
+
+@item
+IP address and user agent tracking via
+@display
+@code{SessionManager} in
+@file{server/apps/accounts/session_management.py}
+@end display
+
+@item
+Suspicious activity detection via
+@display
+@code{is_suspicious_admin_activity()} in
+@file{server/apps/accounts/auth_decorators.py} and
+@code{SessionManager.detect_suspicious_activity()}
+@end display
+
+@item
+Enhanced input sanitization for admin endpoints via
+@display
+@code{AdminSanitizationMiddleware}
+(@file{server/apps/accounts/sanitization_middleware.py})
+@end display
+
+@item
+Audit logging for all admin requests via
+@display
+@code{log_admin_login()} in
+@file{server/apps/accounts/audit_logging.py}
+@end display
+@end itemize
+
+@node Server Rate Limiting
+@appendixsec Rate Limiting
+
+Rate limiting prevents abuse by restricting the number of requests a user or IP
+address can make within a time window.  This protects against brute-force
+attacks, API abuse, and DDoS attempts.
+
+@strong{What is rate limiting?}  Rate limiting is a technique that limits how
+many requests a client can make in a given time period.  When the limit is
+exceeded, the server returns HTTP 429 (Too Many Requests) with a JSON response
+containing an error message and retry_after value (in seconds).
+
+@subheading Rate Limiting Implementation
+
+Rate limiting is implemented using decorators in
+@file{server/apps/accounts/rate_limiting.py}.  The system uses Django's cache
+system (typically Redis in production) to track request counts, allowing
+distributed rate limiting across multiple server instances.
+
+@strong{Core Decorator}: @code{rate_limit()}
+@example
+def rate_limit(max_requests=10, window_seconds=60, key_func=None):
+    """
+    Rate limiting decorator
+    
+    Args:
+        max_requests: Maximum number of requests allowed in the time
+        window
+        window_seconds: Time window in seconds
+        key_func: Function to generate cache key (defaults to
+        user-based key)
+    """
+@end example
+
+@strong{How It Works}:
+@itemize
+@item
+Generates a cache key based on user ID (authenticated) or IP address
+(anonymous)
+
+@item
+Retrieves current request count from cache
+
+@item
+If count exceeds limit, returns HTTP 429 with JSON response containing error
+message and retry_after value
+
+@item
+Otherwise, increments count and allows the request
+
+@item
+Cache key expires after the time window
+@end itemize
+
+@subheading Rate Limiting Types
+
+@strong{User-Based Limiting}:
+@itemize
+@item
+For authenticated users, rate limits are applied per user ID
+@item
+Cache key format: @code{rate_limit:user:@{user_id@}:@{view_name@}}
+@item
+Allows different limits for different users
+@end itemize
+
+@strong{IP-Based Limiting}:
+@itemize
+@item
+For anonymous users, rate limits are applied per IP address
+@item
+Cache key format: @code{rate_limit:ip:@{ip_address@}:@{view_name@}}
+@item
+Uses @code{get_client_ip()} to extract IP (handles X-Forwarded-For headers)
+@end itemize
+
+@strong{Custom Key Generation}:
+@itemize
+@item
+Supports custom key functions for more precise rate limiting
+@item
+@code{payment_fingerprint_key()} combines user ID, IP, and user agent for
+payment endpoints
+@item
+Creates MD5 hash of fingerprint for cache key
+@end itemize
+
+@subheading Specialized Rate Limiters
+
+@strong{Payment Rate Limiting} (@code{payment_rate_limit()}):
+@itemize
+@item
+Default: 5 requests per 5 minutes (300 seconds)
+@item
+More restrictive than general rate limiting
+@item
+Used for payment processing endpoints
+@item
+Prevents payment fraud and abuse
+@end itemize
+
+@strong{Admin Rate Limiting} (@code{admin_rate_limit()}):
+@itemize
+@item
+Default: 20 requests per minute (60 seconds)
+@item
+Moderate limits for admin endpoints
+@item
+Used in @code{secure_admin_required} decorator
+@item
+Balances security with admin productivity
+@end itemize
+
+@subheading Rate Limit Configurations
+
+Predefined rate limit configurations are available for specific endpoints:
+
+@strong{Payment Endpoints} (@code{PAYMENT_RATE_LIMITS}):
+@example
+PAYMENT_RATE_LIMITS = @{
+    'stripe_create_payment_intent': @{'max_requests': 5,
+    'window_seconds': 300@},
+    'paypal_create_payment': @{'max_requests': 5, 'window_seconds':
+    300@},
+    'stripe_payment_confirm': @{'max_requests': 10, 'window_seconds':
+    300@},
+    'paypal_payment_success': @{'max_requests': 10, 'window_seconds':
+    300@},
+    'subscription_payment': @{'max_requests': 3, 'window_seconds':
+    600@},
+@}
+@end example
+
+@strong{Admin Endpoints} (@code{ADMIN_RATE_LIMITS}):
+@example
+ADMIN_RATE_LIMITS = @{
+    'admin_payment_refund': @{'max_requests': 10, 'window_seconds':
+    300@},
+    'admin_bulk_refund': @{'max_requests': 5, 'window_seconds': 600@},
+    'admin_payment_analytics': @{'max_requests': 20, 'window_seconds':
+    60@},
+@}
+@end example
+
+@strong{Getting Configuration}: Use
+@code{get_rate_limit_config(endpoint_name, limit_type)} to retrieve
+configuration for a specific endpoint.
+
+@subheading Usage Examples
+
+@strong{Basic Rate Limiting}:
+@example
+from apps.accounts.rate_limiting import rate_limit
+
+@@rate_limit(max_requests=10, window_seconds=60)
+def my_view(request):
+    # View logic
+    pass
+@end example
+
+@strong{Payment Rate Limiting}:
+@example
+from apps.accounts.rate_limiting import payment_rate_limit
+
+@@payment_rate_limit(max_requests=5, window_seconds=300)
+def process_payment(request):
+    # Payment processing logic
+    pass
+@end example
+
+@strong{Custom Key Function}:
+@example
+from apps.accounts.rate_limiting import rate_limit,
+     payment_fingerprint_key
+
+@@rate_limit(max_requests=5, window_seconds=300,
+key_func=payment_fingerprint_key)
+def payment_endpoint(request):
+    # Uses fingerprint-based rate limiting
+    pass
+@end example
+
+@subheading Payment Abuse Detection
+
+The @code{check_payment_abuse()} function provides additional protection:
+
+@strong{Checks}:
+@itemize
+@item
+Recent failed payments (more than 5 in 24 hours for a user) - checks
+@code{SubscriptionPayment} model for failed payments in the last 24 hours
+
+@item
+IP-based payment attempts (more than 10 in 1 hour from an IP) - tracks
+payment attempts per IP address in cache
+
+@item
+Returns @code{True} if abuse is detected, @code{False} otherwise
+
+@item
+Increments IP-based attempt counter in cache (expires after 1 hour)
+@end itemize
+
+@strong{Implementation Note}: The @code{check_payment_abuse()} function uses
+@code{time.timezone.now()} and @code{time.timezone.timedelta()} which may not
+work as intended.  The function should use Django's timezone utilities
+(@code{django.utils.timezone}) instead.  This is a known issue in the codebase.
+
+@strong{Usage}:
+@example
+from apps.accounts.rate_limiting import check_payment_abuse
+
+def process_payment(request):
+    if check_payment_abuse(request, user=request.user):
+        return JsonResponse(@{'error': 'Payment abuse detected'@},
+        status=429)
+    # Process payment
+@end example
+
+@subheading Rate Limit Violation Logging
+
+Rate limit violations are logged for security monitoring:
+
+@strong{Logging Function}: @code{log_rate_limit_violation(request,
+endpoint, limit_type)}
+@itemize
+@item
+Logs user ID (or 'anonymous')
+@item
+Logs IP address
+@item
+Logs endpoint name
+@item
+Logs user agent
+@item
+Logs limit type (general, payment, admin)
+@end itemize
+
+@strong{Integration}: Rate limit violations are automatically logged
+when limits are exceeded (via @code{logger.warning()} in the
+@code{rate_limit()} decorator).  The
+@display
+@code{secure_admin_required}
+@end display
+decorator also calls @code{log_rate_limit_violation()} for
+authentication failures, unauthorized access attempts, and suspicious
+activity detection (see
+@file{server/apps/accounts/auth_decorators.py}).
+
+@subheading Rate Limiting Best Practices
+
+@itemize
+@item
+@strong{Use appropriate limits}: Stricter limits for sensitive endpoints
+(payments, authentication), more lenient for general endpoints
+
+@item
+@strong{Consider user experience}: Don't set limits too low for
+legitimate users
+
+@item
+@strong{Use distributed cache}: Redis or similar for multi-server deployments
+
+@item
+@strong{Monitor violations}: Review rate limit violation logs regularly
+
+@item
+@strong{Custom keys for precision}: Use fingerprint-based keys for payment
+endpoints to prevent abuse
+
+@item
+@strong{Combine with other security}: Rate limiting complements input
+sanitization, CSRF protection, and authentication
+
+@item
+@strong{Adjust based on traffic}: Monitor and adjust limits based on actual
+usage patterns
+@end itemize
+
+@node Server Session Security
+@appendixsec Session Security
+
+Session security protects user sessions from hijacking and unauthorized access.
+
+@subheading Session Configuration
+
+@strong{Base Settings} (@file{server/config/settings/base.py}):
+@example
+SESSION_ENGINE = 'apps.accounts.custom_session_backend'
+SESSION_COOKIE_AGE = 1800               # 30 minutes
+SESSION_SAVE_EVERY_REQUEST = True
+SESSION_EXPIRE_AT_BROWSER_CLOSE = False # Allow sessions to persist
+                                        # for mobile apps
+SESSION_COOKIE_SECURE = True            # HTTPS only (overridden in
+                                        # development.py)
+SESSION_COOKIE_HTTPONLY = True          # No JavaScript access
+SESSION_COOKIE_SAMESITE = 'Strict'      # CSRF protection
+SESSION_COOKIE_NAME = 'exposcholar_sessionid'
+@end example
+
+@strong{Production Settings} (@file{server/config/settings/production.py}):
+@example
+SESSION_ENGINE = 'django.contrib.sessions.backends.cache'
+SESSION_CACHE_ALIAS = 'default'
+CACHES = @{
+    'default': @{
+        'BACKEND': 'django.core.cache.backends.redis.RedisCache',
+        'LOCATION': os.environ.get('REDIS_URL',
+                                   'redis://127.0.0.1:6379/1'),
+    @}
+@}
+@end example
+
+@subheading Enhanced Session Management
+
+The @code{SessionManager} class
+(@file{server/apps/accounts/session_management.py}) provides enhanced
+session security:
+
+@strong{Features}:
+@itemize
+@item
+@strong{IP Address Tracking}: Records IP address for each session via
+@code{update_session_activity()}
+
+@item
+@strong{User Agent Tracking}: Records browser/device user agent for
+each session
+
+@item
+@strong{Activity Monitoring}: Tracks last activity timestamp for each session
+
+@item
+@strong{Session Invalidation}: Allows administrators to invalidate specific
+sessions or all sessions for a user via @code{invalidate_session()} and
+@code{invalidate_user_sessions()}
+
+@item
+@strong{Admin Session Management}: Creates and manages admin sessions with
+separate timeout tracking via @code{create_admin_session()}
+
+@item
+@strong{Suspicious Activity Detection}: Detects suspicious session activity
+(IP/user agent changes) via @code{detect_suspicious_activity()}
+
+@item
+@strong{Session Information Retrieval}: Provides detailed session information
+via @code{get_session_info()} and @code{get_active_sessions()}
+@end itemize
+
+@subheading Session Security Middleware
+
+The @code{SessionSecurityMiddleware}
+(@file{server/apps/accounts/session_management.py}) provides
+additional session protection:
+
+@strong{Protection Features}:
+@itemize
+@item
+Updates session activity on each request via
+@display
+@code{SessionManager.update_session_activity()}
+@end display
+(tracks IP address, user agent, last activity timestamp)
+
+@item
+Detects suspicious session activity via
+@display
+@code{SessionManager.detect_suspicious_activity()}
+@end display
+(checks for IP address or user agent changes that may indicate session
+hijacking)
+
+@item
+Creates admin sessions when needed (for admin users requiring separate session
+tracking with shorter timeout)
+
+@item
+Adds security headers to responses (@code{X-Content-Type-Options},
+@code{X-Frame-Options}, @code{X-XSS-Protection})
+
+@strong{Note}: This middleware runs before
+@code{InputSanitizationMiddleware} in the middleware stack, so both
+add security headers.  The later middleware
+(@code{InputSanitizationMiddleware}) will overwrite these headers with
+its own values, which include additional headers like CSP and
+Referrer-Policy.
+@end itemize
+
+@subheading Session Storage
+
+@strong{Development}: Custom database-backed sessions
+@example
+SESSION_ENGINE = 'apps.accounts.custom_session_backend'
+@end example
+
+The custom session backend
+(@file{server/apps/accounts/custom_session_backend.py}) extends
+Django's database session backend to preserve admin session data
+(@code{is_admin}, @code{admin_timeout}, @code{admin_login_time}) when
+sessions are saved.  This ensures admin session tracking persists
+across session updates.
+
+@strong{Production}: Cache-backed sessions (Redis)
+@example
+SESSION_ENGINE = 'django.contrib.sessions.backends.cache'
+SESSION_CACHE_ALIAS = 'default'
+CACHES = @{
+    'default': @{
+        'BACKEND': 'django.core.cache.backends.redis.RedisCache',
+        'LOCATION': os.environ.get('REDIS_URL',
+                                   'redis://127.0.0.1:6379/1'),
+    @}
+@}
+@end example
+
+@strong{Note}: In production, sessions use cache-backed storage
+(Redis) for better performance and scalability.  The custom session
+backend is only used in development.  Admin session tracking is
+handled by the @code{SessionManager} class regardless of the session
+storage backend.
+
+@strong{Benefits of Cache-Backed Sessions}:
+@itemize
+@item
+Faster session lookups
+
+@item
+Automatic session expiration
+
+@item
+Distributed session storage (multiple servers)
+
+@item
+Reduced database load
+@end itemize
+
+@node Server File Upload Security
+@appendixsec File Upload Security
+
+File upload security prevents malicious files from being uploaded and
+executed.  ExpoScholar implements multiple layers of file upload
+validation, with different limits and allowed types depending on the
+upload context.
+
+@subheading Generic File Upload Sanitization
+
+The @code{InputSanitizer.sanitize_file_upload()} method provides generic,
+conservative file upload validation for general-purpose uploads:
+
+@strong{Validation Checks}:
+@itemize
+@item
+Filename sanitization (removes dangerous characters)
+
+@item
+Path traversal detection (@code{../}, @code{..\\}, URL-encoded variants)
+
+@item
+Dangerous extension blocking (@code{.exe}, @code{.bat}, @code{.js}, etc.)
+
+@item
+Content type validation (whitelist approach)
+
+@item
+File size limits (10MB maximum for generic uploads)
+@end itemize
+
+@strong{Allowed File Types (Generic)}:
+@itemize
+@item
+Images: JPEG, PNG, GIF, WebP
+
+@item
+Documents: PDF, plain text, CSV
+
+@item
+Office documents: Word, Excel (OpenXML formats only)
+@end itemize
+
+@strong{Note}: This generic sanitizer is designed for conservative,
+general-purpose file uploads.  The ExpoScholar application uses
+specialized validation functions for media files (images and videos)
+with different limits and allowed types.
+
+@subheading ExpoScholar Media File Upload Validation
+
+For booth images and videos, ExpoScholar uses specialized validation functions
+with higher limits to support large media files:
+
+@strong{Image Upload Limits} (@file{server/apps/exposcholar/constants.py}):
+@itemize
+@item
+@strong{Maximum size}: 100MB per image (@code{MAX_IMAGE_SIZE_MB = 100})
+
+@item
+@strong{Allowed types}: JPEG, PNG, GIF, WebP (@code{ALLOWED_IMAGE_TYPES})
+
+@item
+@strong{Validation function}:
+@display
+@code{validate_image_file()} in
+@file{server/apps/exposcholar/utils.py}
+@end display
+@end itemize
+
+@strong{Video Upload Limits} (@file{server/apps/exposcholar/constants.py}):
+@itemize
+@item
+@strong{Maximum size}: 10GB per video (@code{MAX_VIDEO_SIZE_MB = 10240})
+
+@item
+@strong{Allowed types}: MP4, QuickTime (MOV), AVI, Matroska (MKV)
+@example
+ALLOWED_VIDEO_TYPES = ['video/mp4', 'video/quicktime',
+                       'video/x-msvideo', 'video/x-matroska']
+@end example
+
+@item
+@strong{Validation function}:
+@display
+@code{validate_video_file()} in
+@file{server/apps/exposcholar/utils.py}
+@end display
+@end itemize
+
+@strong{Why different limits?}  Media files (especially videos) can be
+very large, and ExpoScholar is designed to host and serve media
+content.  The higher limits allow users to upload high-quality images
+and videos for their booths while still maintaining security through
+content type validation and dangerous extension blocking.
+
+@subheading Django File Upload Settings
+
+@strong{Upload Limits} (@file{server/config/settings/base.py}):
+@example
+FILE_UPLOAD_MAX_MEMORY_SIZE = 104857600    # 100MB - files larger
+                                           # stream to disk
+DATA_UPLOAD_MAX_MEMORY_SIZE = 26214400     # 25MB - POST data limit
+DATA_UPLOAD_MAX_NUMBER_FIELDS = 10000      # Maximum number of form
+                                           # fields
+FILE_UPLOAD_PERMISSIONS = 0o644            # Default file permissions
+FILE_UPLOAD_DIRECTORY_PERMISSIONS = 0o755  # Default directory
+                                           # permissions
+@end example
+
+@strong{Security Benefits}:
+@itemize
+@item
+Prevents memory exhaustion from large uploads by streaming files larger than
+100MB directly to disk
+
+@item
+Limits form field count to prevent DoS attacks
+
+@item
+Sets secure file permissions (prevents execution)
+
+@item
+Allows large media files (videos up to 10GB) to be uploaded safely without
+loading entire files into memory
+@end itemize
+
+@strong{Note}: The @code{FILE_UPLOAD_MAX_MEMORY_SIZE} setting (100MB)
+determines when Django streams files to disk instead of keeping them
+in memory.  This is different from the application-level size limits
+enforced by validation functions.  Files larger than 100MB are
+automatically streamed to disk, which is essential for handling large
+video uploads (up to 10GB) without exhausting server memory.
+
+@subheading File Storage Security
+
+@strong{Media File Storage}:
+@itemize
+@item
+Files stored outside web root when possible
+
+@item
+Content type validation before serving
+
+@item
+Filename sanitization prevents path traversal
+
+@item
+Access control through Django views (not direct file access)
+@end itemize
+
+@strong{Best Practices}:
+@itemize
+@item
+Validate file content, not just extension
+
+@item
+Scan uploaded files for malware (if possible)
+
+@item
+Store uploads in isolated directories
+
+@item
+Use unique filenames to prevent overwrites
+
+@item
+Implement virus scanning for production deployments
+
+@item
+Limit file upload size based on use case
+
+@item
+Never execute uploaded files
+@end itemize
+
+@node Server Audit Logging
+@appendixsec Audit Logging
+
+Comprehensive audit logging records all security-relevant events for compliance
+and forensic analysis.  The audit logging system provides structured logging
+with dual storage (database and log files) for redundancy and compliance.
+
+@strong{What is audit logging?}  Audit logging is the practice of recording all
+significant actions and events in a system.  This creates a trail that can be
+reviewed to understand what happened, when it happened, and who was involved.
+ExpoScholar's audit logging system provides comprehensive coverage of payment
+operations, admin actions, security events, and system activities.
+
+@subheading AuditLog Model
+
+The @code{AuditLog} model (@file{server/apps/accounts/audit_logging.py}) is a
+Django model that stores structured audit data in the database.  It provides
+comprehensive fields for tracking events, users, network information, and
+compliance data.
+
+@strong{Core Fields}:
+@itemize
+@item
+@code{event_type}: Type of event (see Event Types below)
+@item
+@code{severity}: Severity level (@code{low}, @code{medium}, @code{high},
+@code{critical})
+@item
+@code{timestamp}: When the event occurred (auto-generated)
+@item
+@code{action}: Human-readable action description
+@item
+@code{description}: Detailed event description
+@item
+@code{resource_type}: Type of resource affected (e.g., @code{payment},
+@code{subscription})
+@item
+@code{resource_id}: ID of the affected resource
+@end itemize
+
+@strong{User and Session Information}:
+@itemize
+@item
+@code{user}: Foreign key to the user who performed the action (nullable)
+@item
+@code{user_email}: Email address of the user (stored separately for
+historical records)
+@item
+@code{session_key}: Session key associated with the event
+@item
+@code{ip_address}: IP address from which the action originated
+@item
+@code{user_agent}: Browser/device user agent string
+@end itemize
+
+@strong{Additional Data}:
+@itemize
+@item
+@code{metadata}: JSON field for event-specific data
+@item
+@code{request_data}: JSON field for request data
+@item
+@code{response_data}: JSON field for response data
+@item
+@code{success}: Boolean indicating if the operation succeeded
+@item
+@code{error_message}: Error message if the operation failed
+@end itemize
+
+@strong{Compliance Fields}:
+@itemize
+@item
+@code{retention_date}: Date until which the log should be retained (default:
+7 years from creation)
+@item
+@code{compliance_category}: Category for compliance purposes (e.g.,
+@code{payment_processing}, @code{admin_operations}, @code{security})
+@end itemize
+
+@strong{Database Indexes}: The model includes indexes on:
+@code{event_type + timestamp}, @code{user + timestamp}, @code{severity +
+timestamp}, and @code{resource_type + resource_id} for efficient querying.
+
+@subheading Event Types
+
+The @code{AuditLog} model supports the following event types (defined in
+@code{EVENT_TYPES}):
+
+@strong{Payment Events}:
+@itemize
+@item
+@code{payment_created}: Payment creation
+@item
+@code{payment_approved}: Payment approval by admin
+@item
+@code{payment_rejected}: Payment rejection by admin
+@item
+@code{payment_refunded}: Payment refund
+@end itemize
+
+@strong{Subscription Events}:
+@itemize
+@item
+@code{subscription_created}: Subscription creation
+@item
+@code{subscription_updated}: Subscription update
+@item
+@code{subscription_cancelled}: Subscription cancellation
+@item
+@code{subscription_renewed}: Subscription renewal
+@end itemize
+
+@strong{Authentication Events}:
+@itemize
+@item
+@code{admin_login}: Admin user login
+@item
+@code{admin_logout}: Admin user logout
+@item
+@code{permission_granted}: Permission granted to user
+@item
+@code{permission_revoked}: Permission revoked from user
+@end itemize
+
+@strong{User Management Events}:
+@itemize
+@item
+@code{user_created}: User account creation
+@item
+@code{user_updated}: User account update
+@item
+@code{user_deleted}: User account deletion
+@end itemize
+
+@strong{Webhook Events}:
+@itemize
+@item
+@code{webhook_received}: Incoming webhook received
+@item
+@code{webhook_processed}: Webhook processed
+@end itemize
+
+@strong{Security Events}:
+@itemize
+@item
+@code{fraud_detected}: Fraud detection event
+@item
+@code{security_violation}: Security violation detected
+@item
+@code{system_error}: System error occurred
+@end itemize
+
+@strong{Data Operations}:
+@itemize
+@item
+@code{data_export}: Data export operation
+@item
+@code{bulk_operation}: Bulk operation performed
+@end itemize
+
+@subheading AuditLogManager Class
+
+The @code{AuditLogManager} class provides high-level methods for common audit
+scenarios.  It simplifies logging by providing specialized methods for
+different event categories.
+
+@strong{Payment Event Logging} (@code{log_payment_event()}):
+@itemize
+@item
+Automatically extracts payment information (ID, amount, method, status,
+subscription details)
+@item
+Sets severity to @code{high} for approval/rejection/refund events,
+@code{medium} for creation
+@item
+Sets @code{compliance_category} to @code{payment_processing}
+@item
+Stores payment metadata including subscription ID and plan name
+@item
+Note: Payment currency defaults to @code{USD} since the Payment model doesn't
+have a currency field
+@end itemize
+
+@strong{Subscription Event Logging} (@code{log_subscription_event()}):
+@itemize
+@item
+Automatically extracts subscription information (ID, plan name, price,
+frequency, status, dates)
+@item
+Sets severity to @code{medium}
+@item
+Sets @code{compliance_category} to @code{subscription_management}
+@item
+Calculates plan price based on payment frequency (monthly or yearly)
+@item
+Stores subscription start and end dates in ISO format
+@end itemize
+
+@strong{Admin Action Logging} (@code{log_admin_action()}):
+@itemize
+@item
+Automatically extracts admin user information (ID, email, superuser status,
+staff status, groups, permissions)
+@item
+Sets severity to @code{high}
+@item
+Sets @code{compliance_category} to @code{admin_operations}
+@item
+Stores comprehensive admin metadata for accountability
+@end itemize
+
+@strong{Security Event Logging} (@code{log_security_event()}):
+@itemize
+@item
+Logs security-related events (fraud, violations, errors)
+@item
+Configurable severity level (default: @code{high})
+@item
+Sets @code{compliance_category} to @code{security}
+@item
+Stores threat level and security event metadata
+@item
+Default @code{success} is @code{False} for security events
+@end itemize
+
+@strong{Webhook Event Logging} (@code{log_webhook_event()}):
+@itemize
+@item
+Logs webhook receipt and processing
+@item
+Stores webhook source, event ID, type, and full webhook data
+@item
+Sets severity to @code{medium}
+@item
+Sets @code{compliance_category} to @code{webhook_processing}
+@item
+No user associated with webhook events (user is @code{None})
+@end itemize
+
+@subheading Convenience Functions
+
+The module provides convenience functions for common audit scenarios:
+
+@strong{Payment Functions}:
+@itemize
+@item
+@code{log_payment_created(payment, user=None, **kwargs)}:
+
+Log payment creation
+@item
+@code{log_payment_approved(payment, admin_user, **kwargs)}:
+
+Log payment approval
+@item
+@code{log_payment_rejected(payment, admin_user, reason=None, **kwargs)}:
+
+Log payment rejection (includes rejection reason in metadata if
+provided)
+@item
+@code{log_payment_refunded(payment, admin_user, refund_amount=None, **kwargs)}:
+
+Log payment refund (includes refund amount in metadata if provided)
+@end itemize
+
+@strong{Subscription Functions}:
+@itemize
+@item
+@code{log_subscription_created(subscription, user=None, **kwargs)}:
+
+Log subscription creation
+@item
+@code{log_subscription_updated(subscription, user=None, **kwargs)}:
+
+Log subscription update
+@item
+@code{log_subscription_cancelled(subscription, user=None, **kwargs)}:
+
+Log subscription cancellation
+@end itemize
+
+@strong{Admin Functions}:
+@itemize
+@item
+@code{log_admin_login(user, ip_address=None, user_agent=None, **kwargs)}:
+
+Log admin login (action: "Admin Login", description includes user
+email)
+@item
+@code{log_admin_logout(user, ip_address=None, user_agent=None, **kwargs)}:
+
+Log admin logout (action: "Admin Logout", description includes user
+email)
+@end itemize
+
+@strong{Security Functions}:
+@itemize
+@item
+@code{log_security_violation(description, user=None, severity='high',}
+
+@code{**kwargs)}:
+
+Log security violation (action: "Security Violation")
+@end itemize
+
+@strong{Webhook Functions}:
+@itemize
+@item
+@code{log_webhook_received(webhook_data, **kwargs)}:
+
+Log webhook receipt
+@item
+@code{log_webhook_processed(webhook_data, success=True, **kwargs)}:
+
+Log webhook processing (configurable success status)
+@end itemize
+
+@subheading Dual Storage
+
+Audit logs are stored in two locations for redundancy and compliance:
+
+@strong{Database Storage}:
+@itemize
+@item
+Stored in the @code{audit_logs} database table (via @code{db_table =
+'audit_logs'})
+@item
+Structured data with indexes for efficient querying
+@item
+Retention date automatically set to 7 years from creation (2555 days) via
+@code{retention_date} field
+@item
+Can be queried using Django ORM for analysis and reporting
+@item
+Ordered by @code{-timestamp} (newest first) by default
+@end itemize
+
+@strong{File Storage}:
+@itemize
+@item
+Stored in @file{logs/audit.log} file (created in @code{BASE_DIR/logs/})
+@item
+JSON-formatted log entries for easy parsing
+@item
+Logs both successful operations (@code{AUDIT:}) and errors
+(@code{AUDIT_ERROR:})
+@item
+File handler created automatically if @file{logs/} directory exists (created
+if missing)
+@item
+Uses UTF-8 encoding and ISO timestamp format
+@item
+Log format: @code{%(asctime)s - %(levelname)s - %(message)s} with date format
+@code{%Y-%m-%d %H:%M:%S}
+@item
+Logger name: @code{audit} (does not propagate to root logger)
+@end itemize
+
+@strong{Log Format} (file storage):
+@example
+AUDIT: @{"event_type": "payment_created", "action": "Payment Created",
+  "description": "Payment payment_created for user user@@example.com",
+  "user_id": 123, "user_email": "user@@example.com", "severity":
+  "medium", "resource_type": "payment", "resource_id": 456, "success":
+  true, "timestamp": "2024-01-15T10:30:00Z", "ip_address":
+  "192.0.2.1", "metadata": @{"payment_id": 456, "payment_amount":
+  99.99@}@}
+@end example
+
+
+
+@subheading Usage Examples
+
+@strong{Logging a Payment Event}:
+@example
+from apps.accounts.audit_logging import log_payment_created
+
+log_payment_created(
+    payment=payment_instance,
+    user=request.user,
+    ip_address=request.META.get('REMOTE_ADDR'),
+    user_agent=request.META.get('HTTP_USER_AGENT')
+)
+@end example
+
+@strong{Logging an Admin Action}:
+@example
+from apps.accounts.audit_logging import log_admin_login
+
+log_admin_login(
+    user=request.user,
+    ip_address=request.META.get('REMOTE_ADDR'),
+    user_agent=request.META.get('HTTP_USER_AGENT')
+)
+@end example
+
+@strong{Logging a Security Violation}:
+@example
+from apps.accounts.audit_logging import log_security_violation
+
+log_security_violation(
+    description="Suspicious activity detected in request",
+    user=request.user if request.user.is_authenticated else None,
+    severity='high',
+    metadata=@{'ip_addresses': ['192.0.2.1'], 'user_agents':
+    ['Mozilla/5.0']@}
+)
+@end example
+
+@strong{Using AuditLog.log_event() Directly}:
+@example
+from apps.accounts.audit_logging import AuditLog
+
+AuditLog.log_event(
+    event_type='custom_event',
+    action='Custom Action',
+    description='Custom event description',
+    user=request.user,
+    severity='medium',
+    resource_type='custom_resource',
+    resource_id=123,
+    metadata=@{'custom_field': 'value'@},
+    ip_address=request.META.get('REMOTE_ADDR'),
+    user_agent=request.META.get('HTTP_USER_AGENT')
+)
+@end example
+
+@subheading Retention and Compliance
+
+@strong{Retention Policy}:
+@itemize
+@item
+Default retention period: 7 years (2555 days) from creation
+@item
+Retention date stored in @code{retention_date} field
+@item
+Can be customized per event via @code{compliance_category}
+@item
+File logs should be rotated and archived according to your retention
+policy
+@end itemize
+
+@strong{Compliance Categories}:
+@itemize
+@item
+@code{payment_processing}: Payment-related events
+@item
+@code{subscription_management}: Subscription-related events
+@item
+@code{admin_operations}: Admin action events
+@item
+@code{security}: Security-related events
+@item
+@code{webhook_processing}: Webhook-related events
+@end itemize
+
+@subheading Best Practices
+
+@itemize
+@item
+@strong{Log all security-relevant events}: Payment operations, admin actions,
+authentication events, security violations
+
+@item
+@strong{Include context}: Always include IP address, user agent, and user
+information when available
+
+@item
+@strong{Use appropriate severity}: Use @code{high} or @code{critical} for
+security events, @code{medium} for business operations, @code{low} for
+informational events
+
+@item
+@strong{Store request/response data}: Include relevant request and response
+data in @code{request_data} and @code{response_data} fields for forensic
+analysis
+
+@item
+@strong{Monitor log files}: Regularly review @file{logs/audit.log} for
+anomalies and security events
+
+@item
+@strong{Query database logs}: Use Django ORM to query audit logs for specific
+events, users, or time ranges
+
+@item
+@strong{Archive old logs}: Implement log rotation and archival for file-based
+logs according to retention policy
+
+@item
+@strong{Protect log access}: Restrict access to audit logs (both database and
+files) to authorized personnel only
+@end itemize
+
+@node Server Production Security Settings
+@appendixsec Production Security Settings
+
+Production settings (@file{server/config/settings/production.py}) provide
+hardened security configuration.
+
+@subheading Security Settings
+
+@strong{Core Security}:
+@example
+DEBUG = False  # Never enable in production
+ALLOWED_HOSTS = ['exposcholar.org',
+                 'www.exposcholar.org'] # Whitelist hosts
+
+# XSS Protection
+SECURE_BROWSER_XSS_FILTER = True
+SECURE_CONTENT_TYPE_NOSNIFF = True
+
+# HSTS
+SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+SECURE_HSTS_SECONDS = 31536000  # 1 year
+
+# SSL/TLS
+SECURE_SSL_REDIRECT = True
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
+# Cookies
+SESSION_COOKIE_SECURE = True
+CSRF_COOKIE_SECURE = True
+X_FRAME_OPTIONS = 'DENY'
+@end example
+
+@subheading Environment Variables
+
+Production secrets are loaded from environment variables:
+
+@strong{Required Variables}:
+@itemize
+@item
+@code{SECRET_KEY}: Django secret key (never commit to version control)
+
+@item
+@code{ALLOWED_HOSTS}: Comma-separated list of allowed host names
+
+@item
+@code{DB_NAME}, @code{DB_USER}, @code{DB_PASSWORD}: Database credentials
+
+@item
+@code{STRIPE_PUBLISHABLE_KEY}, @code{STRIPE_SECRET_KEY}: Payment gateway keys
+
+@item
+@code{PAYPAL_CLIENT_ID}, @code{PAYPAL_CLIENT_SECRET}: PayPal credentials
+
+@item
+@code{EMAIL_HOST}, @code{EMAIL_HOST_USER}, @code{EMAIL_HOST_PASSWORD}: Email
+configuration
+@end itemize
+
+@strong{Best Practices}:
+@itemize
+@item
+Never commit secrets to version control
+
+@item
+Use environment variables or secrets management (AWS Secrets Manager, etc.)
+
+@item
+Rotate secrets regularly
+
+@item
+Use different secrets for each environment (dev, staging, prod)
+
+@item
+Limit access to production secrets
+@end itemize
+
+@subheading Database Security
+
+@strong{Production Database}:
+@itemize
+@item
+PostgreSQL with encrypted connections (SSL/TLS)
+
+@item
+Database user with minimal required privileges
+
+@item
+Connection pooling for performance and security
+
+@item
+Regular backups with encryption
+
+@item
+Network isolation (database not publicly accessible)
+@end itemize
+
+@node Server Security Middleware Stack
+@appendixsec Security Middleware Stack
+
+The middleware stack processes requests in order, providing layered security.
+
+@subheading Middleware Order
+
+The middleware stack (@file{server/config/settings/base.py}) is ordered for
+optimal security:
+
+@example
+MIDDLEWARE = [
+    # Security headers
+    "django.middleware.security.SecurityMiddleware",
+    # Session management
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    # Common functionality
+    "django.middleware.common.CommonMiddleware",
+    # CSRF protection
+    "django.middleware.csrf.CsrfViewMiddleware",
+    # Authentication
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # Messages
+    "django.contrib.messages.middleware.MessageMiddleware",
+    # Clickjacking
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    # Enhanced sessions
+    "apps.accounts.session_management.SessionSecurityMiddleware",
+    # Input sanitization
+    "apps.accounts.sanitization_middleware.InputSanitizationMiddleware",
+    # Payment sanitization
+    "apps.accounts.sanitization_...PaymentSanitizationMiddleware",
+    # Admin sanitization
+    "apps.accounts.sanitization_...AdminSanitizationMiddleware",
+    # Suspicious activity
+    "apps.accounts.sanitization_...SuspiciousActivityMiddleware",
+]
+@end example
+
+@subheading Middleware Functions
+
+@strong{SecurityMiddleware}:
+@itemize
+@item
+Adds security headers (HSTS, XSS protection, etc.)
+
+@item
+Enforces SSL redirects
+
+@item
+Sets frame options
+@end itemize
+
+@strong{CsrfViewMiddleware}:
+@itemize
+@item
+Generates CSRF tokens
+
+@item
+Validates CSRF tokens on state-changing requests
+
+@item
+Exempts certain views (if configured)
+@end itemize
+
+@strong{InputSanitizationMiddleware}:
+@itemize
+@item
+Sanitizes GET parameters
+
+@item
+Sanitizes POST data
+
+@item
+Sanitizes JSON data
+
+@item
+Sanitizes HTTP headers
+
+@item
+Adds security headers to responses
+@end itemize
+
+@strong{PaymentSanitizationMiddleware}
+@display
+(@file{server/apps/accounts/sanitization_middleware.py}):
+@end display
+@itemize
+@item
+Enhanced sanitization for payment endpoints (paths containing
+@display
+@code{/accounts/subscription/payment/},
+@code{/accounts/webhooks/},
+@code{/accounts/admin/payments/},
+@code{/accounts/admin/refunds/}
+@end display
+)
+
+@item
+Payment data validation using
+@display
+@code{InputSanitizer.sanitize_payment_data()}
+@end display
+(validates amounts: 0 to 1,000,000; emails; URLs; descriptions: max
+500 chars)
+
+@item
+Attempts audit logging for payment requests via
+@display
+@code{log_payment_created()} in
+@file{server/apps/accounts/audit_logging.py}
+@end display
+
+@item
+Extracts payment information from POST data (amount, currency,
+payment_method, plan_id) and attempts to log it with user, IP address,
+and user agent
+
+@strong{Implementation Note}: The middleware calls
+@code{log_payment_created()} with a dictionary containing payment
+data.  However, @code{log_payment_created()} expects a Payment model
+instance.  The middleware's logging attempt may fail silently (errors
+are caught and logged but don't block the request).  Payment logging
+typically occurs in view functions after the Payment model instance is
+created, not in the middleware.
+@end itemize
+
+@strong{AdminSanitizationMiddleware}
+(@file{server/apps/accounts/sanitization_middleware.py}):
+@itemize
+@item
+Enhanced sanitization for admin endpoints (paths containing
+@code{/accounts/admin/} or @code{/admin/})
+
+@item
+Admin data validation using @code{InputSanitizer.sanitize_admin_input()}
+(validates emails, URLs, descriptions with HTML allowed, amounts)
+
+@item
+Audit logging for admin requests via
+@display
+@code{log_admin_login()} in
+@file{server/apps/accounts/audit_logging.py}
+(only for authenticated users)
+@end display
+
+@item
+Logs admin user, IP address, and user agent for security monitoring
+@end itemize
+
+@strong{SuspiciousActivityMiddleware}
+(@file{server/apps/accounts/sanitization_middleware.py}):
+@itemize
+@item
+Detects suspicious input patterns using
+@code{InputSanitizer.detect_suspicious_input()} in GET parameters,
+POST data, and HTTP headers
+
+@item
+Logs suspicious activity for security monitoring via
+@code{log_security_violation()} in
+@file{server/apps/accounts/audit_logging.py}
+
+@item
+Logs request path, method, IP address, user agent, referer, and user (if
+authenticated) with severity level 'medium'
+
+@item
+Works in conjunction with input sanitization to provide defense in depth
+@end itemize
+
+@strong{SessionSecurityMiddleware}
+(@file{server/apps/accounts/session_management.py}):
+@itemize
+@item
+Updates session activity using @code{SessionManager.update_session_activity()}
+(tracks IP address, user agent, last activity timestamp)
+
+@item
+Detects suspicious session activity using
+@code{SessionManager.detect_suspicious_activity()} (checks for IP/user agent
+changes)
+
+@item
+Creates admin sessions when needed (for admin users with separate session
+tracking)
+
+@item
+Adds security headers to responses (@code{X-Content-Type-Options},
+@code{X-Frame-Options}, @code{X-XSS-Protection})
+
+@strong{Note}: This middleware also adds security headers, which may
+duplicate headers added by @code{InputSanitizationMiddleware}.  Django
+will use the last header value set, so
+@code{InputSanitizationMiddleware} (which runs later) takes precedence
+for security headers.
+@end itemize
+
+@node Server Security Best Practices
+@appendixsec Server Security Best Practices
+
+This section provides recommendations for maintaining and enhancing server-side
+security.
+
+@subheading Input Validation
+
+@itemize
+@item
+@strong{Never trust user input}: Always validate and sanitize
+
+@item
+@strong{Use whitelist approach}: Allow only known-good patterns
+
+@item
+@strong{Validate on both client and server}: Client-side validation is for UX,
+server-side is for security
+
+@item
+@strong{Sanitize before storing}: Clean data before database operations
+
+@item
+@strong{Validate file uploads}: Check content type, size, and content
+
+@item
+@strong{Use parameterized queries}: Never construct SQL from user input
+@end itemize
+
+@subheading Authentication and Authorization
+
+@itemize
+@item
+@strong{Use strong password hashing}: Argon2 or PBKDF2 with high iterations
+
+@item
+@strong{Implement password policies}: Minimum length, complexity requirements
+
+@item
+@strong{Use HTTPS only}: Never transmit credentials over HTTP
+
+@item
+@strong{Implement rate limiting}: Prevent brute-force attacks
+
+@item
+@strong{Use short-lived tokens}: JWT access tokens should expire quickly
+
+@item
+@strong{Implement token rotation}: Refresh tokens should rotate on use
+
+@item
+@strong{Use principle of least privilege}: Grant minimal necessary permissions
+
+@item
+@strong{Regularly audit permissions}: Review and revoke unused access
+@end itemize
+
+@subheading Session Management
+
+@itemize
+@item
+@strong{Use secure cookies}: @code{SESSION_COOKIE_SECURE = True} in production
+
+@item
+@strong{Use HTTP-only cookies}: @code{SESSION_COOKIE_HTTPONLY = True}
+
+@item
+@strong{Use SameSite cookies}: @code{SESSION_COOKIE_SAMESITE = 'Strict'}
+
+@item
+@strong{Implement session timeout}: Automatic expiration after inactivity
+
+@item
+@strong{Monitor session activity}: Detect and log suspicious patterns
+
+@item
+@strong{Invalidate on logout}: Clear session data on user logout
+
+@item
+@strong{Use cache-backed sessions}: Faster and more scalable than database
+@end itemize
+
+@subheading Security Headers
+
+@itemize
+@item
+@strong{Enable HSTS}: Force HTTPS for all connections
+
+@strong{Set CSP}: Restrict resource loading and script execution
+
+@item
+@strong{Set frame options}: Prevent clickjacking attacks
+
+@item
+@strong{Set content type options}: Prevent MIME type sniffing
+
+@item
+@strong{Set XSS protection}: Enable browser XSS filtering
+
+@item
+@strong{Set referrer policy}: Control referrer information leakage
+@end itemize
+
+@subheading Code Security
+
+@itemize
+@item
+@strong{Keep dependencies updated}: Regularly update Python packages
+
+@item
+@strong{Review security advisories}: Monitor Django security releases
+
+@item
+@strong{Use static analysis}: Run security linters and scanners
+
+@item
+@strong{Code reviews}: Review security-sensitive code changes
+
+@item
+@strong{Penetration testing}: Regular security audits and testing
+
+@item
+@strong{Secure coding practices}: Follow OWASP guidelines
+@end itemize
+
+@subheading Monitoring and Logging
+
+@itemize
+@item
+@strong{Log security events}: All authentication, authorization, and security
+violations
+
+@item
+@strong{Monitor suspicious activity}: Review logs for attack patterns
+
+@item
+@strong{Set up alerts}: Notify on security violations
+
+@item
+@strong{Regular log reviews}: Weekly or monthly security log analysis
+
+@item
+@strong{Audit trail}: Maintain complete audit logs for compliance
+@end itemize
+
+@subheading Infrastructure Security References
+
+For infrastructure-level security features, see:
+@itemize
+@item
+@ref{Infrastructure Security}: Bot blocking, honeypots, network policies
+
+@item
+@ref{Infrastructure Security, Bot Blocking}: Nginx-level bot blocking
+
+@item
+@ref{Infrastructure Security, Honeypots}: Honeypot endpoint configuration
+
+@item
+@ref{Infrastructure Security, Kubernetes Network Policies}: Pod-to-pod
+network isolation
+
+@item
+@ref{Infrastructure Security, RBAC and Pod Security}: Kubernetes RBAC and
+Pod Security Standards
+@end itemize
+
+@strong{Note}: Infrastructure security features complement application-layer
+security.  Both layers work together to provide comprehensive protection.
+

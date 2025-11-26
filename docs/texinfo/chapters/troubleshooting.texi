@@ -1,0 +1,500 @@
+@node Troubleshooting
+@chapter Troubleshooting
+
+This chapter lists common issues encountered while setting up, building, and
+running ExpoScholar, along with diagnostic steps and fixes.
+
+@menu
+* Troubleshooting Overview::
+* Quick Diagnostics::
+* Setup and Dependency Issues::
+* Mobile Build and Test Issues::
+* Server and Database Issues::
+* Documentation Build Issues::
+* Getting Help::
+@end menu
+
+@node Troubleshooting Overview
+@section Troubleshooting Overview
+
+When something fails, gather evidence before applying fixes:
+
+@itemize
+@item
+Reproduce the issue and copy the exact error message.
+
+@item
+Collect logs (see @ref{Quick Diagnostics}).
+
+@item
+Determine which component failed (server, mobile, infrastructure, docs).
+
+@item
+Apply targeted fixes; avoid random changes.
+@end itemize
+
+@node Quick Diagnostics
+@section Quick Diagnostics
+
+Use the built-in scripts to collect system status:
+
+@example
+# Check overall system requirements
+./setup check
+
+# Verify server dependencies and migrations
+./setup server
+
+# Verify mobile dependencies (Flutter, Android SDK)
+./setup mobile
+
+# Run Flutter doctor
+cd mobile && flutter doctor -v
+
+# Inspect logs
+tail -f logs/django.log logs/flutter.log logs/qemu.log
+@end example
+
+If you encounter a CI failure, download artifacts/logs from GitHub Actions
+before re-running jobs.
+
+@node Setup and Dependency Issues
+@section Setup and Dependency Issues
+
+@strong{Problem}: Missing tools or mismatched versions (Python, Java, Flutter,
+Android SDK).
+
+@itemize
+@item
+Run @code{./setup check}.  It verifies Python 3.8+ (3.11+
+recommended), Java 17 (required for Android development), Flutter (any
+version, but 3.38.3 is used in CI), Android SDK tools (via
+@code{ANDROID_HOME} or @code{ANDROID_SDK_ROOT}), Make, Git, QEMU, and
+Texinfo (optional).  The script checks for specific Android SDK
+platform and build-tools versions but does not enforce exact version
+numbers.
+
+@item
+If Java mismatches occur (e.g., Flutter uses Android Studio's bundled Java 21
+instead of Java 17), set @code{FLUTTER_JAVA_HOME}:
+@example
+export FLUTTER_JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+@end example
+
+@item
+For Android SDK issues, ensure @code{ANDROID_HOME} or
+@code{ANDROID_SDK_ROOT} point to the installed SDK.  The setup script
+checks for Android SDK tools (@code{adb}) but does not enforce
+specific platform or build-tools versions.  Install the required
+Android SDK platform and build-tools versions as needed for your
+Flutter app's target SDK version (check
+@file{mobile/android/app/build.gradle.kts} for @code{targetSdk} and
+@code{compileSdk}).
+
+@item
+If @code{./setup} fails on missing commands, install packages
+documented in @ref{Quick Start,,Quick Start}.
+@end itemize
+
+@strong{Problem}: QEMU/Android emulator fails with SPICE/graphics errors.
+
+@itemize
+@item
+@strong{Error message}:
+@display
+@code{qemu-system-x86_64: Failed to launch}
+@code{spice+unix:///tmp/.XBTQD3/spice.sock}
+@code{URI: The specified location is not supported}
+@end display
+
+@item
+@strong{Root cause}: QEMU has SPICE support built-in, but the system
+is missing a SPICE client (@code{virt-viewer} or better) to connect to
+the display.
+
+@item
+@strong{Solution}: Install a SPICE client.  For Android emulators,
+prioritize these clients in order:
+
+@enumerate
+@item
+@strong{Best: spicy (GTK+ SPICE client)}:
+@example
+# Debian-base distributions (Ubuntu/Debian)
+sudo apt update
+sudo apt install spice-client-gtk
+
+# Arch Linux
+sudo pacman -S spice-gtk
+
+# Fedora/RHEL
+sudo dnf install spice-gtk
+@end example
+
+@strong{Note}: The package name is @code{spice-client-gtk} on
+Debian/Ubuntu, but the executable is @code{spicy}.  On Arch Linux and
+Fedora, the package is @code{spice-gtk}.
+
+@item
+@strong{Good: virt-manager (VM Management)}:
+@example
+# Kali GNU/Linux/Ubuntu/Debian
+sudo apt install virt-manager
+
+# Arch GNU/Linux
+sudo pacman -S virt-manager
+
+# Fedora/RHEL
+sudo dnf install virt-manager
+@end example
+
+@item
+@strong{Basic: virt-viewer (Simple SPICE client)}:
+@example
+# Kali GNU/Linux/Ubuntu/Debian
+sudo apt install virt-viewer
+
+# Arch GNU/Linux
+sudo pacman -S virt-viewer
+
+# Fedora/RHEL
+sudo dnf install virt-viewer
+@end example
+@end enumerate
+
+@item
+@strong{Automatic fallback}: The setup script automatically detects
+missing SPICE clients and falls back to VNC.  If no SPICE client is
+found, QEMU automatically uses VNC instead.
+
+@item
+@strong{SPICE client priority} (best to worst for Android emulators):
+@multitable @columnfractions .17 .17 .20 .31 .15
+@headitem Client
+@tab Resizing
+@tab Performance
+@tab Features
+@tab Suitability
+@item
+spicy
+@tab
+Excellent
+
+@noindent
+(automatic)
+@tab
+High
+@tab
+GTK+ client,
+
+@noindent
+best resizing,
+
+@noindent
+lightweight,
+
+@noindent
+CLI-friendly
+@tab @strong{Best}
+@item
+virt-manager
+@tab
+Good
+
+@noindent
+(manual)
+@tab High
+@tab
+Full VM management,
+
+@noindent
+GUI-based,
+
+@noindent
+libvirt integration
+@tab
+@strong{Good}
+@item
+virt-viewer
+@tab
+Poor
+
+@noindent
+(limited)
+@tab High
+@tab
+Minimal SPICE client,
+
+@noindent
+basic display only,
+
+@noindent
+lightweight
+@tab
+@strong{Basic}
+@end multitable
+
+@strong{Recommendation}: Install @code{spice-client-gtk} (Debian/Ubuntu) or
+@code{spice-gtk} (Arch/Fedora) for the best Android emulator experience.  The
+@code{spicy} client provides excellent automatic window resizing, which is
+crucial for Android emulators that need to adapt to different screen sizes.
+
+@item
+Ensure your user is part of the @code{kvm} group and that hardware
+virtualization is enabled in BIOS/UEFI.
+
+@item
+@strong{Quick fix for Debian-based distributions} (best solution):
+@example
+sudo apt update && \
+sudo apt install spice-client-gtk \
+                 qemu-kvm \
+                 qemu-system-x86 \
+                 qemu-utils
+@end example
+
+Then restart the mobile:
+@example
+./setup stop-mobile
+./setup start-mobile
+@end example
+
+See also @ref{Android VM Setup Guide} for a complete list of VM setup and
+troubleshooting recipes.
+@end itemize
+
+@node Mobile Build and Test Issues
+@section Mobile Build and Test Issues
+
+@menu
+* Gradle and Android Build Failures::
+* Flutter WebSocket Test Failures::
+@end menu
+
+@node Gradle and Android Build Failures
+@subsection Gradle and Android Build Failures
+
+Common error: @code{Gradle task assembleDebug failed with exit code 1}
+(especially on Debian-based distributions).
+
+@itemize
+@item
+Ensure Gradle wrapper exists and is executable:
+@example
+cd mobile/android
+ls -la gradlew
+chmod +x gradlew gradlew.bat
+@end example
+
+@item
+If @code{gradlew} is missing or corrupted, regenerate it:
+@example
+cd mobile
+flutter clean
+flutter create --platforms android .
+@end example
+
+@item
+Debian-based distros might be shipped with Gradle 4.4 (too old). 
+Install Gradle 8.12 via SDKMAN or rely on Flutter's bundled wrapper.
+
+@item
+Fix permissions on @code{~/.gradle}, @code{~/.flutter}, and the project
+directory:
+@example
+sudo chown -R $USER:$USER ~/.gradle ~/.flutter /path/to/exposcholar
+chmod -R 755 ~/.gradle ~/.flutter
+@end example
+
+@item
+Use verbose logs to pinpoint failures:
+@example
+cd mobile/android
+./gradlew assembleDebug --info --stacktrace
+@end example
+@end itemize
+
+@node Flutter WebSocket Test Failures
+@subsection Flutter WebSocket Test Failures
+
+Symptom: @code{WebSocketException: Connection ... HTTP status code: 503} when
+running @code{flutter test}.
+
+@itemize
+@item
+This is a known Flutter test harness issue on some GNU/Linux distributions.
+
+@item
+Use @file{mobile/test/run_tests.sh}; it detects WebSocket errors and falls back
+to @code{flutter analyze}.
+
+@item
+Verify logic by running @code{flutter analyze test/ --no-fatal-infos} to ensure
+tests compile.
+
+@item
+For widget verification, run the app manually:
+@example
+flutter run
+@end example
+Navigate through the relevant UI flows and observe console logs.
+
+@item
+In CI, document that a fallback analysis was used so reviewers know tests are
+syntactically valid even if the harness could not execute them locally.
+@end itemize
+
+@node Server and Database Issues
+@section Server and Database Issues
+
+@strong{Problem}: Django can't find templates or reports
+@code{TemplateDoesNotExist}.
+
+@itemize
+@item
+Ensure you run commands from the repository root (so that Django could
+find @file{server/manage.py}).
+
+@item
+Verify @code{DJANGO_SETTINGS_MODULE} is set correctly.  The setup
+script sets it to @code{config.settings}, which defaults to
+@code{config.settings.development} if not explicitly set.  The
+settings module automatically loads development or production settings
+based on the environment variable.
+
+@item
+Use Django Debug Toolbar to inspect template paths.  The debug toolbar is
+securely configured and only accessible to authenticated staff/superusers from
+localhost.  To access it:
+
+@enumerate
+@item
+Create a superuser account:
+@example
+cd server
+source .venv/bin/activate
+python manage.py createsuperuser
+@end example
+
+@item
+Start the development server:
+@example
+./setup start-server
+@end example
+
+@item
+Login as superuser at @url{http://localhost:8000/admin/}
+
+@item
+Navigate to any page---the debug toolbar will appear on the right side
+
+@item
+Click on the Templates panel to see template hierarchy and context variables
+@end enumerate
+
+@strong{Note}: The debug toolbar is only active when @code{DEBUG=True} and only
+for authenticated staff/superusers accessing from localhost.  It should never be
+enabled in production.
+@end itemize
+
+@strong{Problem}: Database mismatches (multiple @file{db.sqlite3} files).
+
+@itemize
+@item
+Keep development data in @file{server/db.sqlite3}.  Delete stray copies under
+@file{tests/} or other directories.
+
+@item
+When switching between SQLite and PostgreSQL, clear migrations and rerun
+@code{python manage.py migrate}.
+@end itemize
+
+@strong{Problem}: Fixture or migration failures.
+
+@itemize
+@item
+Run @code{python manage.py makemigrations} after model changes.
+
+@item
+Load fixtures with @code{python manage.py loaddata <fixture-file>} if fixture
+files are available.  Note that the @file{tests/server/fixtures/} directory
+exists but may not contain fixture files in the current codebase.
+
+@item
+Review @code{logs/django.log} for stack traces.
+@end itemize
+
+@node Documentation Build Issues
+@section Documentation Build Issues
+
+Texinfo documentation requires @code{makeinfo} or @code{texi2any}.  PDF output
+also requires a TeX distribution.
+
+@itemize
+@item
+Run @code{./setup docs-check} (or @code{make docs-check}).  It verifies tools
+and the presence of @file{docs/exposcholar.texi}.
+
+@item
+If @code{makeinfo} is missing, install:
+@itemize
+@item
+Debian/Ubuntu: @code{sudo apt install texinfo}
+
+@item
+Fedora: @code{sudo dnf install texinfo}
+
+@item
+macOS: @code{brew install texinfo}
+@end itemize
+
+@item
+For PDF output, install TeX/LaTeX (e.g., @code{sudo apt install texlive
+texlive-latex-extra}).
+
+@item
+Use @code{make docs-clean} to remove stale auxiliary files if builds fail.
+@end itemize
+
+@node Getting Help
+@section Getting Help
+
+If issues persist:
+
+@enumerate
+@item
+Collect logs (@file{logs/django.log}, @file{logs/flutter.log},
+@file{logs/qemu.log}, CI artifacts).
+
+@item
+Run @code{./setup check} and @code{flutter doctor -v}; include their output in
+support requests.
+
+@item
+Review the troubleshooting sections in this manual for platform-specific
+issues (Gradle, QEMU, database, etc.).
+
+@item
+Search existing Git history or issues to see if the problem has been resolved
+before.
+
+@item
+When filing a bug report, include:
+@itemize
+@item
+Operating system and versions (Flutter, Java, Android SDK).
+
+@item
+Exact command executed.
+
+@item
+Full error message/stack trace.
+
+@item
+Steps already attempted.
+@end itemize
+@end enumerate
+
+Thorough diagnostics shorten turnaround time and help maintainers provide
+actionable assistance.
+

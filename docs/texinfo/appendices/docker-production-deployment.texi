@@ -1,0 +1,2108 @@
+@node Docker Production Deployment Guide
+@appendixsec Docker Production Deployment Guide
+
+This guide provides step-by-step instructions for deploying ExpoScholar
+using Docker on a VPS (Virtual Private Server).
+
+@strong{Topics covered}:
+@itemize
+@item Docker containerization and image building
+@item VPS provisioning and initial configuration
+@item PostgreSQL and Redis setup
+@item Environment variable configuration
+@item DNS configuration and Nginx reverse proxy setup
+@item SSL/HTTPS certificate management with Let's Encrypt
+@item Deployment verification, troubleshooting, and maintenance
+@end itemize
+
+@strong{Prerequisites}: ExpoScholar source code, a VPS (2 GB RAM / 1 CPU
+minimum), optional domain name, and basic command-line familiarity.
+
+@strong{Step-by-step process}:
+@enumerate
+@item Provision a VPS (DigitalOcean, Linode, Hetzner, etc.) and create a
+non-root sudo user.
+@item Install Docker Engine, Docker Compose, Git, and any monitoring
+agents you require.
+@item Upload or clone the repository to @file{/opt/exposcholar}.
+@item Build the server image with
+@code{docker build -f infrastructure/docker/Dockerfile -t
+exposcholar-server:latest .}
+@item Provision PostgreSQL and Redis (either via Docker Compose or
+managed services) and record credentials.
+@item Create @file{server/.env.production} with secrets, database URLs,
+and Redis configuration.
+@item Run migrations, setup subscription plans, populate countries, and
+collect static files via temporary containers.
+@item Launch the application container(s) behind Nginx, configure TLS,
+and verify the @code{/health/} endpoint.
+@item Set up backups, log rotation, and monitoring alerts.
+@end enumerate
+
+@node Understanding Docker
+@appendixsubsec Understanding Docker
+
+@subsection Docker Overview
+
+Docker is a containerization platform that packages applications and their
+dependencies into isolated, portable containers.  Containers provide:
+
+@itemize
+@item @strong{Application bundling} - Application code, runtime, system
+libraries, and dependencies packaged together
+@item @strong{Environment consistency} - Same container behavior across
+development, staging, and production environments
+@item @strong{Process isolation} - Containers run in isolated namespaces,
+preventing interference between applications
+@item @strong{Reproducibility} - Identical images produce identical container
+behavior
+@end itemize
+
+@subsection Docker vs Traditional Deployment
+
+@strong{Traditional deployment challenges}:
+@itemize
+@item System-level dependency conflicts between applications
+@item Inconsistent runtime environments across servers
+@item Complex dependency resolution and version management
+@item Environment-specific configuration drift
+@item Difficult rollback and version management
+@end itemize
+
+@strong{Docker deployment benefits}:
+@itemize
+@item Immutable images with all dependencies included
+@item Consistent runtime environment across all hosts
+@item Simplified dependency management
+@item Version-controlled deployment artifacts
+@item Fast rollback via image versioning
+@end itemize
+
+@subsection Docker Terminology
+
+@table @asis
+@item @strong{Image}
+An immutable filesystem snapshot containing application code, runtime,
+dependencies, and configuration.  Built from a Dockerfile.
+
+@item @strong{Container}
+A running instance of an image.  Containers are ephemeral by default;
+persistent data requires volume mounts.
+
+@item @strong{Dockerfile}
+A declarative build specification defining the steps to construct an image,
+including base image, package installation, file copying, and runtime
+configuration.
+
+@item @strong{Registry}
+A repository for storing and distributing Docker images (e.g., Docker Hub,
+GitHub Container Registry, private registries).
+
+@item @strong{Volume}
+Persistent storage mounted into containers, independent of container
+lifecycle.  Used for databases, logs, and user-uploaded files.
+@end table
+
+@node Provision a VPS
+@appendixsubsec Step 1: Provision a VPS
+
+@subsection What is a VPS?
+
+A @strong{VPS (Virtual Private Server)} is a virtual computer running 24/7 in
+a data center.  You get:
+
+@itemize
+@item Full control (root access)
+@item Static IP address
+@item Always online
+@item Fast internet connection
+@end itemize
+
+@subsection Recommended VPS Providers
+
+@table @asis
+@item @strong{DigitalOcean}
+2GB RAM, 1 vCPU, $12/month.  Web-based management interface, comprehensive
+documentation, global datacenter locations.
+
+@item @strong{Linode}
+2GB RAM, 1 vCPU, $12/month.  High-performance infrastructure, competitive
+network performance.
+
+@item @strong{Hetzner}
+2GB RAM, 1 vCPU, €5/month.  Cost-effective option, EU-based datacenters,
+strong privacy focus.
+
+@item @strong{Vultr}
+2GB RAM, 1 vCPU, $12/month.  Global datacenter presence, flexible billing
+options.
+@end table
+
+@subsection Getting a DigitalOcean VPS (Droplet)
+
+@subsubsection Create Account
+
+@enumerate
+@item Go to: @uref{https://www.digitalocean.com/}
+@item Click @strong{"Sign Up"}
+@item Use email or GitHub account
+@item Add payment method (credit card or PayPal)
+@end enumerate
+
+@strong{Tip:} DigitalOcean often has promotional credits for new users ($200
+for 60 days)
+
+@subsubsection Create a Droplet
+
+@enumerate
+@item Click @strong{"Create"} @result{} @strong{"Droplets"}
+@item @strong{Choose an image:}
+@itemize
+@item Select: @strong{Ubuntu 22.04 LTS} (Long Term Support)
+@item This is the operating system for your server
+@end itemize
+@item @strong{Choose a plan:}
+@itemize
+@item Select: @strong{Basic} (for shared CPU)
+@item Select: @strong{$12/month} (2GB RAM, 1 CPU, 50GB SSD)
+@item This is enough for small to medium traffic
+@end itemize
+@item @strong{Choose a datacenter region:}
+@itemize
+@item Select the region closest to your users
+@item Examples: New York, London, Singapore, Frankfurt
+@end itemize
+@item @strong{Authentication:}
+@itemize
+@item @strong{Option A (Easier):} Password
+@itemize
+@item Choose a strong password (e.g., @code{MyV3ry$tr0ngP@@ssw0rd!})
+@item Write it down securely
+@end itemize
+@item @strong{Option B (More Secure):} SSH Key
+@itemize
+@item We'll use password for this tutorial (simpler)
+@end itemize
+@end itemize
+@item @strong{Finalize:}
+@itemize
+@item Hostname: @code{exposcholar-production}
+@item Click @strong{"Create Droplet"}
+@end itemize
+@end enumerate
+
+@subsubsection Wait for Creation
+
+@itemize
+@item Takes 1-2 minutes
+@item An email will be sent containing:
+@itemize
+@item IP address (e.g., @code{167.99.123.45})
+@item Username: @code{root}
+@item Password (if you chose password auth)
+@end itemize
+@end itemize
+
+Record the IP address, username, and password for SSH access.
+
+@node Initial VPS Setup
+@appendixsubsec Step 2: Initial VPS Setup
+
+@subsection Connect to Your VPS
+
+@subsubsection On Linux or macOS
+
+Open Terminal and run:
+
+@example
+ssh root@@YOUR_IP_ADDRESS
+# Example: ssh root@@167.99.123.45
+@end example
+
+@subsubsection On Windows
+
+@strong{Option A: Use PowerShell}
+@example
+ssh root@@YOUR_IP_ADDRESS
+@end example
+
+@strong{Option B: Use PuTTY}
+@enumerate
+@item Download PuTTY: @uref{https://www.putty.org/}
+@item Install and open PuTTY
+@item Enter your IP address in "Host Name"
+@item Click "Open"
+@item Login as @code{root} with your password
+@end enumerate
+
+@subsection First Login
+
+@enumerate
+@item Accept the host key fingerprint when prompted (type @code{yes})
+@item Enter your password (it won't show while typing - this is normal)
+@item You should see something like:
+@example
+Welcome to Ubuntu 22.04.3 LTS
+root@@exposcholar-production:~#
+@end example
+@end enumerate
+
+@strong{Congratulations!}  You're now connected to your server.
+
+@subsection Update the System
+
+@strong{Always start by updating:}
+
+@example
+# Update package list
+apt update
+
+# Upgrade installed packages
+apt upgrade -y
+@end example
+
+@code{apt update} refreshes the package index from configured repositories.
+@code{apt upgrade -y} installs available updates for all packages (@code{-y}
+flag auto-confirms prompts).  This process typically takes 2-5 minutes.
+
+@subsection Create a Regular User (Security Best Practice)
+
+@strong{Don't use root for everything!}  Create a regular user:
+
+@example
+# Create user named 'exposcholar'
+adduser exposcholar
+
+# Enter the following when prompted:
+# - Password (choose a strong one)
+# - Full Name (press Enter to skip)
+# - Other info (press Enter to skip)
+
+# Give sudo privileges (ability to run admin commands)
+usermod -aG sudo exposcholar
+
+# Test: Switch to the new user
+su - exposcholar
+
+# You should see: exposcholar@@exposcholar-production:~$
+@end example
+
+@strong{From now on, use this user instead of root!}
+
+To run admin commands, prefix with @code{sudo}:
+@example
+sudo command-here
+@end example
+
+@subsection Set Up Firewall
+
+@strong{Firewall = Security guard for your server}
+
+@example
+# Enable firewall
+sudo ufw enable
+
+# Allow SSH (so you don't lock yourself out!)
+sudo ufw allow 22/tcp
+sudo ufw allow OpenSSH
+
+# Allow HTTP and HTTPS (for web access)
+sudo ufw allow 80/tcp
+sudo ufw allow 443/tcp
+
+# Check status
+sudo ufw status
+@end example
+
+You should see:
+@example
+Status: active
+
+To                         Action      From
+--                         ------      ----
+22/tcp                     ALLOW       Anywhere
+80/tcp                     ALLOW       Anywhere
+443/tcp                    ALLOW       Anywhere
+@end example
+
+@node Install Required Software
+@appendixsubsec Step 3: Install Required Software
+
+@subsection Install Docker
+
+@strong{Docker = Container platform}
+
+@example
+# Install prerequisites
+sudo apt install -y \
+  apt-transport-https ca-certificates curl software-properties-common
+
+# Add Docker's official GPG key
+curl -fsSL https://download.docker.com/linux/ubuntu/gpg | \
+  sudo gpg --dearmor -o /usr/share/keyrings/docker-archive-keyring.gpg
+
+# Add Docker repository
+echo "deb [arch=$(dpkg --print-architecture) \
+signed-by=/usr/share/keyrings/\
+docker-archive-keyring.gpg] https://download.docker.com/linux/ubuntu \
+$(lsb_release -cs) stable" | \
+sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+
+# Update package list
+sudo apt update
+
+# Install Docker
+sudo apt install -y docker-ce docker-ce-cli containerd.io
+
+# Verify installation
+docker --version
+# Should show: Docker version 24.x.x
+@end example
+
+@strong{Allow your user to run Docker (without sudo):}
+
+@example
+# Add user to docker group
+sudo usermod -aG docker $USER
+
+# Apply the change (logout and login)
+exit  # This logs you out
+ssh exposcholar@@YOUR_IP_ADDRESS  # Login again
+
+# Test
+docker run hello-world
+# Should see "Hello from Docker!"
+@end example
+
+@subsection Install Docker Compose
+
+@strong{Docker Compose = Tool to run multiple containers}
+
+@example
+# Download Docker Compose
+sudo curl -L "https://github.com/docker/compose/releases/\
+download/v2.23.0/docker-compose-$(uname -s)-$(uname -m)" \
+-o /usr/local/bin/docker-compose
+
+# Make it executable
+sudo chmod +x /usr/local/bin/docker-compose
+
+# Verify
+docker-compose --version
+# Should show: Docker Compose version v2.23.0
+@end example
+
+@subsection Install Git
+
+@strong{Git = Version control (to download source code)}
+
+@example
+sudo apt install -y git
+
+# Verify
+git --version
+# Should show: git version 2.x.x
+@end example
+
+@subsection Install PostgreSQL Client (for testing)
+
+@example
+sudo apt install -y postgresql-client
+
+# Verify
+psql --version
+# Should show: psql (PostgreSQL) 14.x
+@end example
+
+@node Get the Source Code
+@appendixsubsec Step 4: Get the Source Code
+
+@subsection Extract the Source Code
+
+@example
+# Create a directory for your project
+cd /opt
+sudo mkdir exposcholar
+sudo chown exposcholar:exposcholar exposcholar
+cd exposcholar
+
+# Upload the exposcholar source code zip file to your VPS
+# You can use scp from your local machine:
+# scp exposcholar-source.zip exposcholar@@YOUR_IP:/opt/exposcholar/
+
+# Extract the zip file
+unzip exposcholar-source.zip
+
+# If you don't have unzip installed:
+sudo apt install -y unzip
+unzip exposcholar-source.zip
+
+# Verify
+ls -la
+# You should see: server/, mobile/, infrastructure/, etc.
+@end example
+
+@strong{What this does:}
+@itemize
+@item @file{/opt/exposcholar} = Standard location for applications
+@item @code{chown} = Changes owner to your user
+@item @code{unzip} = Extracts the source code from the zip file
+@end itemize
+
+@node Build the Docker Image
+@appendixsubsec Step 5: Build the Docker Image
+
+@subsection Prepare Local Python Environment (Recommended)
+
+Some developer machines manage Python externally (pyenv, system packages,
+corporate tooling) and may block global @code{pip} usage.  To avoid conflicts
+when running any local helper commands, create and activate a project-scoped
+virtual environment first:
+
+@example
+# From your project root (e.g., /opt/exposcholar)
+python3 -m venv .venv
+source .venv/bin/activate
+
+# Keep tools up to date inside the venv
+python -m pip install --upgrade pip setuptools wheel
+
+# Verify you're inside the venv
+which python
+python --version
+pip --version
+@end example
+
+@strong{Notes:}
+@itemize
+@item This venv only affects your current shell; it does not change the Docker
+build.  The Docker image is built in an isolated container with its own Python
+and pip.
+@item If your environment is externally managed, always activate the venv
+(@code{source .venv/bin/activate}) before running project commands locally.
+@end itemize
+
+@subsection Understand the Dockerfile
+
+The Dockerfile structure:
+
+@example
+cat infrastructure/docker/Dockerfile
+@end example
+
+@strong{Key parts explained:}
+
+@example
+FROM python:3.11-slim     # Base image (Python 3.11)
+WORKDIR /app              # Working directory inside container
+
+# Copy full requirements dir so included files 
+# (e.g., base.txt) are available
+COPY server/requirements/ /app/requirements/
+RUN pip install --no-cache-dir -r /app/requirements/production.txt
+
+# Copy the server application code
+COPY server/ /app/
+
+# Start web server
+CMD ["gunicorn", "--bind", "0.0.0.0:8000", "config.wsgi:application"]
+@end example
+
+@subsection Build the Production Image
+
+@strong{This creates the Docker image:}
+
+@example
+cd /opt/exposcholar
+
+# If not already active, activate your local venv (recommended)
+source .venv/bin/activate
+
+# Build the server image
+docker build -f infrastructure/docker/Dockerfile \
+  -t exposcholar-server:latest .
+
+# This takes 5-10 minutes (downloads and installs everything)
+# Build output will display package downloads and installation progress
+@end example
+
+Command breakdown:
+@itemize
+@item @code{docker build} - Builds a Docker image from a Dockerfile
+@item @code{-f infrastructure/docker/Dockerfile} - Specifies the Dockerfile path
+@item @code{-t exposcholar-server:latest} - Tags the image with the specified
+name and version
+@item @code{.} - Sets the build context to the current directory
+@end itemize
+
+@subsection Verify the Image
+
+@example
+# List Docker images
+docker images
+
+# You should see:
+# REPOSITORY          TAG       IMAGE ID       CREATED         SIZE
+# exposcholar-server  latest    abc123def456   2 minutes ago   450MB
+@end example
+
+@strong{You've built your first production Docker image!}
+
+@node Set Up PostgreSQL Database
+@appendixsubsec Step 6: Set Up PostgreSQL Database
+
+@subsection Why PostgreSQL?
+
+@strong{Development:} SQLite (simple, file-based)  
+@strong{Production:} PostgreSQL (robust, handles many users)
+
+@subsection Option A: PostgreSQL in Docker (Recommended)
+
+@strong{Easiest approach:}
+
+@example
+# Create a network for containers to communicate
+docker network create exposcholar-network
+
+# Run PostgreSQL in Docker
+docker run -d \
+  --name exposcholar-postgres \
+  --network exposcholar-network \
+  -e POSTGRES_DB=exposcholar_prod \
+  -e POSTGRES_USER=exposcholar \
+  -e POSTGRES_PASSWORD=YOUR_STRONG_PASSWORD_HERE \
+  -v /opt/exposcholar/postgres-data:/var/lib/postgresql/data \
+  -p 5432:5432 \
+  postgres:15
+
+# Check it's running
+docker ps
+# Should see exposcholar-postgres in the list
+@end example
+
+Command flags:
+@itemize
+@item @code{-d} - Runs container in detached (background) mode
+@item @code{--name} - Assigns a container name for management
+@item @code{--network} - Connects container to the specified Docker network
+@item @code{-e} - Sets environment variables within the container
+@item @code{-v} - Mounts a host directory as a volume for persistent storage
+@item @code{-p 5432:5432} - Maps container port 5432 to host port 5432
+@end itemize
+
+@strong{Important:} Record the database password in a secure location.
+
+@subsection Option B: Native PostgreSQL Installation
+
+@strong{If you prefer traditional installation:}
+
+@example
+# Install PostgreSQL
+sudo apt install -y postgresql postgresql-contrib
+
+# Start PostgreSQL
+sudo systemctl start postgresql
+sudo systemctl enable postgresql
+
+# Create database and user
+sudo -u postgres psql <<EOF
+CREATE DATABASE exposcholar_prod;
+CREATE USER exposcholar WITH PASSWORD 'YOUR_STRONG_PASSWORD_HERE';
+ALTER ROLE exposcholar SET client_encoding TO 'utf8';
+ALTER ROLE exposcholar SET default_transaction_isolation
+  TO 'read committed';
+ALTER ROLE exposcholar SET timezone TO 'UTC';
+GRANT ALL PRIVILEGES ON DATABASE exposcholar_prod TO exposcholar;
+\q
+EOF
+@end example
+
+@subsection Test Database Connection
+
+@example
+# Test connection (Option A - Docker)
+docker exec -it exposcholar-postgres psql \
+  -U exposcholar -d exposcholar_prod
+
+# Test connection (Option B - Native)
+psql -h localhost -U exposcholar -d exposcholar_prod
+
+# You should see:
+# exposcholar_prod=#
+
+# Type \q to exit
+\q
+@end example
+
+@node Set Up Redis Cache
+@appendixsubsec Step 7: Set Up Redis Cache
+
+@subsection Why Redis?
+
+@strong{Redis = In-memory cache for faster responses}
+@itemize
+@item Faster page loads
+@item Reduced database load
+@item Better user experience
+@item Required for session management
+@end itemize
+
+@subsection Run Redis in Docker
+
+@example
+# Run Redis in Docker
+docker run -d \
+  --name exposcholar-redis \
+  --network exposcholar-network \
+  -p 6379:6379 \
+  redis:7-alpine
+
+# Check it's running
+docker ps
+# Should see exposcholar-redis in the list
+@end example
+
+@subsection Test Redis Connection
+
+@example
+# Test Redis connection
+docker exec -it exposcholar-redis redis-cli ping
+# Should return: PONG
+@end example
+
+@node Configure Environment Variables
+@appendixsubsec Step 8: Configure Environment Variables
+
+@subsection Create Production Environment File
+
+@strong{This is the most important step!}  Proper environment configuration
+prevents many issues.
+
+@example
+cd /opt/exposcholar/server
+
+# Generate a secure secret key
+SECRET_KEY=$(python3 -c \
+  "import secrets; \
+  print(secrets.token_urlsafe(50))")
+
+# Create the production environment file
+cat > .env.production << EOF
+# Django Settings
+# Note: SECRET_KEY will be substituted from the variable above
+# Use the value from SECRET_KEY variable set above
+SECRET_KEY=your-generated-secret-key-here
+DEBUG=False
+ALLOWED_HOSTS=your-domain.com,www.your-domain.com,YOUR_VPS_IP
+
+# Database Settings (if using Docker PostgreSQL)
+DB_NAME=exposcholar_prod
+DB_USER=exposcholar
+DB_PASSWORD=YOUR_STRONG_PASSWORD_HERE
+DB_HOST=exposcholar-postgres
+DB_PORT=5432
+
+# Redis
+REDIS_URL=redis://exposcholar-redis:6379/1
+
+# Payment Gateway Settings (Production)
+STRIPE_PUBLISHABLE_KEY=pk_live_your_stripe_publishable_key_here
+STRIPE_SECRET_KEY=sk_live_your_stripe_secret_key_here
+PAYPAL_CLIENT_ID=your_paypal_live_client_id
+PAYPAL_CLIENT_SECRET=your_paypal_live_client_secret
+PAYPAL_MODE=live
+
+# Base URL
+BASE_URL=https://your-domain.com
+
+# Security
+SECURE_SSL_REDIRECT=True
+SECURE_HSTS_SECONDS=31536000
+SECURE_HSTS_INCLUDE_SUBDOMAINS=True
+SECURE_HSTS_PRELOAD=True
+
+# Email Settings
+EMAIL_HOST=smtp.gmail.com
+EMAIL_PORT=587
+EMAIL_HOST_USER=your-email@@gmail.com
+EMAIL_HOST_PASSWORD=your-app-password
+DEFAULT_FROM_EMAIL=noreply@@your-domain.com
+EOF
+@end example
+
+@subsection Update Requirements for Production
+
+@strong{Add missing dependencies:}
+
+@example
+# Add Redis and python-dotenv to production requirements 
+# (if not already there)
+echo "redis==5.0.1" \
+  >> /opt/exposcholar/server/requirements/production.txt
+echo "python-dotenv==1.0.0" \
+  >> /opt/exposcholar/server/requirements/production.txt
+echo "bleach==6.1.0" \
+  >> /opt/exposcholar/server/requirements/production.txt
+@end example
+
+@subsection Verify Configuration
+
+@example
+cat .env.production | grep -v PASSWORD | grep -v SECRET
+# This shows your config without sensitive values
+@end example
+
+@node Run the Docker Container
+@appendixsubsec Step 9: Run the Docker Container
+
+@subsection Run Database Migrations
+
+@strong{Before starting the app, set up the database schema:}
+
+@example
+cd /opt/exposcholar
+
+# Ensure writable directories exist on the host and 
+# are owned by your user
+mkdir -p /opt/exposcholar/logs
+mkdir -p /opt/exposcholar/staticfiles
+mkdir -p /opt/exposcholar/server/media
+
+# Ensure container user can write to these directories
+sudo chown -R 1000:1000 \
+  /opt/exposcholar/logs \
+  /opt/exposcholar/staticfiles \
+  /opt/exposcholar/server/media || true
+
+# As a fallback (less strict), relax permissions
+sudo chmod -R 775 \
+  /opt/exposcholar/logs \
+  /opt/exposcholar/staticfiles \
+  /opt/exposcholar/server/media
+
+# Run migrations using Docker
+docker run --rm \
+  --network exposcholar-network \
+  -v /opt/exposcholar/server:/app \
+  -v /opt/exposcholar/server/.env.production:/app/.env \
+  -v /opt/exposcholar/logs:/app/logs \
+  -e DJANGO_SETTINGS_MODULE=config.settings.production \
+  exposcholar-server:latest \
+  python manage.py migrate
+
+# You should see:
+# Running migrations:
+#   Applying contenttypes.0001_initial... OK
+#   Applying auth.0001_initial... OK
+#   ... (many more)
+@end example
+
+Command explanation:
+@itemize
+@item @code{--rm} - Automatically removes the container after execution
+@item @code{--network} - Connects to the Docker network for database access
+@item @code{-v} - Mounts host directories as volumes for code and
+configuration access
+@item @code{python manage.py migrate} - Executes Django database migrations
+to create schema
+@end itemize
+
+@subsection Set Up Subscription Plans (CRITICAL STEP!)
+
+@strong{IMPORTANT:} This step is required for the application to function
+properly.  Without subscription plans, users cannot create booths or items,
+and you'll get 500 errors.
+
+@example
+# Set up the required subscription plans
+docker run --rm \
+  --network exposcholar-network \
+  -v /opt/exposcholar/server:/app \
+  -v /opt/exposcholar/server/.env.production:/app/.env \
+  -v /opt/exposcholar/logs:/app/logs \
+  -e DJANGO_SETTINGS_MODULE=config.settings.production \
+  exposcholar-server:latest \
+  python manage.py setup_subscription_plans
+
+# You should see:
+# Creating subscription plans...
+# Created Free plan
+# Created Plus plan  
+# Created Pro plan
+# Subscription plans setup complete!
+@end example
+
+@strong{What this creates:}
+@itemize
+@item @strong{Free plan:} 5 booths, 100 items (for users without subscription)
+@item @strong{Plus plan:} 100 booths, 10,000 items ($20/month)
+@item @strong{Pro plan:} 1,000 booths, 100,000 items ($100/month)
+@end itemize
+
+@strong{Why this is critical:}
+@itemize
+@item The @code{can_create_booth()} method requires these plans to exist
+@item Without them, booth creation returns 500 errors
+@item This must be done before creating users or testing the application
+@end itemize
+
+@subsection Populate System Countries (CRITICAL STEP!)
+
+@strong{IMPORTANT:} This step is required for the country dropdown to work
+properly.  Without system countries, the country selection dropdown will be
+empty and cause JavaScript errors.
+
+@example
+# Populate the database with system countries
+docker run --rm \
+  --network exposcholar-network \
+  -v /opt/exposcholar/server:/app \
+  -v /opt/exposcholar/server/.env.production:/app/.env \
+  -v /opt/exposcholar/logs:/app/logs \
+  -e DJANGO_SETTINGS_MODULE=config.settings.production \
+  exposcholar-server:latest \
+  python manage.py populate_countries
+
+# You should see:
+# Successfully created 150+ system countries
+# Total countries in database: 150+
+# System countries: 150+
+# User countries: 0
+@end example
+
+@strong{What this creates:}
+@itemize
+@item System countries with proper country codes (US, CN, JP, etc.)
+@item Country regions (North America, Europe, Asia, etc.)
+@item Flag emojis for visual representation
+@item Proper country data for order forms and shipping
+@end itemize
+
+@strong{Why this is critical:}
+@itemize
+@item The order form country dropdown requires system countries to function
+@item Without countries, users cannot create orders with shipping information
+@item JavaScript errors occur when trying to navigate an empty dropdown
+@end itemize
+
+@subsection Create Superuser (Admin Account)
+
+@example
+docker run --rm -it \
+  --network exposcholar-network \
+  -v /opt/exposcholar/server:/app \
+  -v /opt/exposcholar/server/.env.production:/app/.env \
+  -v /opt/exposcholar/logs:/app/logs \
+  -e DJANGO_SETTINGS_MODULE=config.settings.production \
+  exposcholar-server:latest \
+  python manage.py createsuperuser
+
+# Enter the following when prompted:
+# Username: admin
+# Email: your-email@@example.com
+# Password: (choose a strong one)
+@end example
+
+@subsection Collect Static Files
+
+@example
+docker run --rm \
+  --network exposcholar-network \
+  -v /opt/exposcholar/server:/app \
+  -v /opt/exposcholar/server/.env.production:/app/.env \
+  -v /opt/exposcholar/staticfiles:/app/staticfiles \
+  -v /opt/exposcholar/logs:/app/logs \
+  -e DJANGO_SETTINGS_MODULE=config.settings.production \
+  exposcholar-server:latest \
+  python manage.py collectstatic --noinput
+
+# You should see:
+# 127 static files copied to '/app/staticfiles'
+@end example
+
+@subsection Start the Application Container
+
+@strong{Now start the main application:}
+
+@example
+docker run -d \
+  --name exposcholar-server \
+  --network exposcholar-network \
+  -v /opt/exposcholar/server:/app \
+  -v /opt/exposcholar/server/.env.production:/app/.env \
+  -v /opt/exposcholar/staticfiles:/app/staticfiles \
+  -v /opt/exposcholar/server/media:/app/media \
+  -v /opt/exposcholar/logs:/app/logs \
+  -e DJANGO_SETTINGS_MODULE=config.settings.production \
+  -p 8000:8000 \
+  exposcholar-server:latest
+
+# Check it's running
+docker ps
+
+# Check logs
+docker logs -f exposcholar-server
+# Press Ctrl+C to stop watching logs
+@end example
+
+@subsection Test the Application
+
+@example
+# Test from the server
+curl -I -H "Host: localhost" http://localhost:8000/
+
+# You should see HTML output or "OK"
+
+# Test Redis connection
+docker exec exposcholar-server python manage.py shell -c "
+from django.core.cache import cache
+try:
+    cache.set('test', 'value', 10)
+    result = cache.get('test')
+    print(
+        'Redis connection: SUCCESS'
+        if result == 'value'
+        else 'FAILED'
+    )
+except Exception as e:
+    print('Redis connection: FAILED')
+    print('Error:', str(e))
+"
+@end example
+
+@strong{If you see errors, check the logs:}
+@example
+docker logs exposcholar-server
+@end example
+
+@node Set Up Domain and DNS
+@appendixsubsec Step 10: Set Up Domain and DNS
+
+@subsection Why You Need a Domain
+
+@itemize
+@item Professional (myexpo.com vs 167.99.123.45)
+@item SSL/HTTPS works better with domains
+@item Easier to remember
+@item Can change servers without changing the address
+@end itemize
+
+@subsection Get a Domain
+
+@strong{Recommended registrars:}
+@itemize
+@item @strong{Namecheap} - @uref{https://www.namecheap.com} (~$10/year)
+@item @strong{Google Domains} - @uref{https://domains.google} (~$12/year)
+@item @strong{GoDaddy} - @uref{https://www.godaddy.com} (~$15/year)
+@end itemize
+
+@strong{Buy a domain like:} @code{myexposcholar.com} or @code{expo-app.com}
+
+@subsection Configure DNS Records
+
+@strong{In your domain registrar's control panel:}
+
+@enumerate
+@item @strong{Find DNS settings} (usually called "DNS Management" or
+"Nameservers")
+
+@item @strong{Add these records:}
+
+@multitable @columnfractions .15 .15 .40 .15
+@headitem @strong{Type}
+@tab @strong{Name}
+@tab @strong{Value}
+@tab @strong{TTL}
+@item A @tab @@ @tab YOUR_VPS_IP @tab 3600
+@item A @tab www @tab YOUR_VPS_IP @tab 3600
+@end multitable
+
+@strong{Example with DigitalOcean's VPS IP @code{167.99.123.45}:}
+
+@multitable @columnfractions .15 .15 .40 .15
+@headitem @strong{Type}
+@tab @strong{Name}
+@tab @strong{Value}
+@tab @strong{TTL}
+@item A @tab @@ @tab 167.99.123.45 @tab 3600
+@item A @tab www @tab 167.99.123.45 @tab 3600
+@end multitable
+
+DNS record types:
+@itemize
+@item @code{@@} - Root domain record (e.g., myexpo.com)
+@item @code{www} - Subdomain record (e.g., www.myexpo.com)
+@item Both A records resolve to the VPS IP address
+@end itemize
+@end enumerate
+
+@subsection Wait for DNS Propagation
+
+DNS changes take time to spread globally:
+@itemize
+@item @strong{Minimum:} 15 minutes
+@item @strong{Typical:} 1-2 hours
+@item @strong{Maximum:} 48 hours (rare)
+@end itemize
+
+@strong{Check if it's working:}
+
+@example
+# From your local computer (not the VPS)
+ping myexpo.com
+
+# Should show your VPS IP
+# PING myexpo.com (167.99.123.45): 56 data bytes
+@end example
+
+@strong{Online tools:}
+@itemize
+@item @uref{https://www.whatsmydns.net} - Check DNS propagation globally
+@item @uref{https://dnschecker.org} - Another DNS checker
+@end itemize
+
+@node Set Up Nginx Reverse Proxy
+@appendixsubsec Step 11: Set Up Nginx Reverse Proxy
+
+@subsection Reverse Proxy Architecture
+
+Nginx functions as a reverse proxy, routing incoming HTTP/HTTPS requests to
+appropriate backend services based on URL patterns:
+
+@example
+Client Request (Port 80/443)
+    @result{}
+Nginx Reverse Proxy
+    @result{}
+Request Routing:
+    /static/*  @result{}  Serve from filesystem
+    /media/*   @result{}  Serve from filesystem
+    /api/*     @result{}  Proxy to Django (localhost:8000)
+    /*         @result{}  Proxy to Django (localhost:8000)
+@end example
+
+Nginx handles SSL/TLS termination, static file serving, load balancing,
+and request forwarding to the Django application server.
+
+@subsection Install Nginx
+
+@example
+sudo apt install -y nginx
+
+# Start Nginx
+sudo systemctl start nginx
+sudo systemctl enable nginx
+
+# Check status
+sudo systemctl status nginx
+# Should show "active (running)"
+
+# Test: Visit http://YOUR_VPS_IP in browser
+# You should see "Welcome to nginx!"
+@end example
+
+@subsection Configure Nginx for ExpoScholar
+
+@example
+# Create Nginx configuration
+sudo nano /etc/nginx/sites-available/exposcholar
+@end example
+
+@strong{Paste this configuration:}
+
+@example
+# Upstream (where to forward requests)
+upstream django_backend @{
+    server localhost:8000;
+@}
+
+# HTTP Server (Port 80)
+server @{
+    listen 80;
+    listen [::]:80;
+    
+    server_name myexpo.com www.myexpo.com;  # CHANGE THIS to your domain
+    
+    client_max_body_size 100M;  # Max upload size
+    
+    # Security headers
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-XSS-Protection "1; mode=block" always;
+    
+    # Logging
+    access_log /var/log/nginx/exposcholar-access.log;
+    error_log /var/log/nginx/exposcholar-error.log;
+    
+    # Static files
+    location /static/ @{
+        alias /opt/exposcholar/staticfiles/;
+        expires 30d;
+        add_header Cache-Control "public, immutable";
+    @}
+    
+    # Media files
+    location /media/ @{
+        alias /opt/exposcholar/server/media/;
+        expires 7d;
+        add_header Cache-Control "public";
+    @}
+    
+    # Health check
+    location /health/ @{
+        proxy_pass http://django_backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    @}
+    
+    # Django application
+    location / @{
+        proxy_pass http://django_backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        
+        # Timeouts
+        proxy_connect_timeout 60s;
+        proxy_send_timeout 60s;
+        proxy_read_timeout 60s;
+    @}
+@}
+@end example
+
+@strong{Save with @code{Ctrl+X}, @code{Y}, @code{Enter}}
+
+@subsection Enable the Configuration
+
+@example
+# Create symbolic link to enable site
+sudo ln -s /etc/nginx/sites-available/exposcholar \
+  /etc/nginx/sites-enabled/
+
+# Remove default site
+sudo rm /etc/nginx/sites-enabled/default
+
+# Test configuration
+sudo nginx -t
+# Should show: syntax is ok, test is successful
+
+# Reload Nginx
+sudo systemctl reload nginx
+@end example
+
+@subsection Test the Setup
+
+@example
+# From your VPS
+curl http://localhost
+
+# From your browser
+http://myexpo.com  # Use your actual domain
+
+# You should see your Django application!
+@end example
+
+@node Set Up SSL/HTTPS
+@appendixsubsec Step 12: Set Up SSL/HTTPS
+
+@subsection Why SSL/HTTPS?
+
+@itemize
+@item @strong{Encrypts data} between user and server
+@item @strong{Browser trust} (no "Not Secure" warning)
+@item @strong{Better SEO} (Google ranks HTTPS higher)
+@item @strong{Required for payments} (Stripe, etc.)
+@end itemize
+
+@subsection Install Certbot (Let's Encrypt)
+
+Let's Encrypt provides free SSL/TLS certificates via automated certificate
+management.
+
+@example
+# Install Certbot
+sudo apt install -y certbot python3-certbot-nginx
+
+# Verify
+certbot --version
+# Should show: certbot 1.x.x
+@end example
+
+@subsection Obtain SSL Certificate
+
+@example
+# Get certificate (automatic Nginx configuration)
+sudo certbot --nginx -d myexpo.com -d www.myexpo.com
+
+# You'll be asked:
+# 1. Email address (for renewal reminders)
+# 2. Agree to Terms of Service (Y)
+# 3. Share email with EFF (optional, Y or N)
+# 4. Redirect HTTP to HTTPS (choose 2 - Redirect)
+
+# Wait 10-30 seconds...
+
+# Success message:
+# Congratulations! Your certificate has been saved at:
+# /etc/letsencrypt/live/myexpo.com/fullchain.pem
+@end example
+
+Certbot performs the following actions:
+@itemize
+@item Domain ownership verification via HTTP-01 challenge
+@item SSL certificate generation and installation
+@item Automatic Nginx configuration updates for SSL/TLS
+@item HTTP to HTTPS redirect configuration
+@end itemize
+
+@subsection Test HTTPS
+
+@example
+# From your browser
+https://myexpo.com  # Use your actual domain
+
+# You should see:
+# Padlock icon in address bar
+# "Secure" or "Connection is secure"
+# Your application working
+@end example
+
+@subsection Set Up Auto-Renewal
+
+@strong{Certificates expire after 90 days.  Set up automatic renewal:}
+
+@example
+# Test renewal (dry run)
+sudo certbot renew --dry-run
+
+# Should show: Congratulations, all simulated renewals succeeded
+
+# Certbot already set up a cron job for auto-renewal
+# Check it:
+sudo systemctl status certbot.timer
+
+# Should show: active (waiting)
+@end example
+
+@strong{You're done!  Your SSL will renew automatically.}
+
+@subsection Note: HTTPS Requires a Domain Name
+
+@strong{Important:} There is no way to get legitimate external HTTPS access
+using only an IP address.  Your options:
+
+@enumerate
+@item @strong{Buy a cheap domain} ($1-15/year)
+@itemize
+@item Namecheap, Porkbun, Cloudflare Registrar (~$1-3/year for .xyz, .site,
+.online)
+@item GoDaddy, Google Domains/Squarespace (~$12/year for .com)
+@item Point the domain to your VPS IP in the DNS settings
+@item Follow Step 12 above for free Let's Encrypt HTTPS certificate
+@item @strong{This is the only proper solution for production}
+@end itemize
+
+@item @strong{Use HTTP only} (development/testing only)
+@itemize
+@item Access via @code{http://YOUR_VPS_IP:8000} or behind Nginx
+@code{http://YOUR_VPS_IP}
+@item No encryption - @strong{DO NOT use for real users or sensitive data}
+@item Acceptable only for internal testing or development
+@end itemize
+@end enumerate
+
+@strong{Why can't I use HTTPS with just an IP?}
+@itemize
+@item SSL/TLS certificates require domain name validation (no legitimate CA
+issues certs for IPs)
+@item Self-signed certificates trigger browser warnings and break mobile apps
+@item "Free DNS" services (DuckDNS, No-IP, etc.) are unreliable and often don't
+work properly
+@end itemize
+
+@strong{Bottom line:} If you need HTTPS for external users, spend $1-3 on a
+domain.  There's no free workaround.
+
+@node Test Your Deployment
+@appendixsubsec Step 13: Test Your Deployment
+
+@subsection Comprehensive Testing Checklist
+
+@subsubsection 1. Basic Connectivity
+
+@example
+# Test from different locations
+curl https://myexpo.com/health/
+# Should return: @{"status": "ok"@}
+
+# Test HTTP @result{} HTTPS redirect
+curl -I http://myexpo.com
+# Should show: HTTP/1.1 301 Moved Permanently
+# Location: https://myexpo.com/
+@end example
+
+@subsubsection 2. Admin Access
+
+@strong{From your browser:}
+
+@enumerate
+@item Visit: @code{https://myexpo.com/admin/}
+@item Login with superuser credentials you created earlier
+@item You should see the Django admin interface
+@end enumerate
+
+@strong{Success criteria:}
+@itemize
+@item Login works
+@item You can view models
+@item No errors in browser console
+@end itemize
+
+@subsubsection 3. Static Files
+
+@example
+# Test static files are served
+curl -I https://myexpo.com/static/admin/css/base.css
+# Should show: HTTP/2 200
+
+# Check in browser
+# Open: https://myexpo.com/admin/
+# Open browser DevTools (F12) @result{} Network tab
+# All static files should load with 200 status
+@end example
+
+@subsubsection 4. Media Files
+
+@example
+# Upload a test image via admin
+# Then check it loads:
+curl -I https://myexpo.com/media/booth_images/test.jpg
+# Should show: HTTP/2 200
+@end example
+
+@subsubsection 5. Database Connectivity
+
+@example
+# Check Docker logs for database queries
+docker logs exposcholar-server --tail 50
+
+# Should NOT see database connection errors
+@end example
+
+@subsubsection 6. Redis Connectivity
+
+@example
+# Test Redis connection
+docker exec exposcholar-server python manage.py shell -c "
+from django.core.cache import cache
+try:
+    cache.set('test', 'value', 10)
+    result = cache.get('test')
+    print(
+        'Redis connection: SUCCESS'
+        if result == 'value'
+        else 'FAILED'
+    )
+except Exception as e:
+    print('Redis connection: FAILED')
+    print('Error:', str(e))
+"
+@end example
+
+@subsubsection 7. Security Headers
+
+@example
+# Check security headers
+curl -I https://myexpo.com
+
+# Should include:
+# Strict-Transport-Security: max-age=31536000
+# X-Frame-Options: SAMEORIGIN
+# X-Content-Type-Options: nosniff
+@end example
+
+@subsubsection 8. SSL Certificate
+
+@strong{Online tools:}
+@itemize
+@item @uref{https://www.ssllabs.com/ssltest/} - Comprehensive SSL test
+@item Should get A or A+ rating
+@end itemize
+
+@subsubsection 9. Performance Test
+
+@example
+# Basic load test (from your VPS)
+sudo apt install -y apache2-utils
+
+# Test with 100 requests, 10 concurrent
+ab -n 100 -c 10 https://myexpo.com/
+
+# Check response times and success rate
+@end example
+
+@subsubsection 10. Mobile App Connection
+
+@strong{From the mobile app:}
+
+@enumerate
+@item Update API URL to: @code{https://myexpo.com/api/}
+@item Try to sync data
+@item Create a new booth
+@item Upload images
+@end enumerate
+
+@strong{Success criteria:}
+@itemize
+@item API calls succeed
+@item Images upload correctly
+@item No SSL errors
+@end itemize
+
+@subsubsection 11. Logs Review
+
+@example
+# Application logs
+docker logs exposcholar-server --tail 100
+
+# Nginx access logs
+sudo tail -f /var/log/nginx/exposcholar-access.log
+
+# Nginx error logs
+sudo tail -f /var/log/nginx/exposcholar-error.log
+
+# Database logs (if using Docker)
+docker logs exposcholar-postgres --tail 50
+@end example
+
+@strong{Look for:}
+@itemize
+@item No ERROR or CRITICAL messages
+@item No 500 status codes
+@item 200 status codes for most requests
+@end itemize
+
+@node Docker Deployment Troubleshooting
+@appendixsubsec Docker Deployment Troubleshooting
+
+@subsection Issue 1: Cannot Connect to VPS
+
+@strong{Symptoms:}
+@example
+ssh: connect to host 167.99.123.45 port 22: Connection refused
+@end example
+
+@strong{Solutions:}
+
+@enumerate
+@item @strong{Check VPS is running:}
+@itemize
+@item Login to DigitalOcean dashboard
+@item Check droplet status
+@item Power on if needed
+@end itemize
+
+@item @strong{Check firewall:}
+@example
+# From DigitalOcean console (web-based)
+sudo ufw status
+sudo ufw allow 22/tcp
+@end example
+
+@item @strong{Check IP address:}
+@itemize
+@item Verify you're using the correct IP
+@item Check for typos
+@end itemize
+@end enumerate
+
+@subsection Issue 2: Docker Build Fails
+
+@strong{Symptoms:}
+@example
+ERROR: failed to solve: process "/bin/sh -c pip install..." did 
+not complete successfully
+@end example
+
+@strong{Solutions:}
+
+@enumerate
+@item @strong{Check internet connection:}
+@example
+ping -c 3 google.com
+@end example
+
+@item @strong{Clear Docker cache:}
+@example
+docker system prune -a
+docker build --no-cache \
+  -f infrastructure/docker/Dockerfile \
+  -t exposcholar-server:latest .
+@end example
+
+@item @strong{Check Dockerfile syntax:}
+@example
+cat infrastructure/docker/Dockerfile
+# Look for typos or errors
+@end example
+@end enumerate
+
+@subsection Issue 3: Database Connection Failed
+
+@strong{Symptoms:}
+@example
+django.db.utils.OperationalError: could not connect to server
+@end example
+
+@strong{Solutions:}
+
+@enumerate
+@item @strong{Check PostgreSQL is running:}
+@example
+docker ps | grep postgres
+# Should see exposcholar-postgres
+
+# If not, start it:
+docker start exposcholar-postgres
+@end example
+
+@item @strong{Check network:}
+@example
+docker network ls | grep exposcholar
+# Should see exposcholar-network
+
+# Recreate if needed:
+docker network create exposcholar-network
+@end example
+
+@item @strong{Verify credentials:}
+@example
+# Test connection manually
+docker exec -it exposcholar-postgres \
+  psql -U exposcholar -d exposcholar_prod
+@end example
+
+@item @strong{Check .env file:}
+@example
+cat server/.env.production | grep DATABASE
+# Verify DATABASE_URL is correct
+@end example
+@end enumerate
+
+@subsection Issue 4: Redis Connection Failed
+
+@strong{Symptoms:}
+@example
+Error 111 connecting to 127.0.0.1:6379. Connection refused.
+@end example
+
+@strong{Solutions:}
+
+@enumerate
+@item @strong{Check Redis is running:}
+@example
+docker ps | grep redis
+# Should see exposcholar-redis
+
+# If not, start it:
+docker start exposcholar-redis
+@end example
+
+@item @strong{Check Redis URL in .env:}
+@example
+cat server/.env.production | grep REDIS_URL
+# Should be: REDIS_URL=redis://exposcholar-redis:6379/1
+@end example
+
+@item @strong{Test Redis directly:}
+@example
+docker exec -it exposcholar-redis redis-cli ping
+# Should return: PONG
+@end example
+@end enumerate
+
+@subsection Issue 5: Authentication 500 Error
+
+@strong{Symptoms:}
+@itemize
+@item Login returns 500 Internal Server Error
+@item Browser shows "Server Error (500)"
+@end itemize
+
+@strong{Solutions:}
+
+@enumerate
+@item @strong{Check Redis connection:}
+@example
+# This is the most common cause
+docker exec exposcholar-server python manage.py shell -c "
+from django.core.cache import cache
+try:
+    cache.set('test', 'value', 10)
+    result = cache.get('test')
+    print('Redis connection: SUCCESS' if result == 'value' 
+          else 'FAILED')
+except Exception as e:
+    print('Redis connection: FAILED')
+    print('Error:', str(e))
+"
+@end example
+
+@item @strong{Check SECRET_KEY:}
+@example
+cat server/.env.production | grep SECRET_KEY
+# Should NOT be the default django-insecure-...
+@end example
+
+@item @strong{Check database connection:}
+@example
+docker exec exposcholar-server python manage.py shell -c "
+from django.db import connection
+try:
+    connection.ensure_connection()
+    print('Database connection: SUCCESS')
+except Exception as e:
+    print('Database connection: FAILED')
+    print('Error:', str(e))
+"
+@end example
+@end enumerate
+
+@subsection Issue 6: Nginx 502 Bad Gateway
+
+@strong{Symptoms:}
+@itemize
+@item Browser shows "502 Bad Gateway"
+@end itemize
+
+@strong{Solutions:}
+
+@enumerate
+@item @strong{Check Django is running:}
+@example
+docker ps | grep exposcholar-server
+# Should show "Up" status
+
+# Check logs
+docker logs exposcholar-server --tail 50
+@end example
+
+@item @strong{Check port 8000:}
+@example
+curl http://localhost:8000
+# Should return HTML or JSON
+@end example
+
+@item @strong{Check Nginx error logs:}
+@example
+sudo tail -f /var/log/nginx/exposcholar-error.log
+# Look for connection errors
+@end example
+
+@item @strong{Restart services:}
+@example
+docker restart exposcholar-server
+sudo systemctl restart nginx
+@end example
+@end enumerate
+
+@subsection Issue 7: SSL Certificate Failed
+
+@strong{Symptoms:}
+@example
+certbot: error: unrecognized arguments: -d myexpo.com
+@end example
+
+@strong{Solutions:}
+
+@enumerate
+@item @strong{Check DNS is working:}
+@example
+nslookup myexpo.com
+# Should return your VPS IP
+@end example
+
+@item @strong{Wait for DNS propagation:}
+@itemize
+@item Wait 1-2 hours after setting up DNS
+@item Use @uref{https://www.whatsmydns.net} to check
+@end itemize
+
+@item @strong{Check domain ownership:}
+@itemize
+@item Verify domain is pointed to your VPS IP
+@item Check A records in domain registrar
+@end itemize
+
+@item @strong{Try manual verification:}
+@example
+sudo certbot certonly --nginx -d myexpo.com
+@end example
+@end enumerate
+
+@subsection Issue 8: Static Files Not Loading
+
+@strong{Symptoms:}
+@itemize
+@item Admin interface has no styling
+@item Images and CSS return 404
+@end itemize
+
+@strong{Solutions:}
+
+@enumerate
+@item @strong{Check static files were collected:}
+@example
+ls -la /opt/exposcholar/staticfiles/
+# Should contain admin/, css/, etc.
+
+# If empty, collect again:
+docker exec exposcholar-server \
+  python manage.py collectstatic --noinput
+@end example
+
+@item @strong{Check Nginx configuration:}
+@example
+sudo nginx -t
+# Test configuration syntax
+
+sudo cat /etc/nginx/sites-available/exposcholar | grep static
+# Verify path is correct
+@end example
+
+@item @strong{Check file permissions:}
+@example
+sudo chown -R www-data:www-data \
+  /opt/exposcholar/staticfiles/
+sudo chmod -R 755 /opt/exposcholar/staticfiles/
+@end example
+@end enumerate
+
+@subsection Issue 9: Booth Creation Returns 500 Error
+
+@strong{Symptoms:}
+@itemize
+@item API calls to create booths return 500 Internal Server Error
+@item Flutter app sync fails with server errors
+@item Browser shows "Server Error (500)" when creating booths
+@end itemize
+
+@strong{Root Cause:}
+Missing subscription plans in the database.  The @code{can_create_booth()}
+method tries to get the "Free" subscription plan, but it doesn't exist.
+
+@strong{Solution:}
+
+@example
+# Set up subscription plans (CRITICAL!)
+docker exec exposcholar-server \
+  python manage.py setup_subscription_plans
+
+# You should see:
+# Creating subscription plans...
+# Created Free plan
+# Created Plus plan  
+# Created Pro plan
+# Subscription plans setup complete!
+
+# Test booth creation again
+curl -X POST https://your-domain.com/api/v1/booths/ \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '@{"title": "Test Booth", "description": "Test"@}'
+@end example
+
+@strong{Prevention:}
+Always run @code{setup_subscription_plans} after migrations and before creating
+users or testing the application.
+
+@subsection Issue 10: Empty Country Dropdown / JavaScript Errors
+
+@strong{Symptoms:}
+@itemize
+@item Country dropdown appears empty in order forms
+@item JavaScript errors:
+@display
+@code{TypeError: can't access property "classList",}
+@code{items[nextIndex] is undefined}
+@end display
+@item Users cannot select countries for shipping
+@end itemize
+
+@strong{Root Cause:}
+System countries have not been populated in the database.
+
+@strong{Solution:}
+
+@example
+# Populate system countries
+docker exec exposcholar-server \
+  python manage.py populate_countries
+
+# You should see:
+# Successfully created 150+ system countries
+# Total countries in database: 150+
+# System countries: 150+
+# User countries: 0
+
+# Test the order form
+curl -X GET https://your-domain.com/exposcholar/orders/new/
+@end example
+
+@strong{Prevention:}
+Always run @code{populate_countries} after migrations and before testing order
+forms.
+
+@node Maintenance and Updates
+@appendixsubsec Maintenance and Updates
+
+@subsection Regular Maintenance Tasks
+
+@subsubsection Daily (Automated)
+
+@example
+# Set up log rotation
+sudo nano /etc/logrotate.d/exposcholar
+
+# Add this:
+/var/log/nginx/exposcholar-*.log @{
+    daily
+    missingok
+    rotate 14
+    compress
+    delaycompress
+    notifempty
+    create 0640 www-data adm
+    sharedscripts
+    postrotate
+        [ -f /var/run/nginx.pid ] && kill -USR1 `cat /var/run/nginx.pid`
+    endscript
+@}
+@end example
+
+@subsubsection Weekly
+
+@example
+# Check disk space
+df -h
+
+# Check Docker disk usage
+docker system df
+
+# Clean up old images
+docker system prune -a
+@end example
+
+@subsubsection Monthly
+
+@example
+# Update system packages
+sudo apt update
+sudo apt upgrade -y
+
+# Update Docker images
+docker pull postgres:15
+docker pull redis:7-alpine
+
+# Backup database (see below)
+@end example
+
+@subsection Updating Your Application
+
+@strong{When you have new code:}
+
+@example
+# 1. Pull latest code
+cd /opt/exposcholar
+git pull origin main
+
+# 2. Rebuild Docker image
+docker build \
+  -f infrastructure/docker/Dockerfile \
+  -t exposcholar-server:latest \
+
+# 3. Stop old container
+docker stop exposcholar-server
+docker rm exposcholar-server
+
+# 4. Run migrations (if any)
+docker run --rm \
+  --network exposcholar-network \
+  -v /opt/exposcholar/server:/app \
+  -v /opt/exposcholar/server/.env.production:/app/.env \
+  exposcholar-server:latest \
+  python manage.py migrate
+
+# 5. Collect static files
+docker run --rm \
+  --network exposcholar-network \
+  -v /opt/exposcholar/server:/app \
+  -v /opt/exposcholar/server/.env.production:/app/.env \
+  -v /opt/exposcholar/staticfiles:/app/staticfiles \
+  exposcholar-server:latest \
+  python manage.py collectstatic --noinput
+
+# 6. Start new container
+docker run -d \
+  --name exposcholar-server \
+  --network exposcholar-network \
+  -v /opt/exposcholar/server:/app \
+  -v /opt/exposcholar/server/.env.production:/app/.env \
+  -v /opt/exposcholar/staticfiles:/app/staticfiles \
+  -v /opt/exposcholar/server/media:/app/media \
+  -p 8000:8000 \
+  exposcholar-server:latest
+
+# 7. Verify
+docker logs -f exposcholar-server
+@end example
+
+@strong{Automate with a script:}
+
+@example
+nano /opt/exposcholar/update.sh
+
+# Paste the commands above, then:
+chmod +x /opt/exposcholar/update.sh
+
+# Use it:
+./update.sh
+@end example
+
+@subsection Backup Strategy
+
+@subsubsection Database Backup
+
+@example
+# Create backup directory
+mkdir -p /opt/exposcholar/backups
+
+# Backup script
+nano /opt/exposcholar/backup.sh
+@end example
+
+@example
+#!/bin/bash
+# Database backup script
+
+BACKUP_DIR="/opt/exposcholar/backups"
+DATE=$(date +%Y%m%d_%H%M%S)
+DB_NAME="exposcholar_prod"
+DB_USER="exposcholar"
+
+# Backup database
+docker exec exposcholar-postgres pg_dump -U $DB_USER $DB_NAME | \
+  gzip > $BACKUP_DIR/db_backup_$DATE.sql.gz
+
+# Keep only last 7 days
+find $BACKUP_DIR -name "db_backup_*.sql.gz" -mtime +7 -delete
+
+echo "Backup completed: db_backup_$DATE.sql.gz"
+@end example
+
+@example
+# Make executable
+chmod +x /opt/exposcholar/backup.sh
+
+# Test it
+./backup.sh
+
+# Set up daily cron job
+crontab -e
+
+# Add this line (runs daily at 2 AM):
+0 2 * * * /opt/exposcholar/backup.sh >> \
+  /opt/exposcholar/backups/backup.log 2>&1
+@end example
+
+@subsubsection Restore from Backup
+
+@example
+# List backups
+ls -lh /opt/exposcholar/backups/
+
+# Restore (replace DATE with your backup date)
+gunzip < /opt/exposcholar/backups/db_backup_DATE.sql.gz | \
+  docker exec -i exposcholar-postgres \
+    psql -U exposcholar -d exposcholar_prod
+@end example
+
+@subsection Monitoring
+
+@subsubsection Set Up Basic Monitoring
+
+@example
+# Install monitoring tools
+sudo apt install -y htop iotop
+
+# Check system resources
+htop  # Press Q to quit
+
+# Check Docker containers
+docker stats
+@end example
+
+@subsubsection Monitor Logs in Real-Time
+
+@example
+# Application logs
+docker logs -f exposcholar-server
+
+# Nginx access logs (see traffic)
+sudo tail -f /var/log/nginx/exposcholar-access.log
+
+# Nginx error logs
+sudo tail -f /var/log/nginx/exposcholar-error.log
+@end example
+
+@subsection Security Best Practices
+
+@enumerate
+@item @strong{Keep Software Updated}
+@example
+# Weekly updates
+sudo apt update
+sudo apt upgrade -y
+
+# Update Docker images monthly
+docker pull postgres:15
+docker pull redis:7-alpine
+@end example
+
+@item @strong{Use Strong Passwords}
+@itemize
+@item Database: 20+ characters, random
+@item Superuser: 16+ characters, random
+@item SSH: Use SSH keys instead of passwords
+@end itemize
+
+@item @strong{Regular Backups}
+@itemize
+@item Daily: Database backups
+@item Weekly: Full server snapshots (DigitalOcean Backups feature)
+@item Monthly: Test restore procedure
+@end itemize
+
+@item @strong{Monitor Logs}
+@example
+# Check for suspicious activity
+sudo tail -100 /var/log/nginx/exposcholar-access.log \
+  | grep " 404 "
+sudo tail -100 /var/log/auth.log | grep "Failed password"
+@end example
+
+@item @strong{Firewall Rules}
+@example
+# Review firewall
+sudo ufw status numbered
+
+# Only necessary ports should be open:
+# - 22 (SSH)
+# - 80 (HTTP)
+# - 443 (HTTPS)
+@end example
+@end enumerate
+

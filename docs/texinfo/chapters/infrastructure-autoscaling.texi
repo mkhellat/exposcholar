@@ -1,0 +1,1243 @@
+@node Autoscaling Configuration
+@chapter Autoscaling Configuration
+
+Autoscaling automatically adjusts resources (pods, nodes) based on demand,
+ensuring optimal performance and cost efficiency.  ExpoScholar implements
+horizontal pod autoscaling (HPA), vertical pod autoscaling (VPA), and cluster
+autoscaling to provide comprehensive resource management.
+
+@menu
+* Autoscaling Overview::
+* Horizontal Pod Autoscaling (HPA)::
+* Vertical Pod Autoscaling (VPA)::
+* Cluster Autoscaler::
+* Autoscaler Integration and Coordination::
+* Autoscaling Monitoring and Optimization::
+@end menu
+
+@strong{What is autoscaling?}  Autoscaling is the automatic adjustment of
+computing resources based on current demand.  It ensures applications have
+enough resources during high traffic while minimizing costs during low traffic.
+Effective autoscaling balances performance, availability, and cost.
+
+@node Autoscaling Overview
+@section Autoscaling Overview
+
+ExpoScholar uses a multi-level autoscaling strategy that addresses different
+aspects of resource management:
+
+@itemize
+@item
+@strong{Horizontal Pod Autoscaling (HPA)}: Adjusts the number of pod replicas
+based on CPU, memory, and custom metrics.  Scales horizontally (more pods) to
+handle increased load.
+
+@item
+@strong{Vertical Pod Autoscaling (VPA)}: Adjusts CPU and memory requests/limits
+for individual pods based on historical usage.  Optimizes resource allocation
+per pod.
+
+@item
+@strong{Cluster Autoscaler}: Adjusts the number of cluster nodes based on pod
+scheduling requirements.  Ensures cluster has sufficient capacity while
+minimizing unused nodes.
+@end itemize
+
+@strong{When to use autoscaling}: Autoscaling is essential for:
+@itemize
+@item
+Applications with variable or unpredictable traffic patterns.
+
+@item
+Cost optimization: Pay only for resources you actually use.
+
+@item
+High availability: Automatically scale up during traffic spikes.
+
+@item
+Resource efficiency: Automatically scale down during low traffic periods.
+@end itemize
+
+@strong{How autoscalers work together}: These autoscalers complement each other:
+@itemize
+@item
+HPA scales the number of pods based on current metrics.
+
+@item
+VPA optimizes resource requests/limits for each pod based on historical usage.
+
+@item
+Cluster Autoscaler ensures the cluster has enough nodes to schedule all pods.
+@end itemize
+
+HPA and VPA can work together, but coordination is important to avoid conflicts
+(see @ref{Autoscaler Integration and Coordination}).
+
+@node Horizontal Pod Autoscaling (HPA)
+@section Horizontal Pod Autoscaling (HPA)
+
+Horizontal Pod Autoscaling automatically adjusts the number of pod
+replicas based on observed metrics (CPU, memory, custom metrics).
+When metrics exceed thresholds, HPA increases replicas.  When metrics
+are below thresholds, HPA decreases replicas after a stabilization
+period.
+
+@strong{What is HPA?}  Horizontal Pod Autoscaling automatically increases or
+decreases the number of pod replicas based on observed metrics.  It scales
+horizontally (more pods) rather than vertically (more resources per pod).  HPA
+is the most commonly used autoscaler and is suitable for stateless applications
+that can handle load distribution across multiple instances.
+
+@subsection HPA Prerequisites
+
+Before deploying HPA, ensure:
+
+@itemize
+@item
+@strong{Metrics Server installed}: HPA requires Metrics Server to
+collect CPU and memory metrics from pods.  Metrics Server is typically
+pre-installed in managed Kubernetes clusters but may need manual
+installation in self-managed clusters.
+
+@item
+@strong{Resource requests defined}: Pods must have CPU and memory requests
+defined in their deployment specifications.  HPA cannot scale based on resource
+utilization without resource requests.
+
+@item
+@strong{Deployment exists}: The target deployment must exist before creating the
+HPA resource.
+@end itemize
+
+@strong{Checking Metrics Server}: Verify Metrics Server is installed:
+
+@example
+# Check if Metrics Server is running
+kubectl get deployment metrics-server -n kube-system
+
+# Check if metrics are available
+kubectl top nodes
+kubectl top pods -n exposcholar
+@end example
+
+If Metrics Server is not installed, install it:
+
+@example
+# For most Kubernetes distributions
+kubectl apply -f \
+  https://github.com/kubernetes-sigs/metrics-server/releases/
+  latest/download/components.yaml
+
+# For Minikube
+minikube addons enable metrics-server
+@end example
+
+@subsubsection HPA Configuration
+
+ExpoScholar HPA configuration (@file{infrastructure/autoscaling/hpa.yaml})
+includes:
+
+@strong{ExpoScholar Server HPA}:
+@itemize
+@item
+Scales @code{exposcholar-server} deployment from 2 to 10 replicas.
+
+@item
+Metrics:
+@itemize
+@item
+CPU utilization: Target 70% average utilization.
+
+@item
+Memory utilization: Target 80% average utilization.
+
+@item
+HTTP requests per second: Custom metric (if available), target 100 requests
+per pod.
+@end itemize
+
+@item
+Scaling behavior:
+@itemize
+@item
+Scale up: Up to 50% increase or 2 pods per minute (whichever is greater).
+
+@item
+Scale down: Up to 10% decrease or 2 pods per minute (whichever is smaller),
+with 5-minute stabilization window.
+@end itemize
+@end itemize
+
+@strong{ExpoScholar Mobile HPA}:
+@itemize
+@item
+Scales @code{exposcholar-mobile} deployment from 1 to 5 replicas.
+
+@item
+Metrics: CPU and memory utilization (same thresholds as server).
+
+@item
+Lower maximum replicas due to typically lower load on frontend.
+@end itemize
+
+@subsubsection HPA Deployment
+
+@strong{Step 1: Review HPA configuration}: Before deploying, review
+@example
+@file{infrastructure/autoscaling/hpa.yaml}
+@end example
+and adjust thresholds, min/max replicas, and scaling behavior based on
+your requirements.
+
+@strong{Step 2: Deploy HPA}:
+
+@example
+kubectl apply -f infrastructure/autoscaling/hpa.yaml
+@end example
+
+@strong{Expected output}:
+
+@example
+horizontalpodautoscaler.autoscaling/exposcholar-server-hpa created
+horizontalpodautoscaler.autoscaling/exposcholar-mobile-hpa created
+@end example
+
+@strong{Step 3: Verify HPA status}:
+
+@example
+# List all HPAs
+kubectl get hpa -n exposcholar
+
+# Expected output:
+# NAME                      REFERENCE                       >
+# exposcholar-server-hpa    Deployment/exposcholar-server   >
+# exposcholar-mobile-hpa    Deployment/exposcholar-mobile   >
+
+...TARGETS                        MINPODS   MAXPODS   REPLICAS   AGE
+...70%/80%, 70%/80%, 100/1 (avg)  2         10        2          10s 
+...70%/80%                        1         5         1          10s
+   
+# Get detailed HPA information
+kubectl describe hpa exposcholar-server-hpa -n exposcholar
+@end example
+
+The @code{TARGETS} column shows current metric values vs. targets.  If metrics
+are unavailable, it may show @code{<unknown>} until Metrics Server collects
+data (typically within 1-2 minutes).
+
+@subsubsection HPA Configuration Tuning
+
+@strong{Adjusting thresholds}: Modify CPU/memory targets based on your workload:
+
+@example
+# Lower threshold = more aggressive scaling (higher cost, better
+# performance)
+averageUtilization: 60
+
+# Higher threshold = less aggressive scaling (lower cost, may
+# experience performance degradation under sudden load)
+averageUtilization: 85
+@end example
+
+@strong{Adjusting scaling range}: Modify min/max replicas:
+
+@example
+minReplicas: 3  # Higher minimum = better availability, higher cost
+maxReplicas: 20 # Higher maximum = handles larger traffic spikes
+@end example
+
+@strong{Adjusting scaling behavior}: Control scaling speed:
+
+@example
+behavior:
+  scaleUp:
+    stabilizationWindowSeconds: 30  # Faster scale-up (default: 0)
+    policies:
+    - type: Percent
+      value: 100  # Can double replicas per minute
+      periodSeconds: 60
+  scaleDown:
+    stabilizationWindowSeconds: 600  # Slower scale-down (default: 300)
+    policies:
+    - type: Percent
+      value: 5  # Only 5% decrease per minute
+      periodSeconds: 60
+@end example
+
+@strong{Best practices for threshold tuning}:
+@itemize
+@item
+Start with default thresholds (70% CPU, 80% memory) and adjust based on
+observed behavior.
+
+@item
+Monitor scaling events to ensure thresholds match actual workload patterns.
+
+@item
+Consider application startup time: Ensure scale-up happens before traffic
+overwhelms existing pods.
+
+@item
+Balance cost and performance: Lower thresholds improve performance but increase
+costs.
+@end itemize
+
+@subsubsection Monitoring HPA
+
+@strong{Viewing HPA status}: Monitor HPA decisions and current state:
+
+@example
+# Watch HPA status in real-time
+kubectl get hpa -n exposcholar -w
+
+# Get detailed HPA information
+kubectl describe hpa exposcholar-server-hpa -n exposcholar
+@end example
+
+@strong{Understanding HPA output}: Key fields in @code{kubectl describe hpa}:
+
+@itemize
+@item
+@strong{Current Replicas}: Current number of pod replicas.
+
+@item
+@strong{Desired Replicas}: Number of replicas HPA wants (based on metrics).
+
+@item
+@strong{Current Metrics}: Current metric values vs. targets.
+
+@item
+@strong{Conditions}: Status conditions (AbleToScale, ScalingActive, etc.).
+
+@item
+@strong{Events}: Recent scaling events and decisions.
+@end itemize
+
+@strong{Monitoring scaling events}: Track when and why HPA scales:
+
+@example
+# View HPA events
+kubectl get events -n exposcholar \
+  --field-selector involvedObject.name=exposcholar-server-hpa
+
+# View deployment events (shows pod creation/deletion)
+kubectl get events -n exposcholar \
+  --field-selector involvedObject.name=exposcholar-server
+@end example
+
+@strong{Monitoring metrics}: Check actual resource usage:
+
+@example
+# View current pod resource usage
+kubectl top pods -n exposcholar
+
+# Compare with HPA targets
+kubectl get hpa -n exposcholar
+@end example
+
+@subsubsection HPA Troubleshooting
+
+@strong{Issue: HPA shows ``unknown'' metrics}
+
+@strong{Symptoms}: @code{TARGETS} column shows @code{<unknown>} instead of
+metric values.
+
+@strong{Diagnosis}:
+
+@example
+# Check Metrics Server is running
+kubectl get deployment metrics-server -n kube-system
+
+# Check Metrics Server logs
+kubectl logs -n kube-system deployment/metrics-server
+
+# Check if metrics are available
+kubectl top pods -n exposcholar
+@end example
+
+@strong{Solutions}:
+@itemize
+@item
+Metrics Server not installed: Install Metrics Server (see prerequisites).
+
+@item
+Metrics Server not running: Check pod status and logs, restart if needed.
+
+@item
+Resource requests missing: Pods must have CPU/memory requests defined.
+
+@item
+Metrics not collected yet: Wait 1-2 minutes for Metrics Server to collect
+initial metrics.
+@end itemize
+
+@strong{Issue: HPA not scaling}
+
+@strong{Symptoms}: HPA exists but replica count doesn't change despite metric
+thresholds being exceeded.
+
+@strong{Diagnosis}:
+
+@example
+# Check HPA status
+kubectl describe hpa exposcholar-server-hpa -n exposcholar
+
+# Check for scaling conditions
+kubectl get hpa -n exposcholar -o yaml | grep -A 10 conditions
+
+# Check deployment status
+kubectl get deployment exposcholar-server -n exposcholar
+@end example
+
+@strong{Solutions}:
+@itemize
+@item
+Min/max replicas reached: HPA cannot scale beyond configured limits.  Adjust
+@code{minReplicas} or @code{maxReplicas}.
+
+@item
+Stabilization window: HPA waits for stabilization period before scaling.  This
+is normal behavior.
+
+@item
+Metrics below thresholds: Verify actual metrics vs. targets.  Metrics may be
+below thresholds even if you think they're high.
+
+@item
+Deployment constraints: Check if deployment has constraints preventing scaling
+(e.g., node selectors, pod disruption budgets).
+@end itemize
+
+@strong{Issue: Excessive scaling (thrashing)}
+
+@strong{Symptoms}: HPA rapidly scales up and down, causing instability.
+
+@strong{Solutions}:
+@itemize
+@item
+Increase stabilization windows: Longer stabilization periods prevent rapid
+oscillations.
+
+@item
+Adjust thresholds: Metrics may be fluctuating around thresholds.  Consider
+wider thresholds or different metrics.
+
+@item
+Review scaling policies: Ensure scale-up and scale-down policies are
+appropriate for your workload.
+
+@item
+Check for metric noise: Custom metrics may have high variance.  Consider
+using averages over longer periods.
+@end itemize
+
+@strong{Issue: HPA scaling too slowly}
+
+@strong{Symptoms}: Traffic spikes overwhelm pods before HPA can scale up.
+
+@strong{Solutions}:
+@itemize
+@item
+Reduce stabilization window: Faster scale-up responds to traffic spikes
+quicker.
+
+@item
+Lower thresholds: More aggressive thresholds trigger scaling earlier.
+
+@item
+Increase scale-up policy: Allow larger increases per scaling period.
+
+@item
+Consider predictive scaling: Use custom metrics or external autoscalers for
+predictive scaling based on scheduled events.
+@end itemize
+
+@node Vertical Pod Autoscaling (VPA)
+@section Vertical Pod Autoscaling (VPA)
+
+Vertical Pod Autoscaling automatically adjusts CPU and memory requests and limits
+for pods based on historical usage patterns.  VPA analyzes past resource usage
+and recommends optimal resource allocations, then can automatically update pod
+specifications.
+
+@strong{What is VPA?}  Vertical Pod Autoscaling analyzes historical pod resource
+usage and recommends optimal CPU and memory requests/limits.  It can
+automatically update pod specifications to match actual usage patterns.  VPA is
+useful for optimizing resource allocation when you don't know the right resource
+requests upfront, or when usage patterns change over time.
+
+@strong{Important}: VPA and HPA both adjust resources but in different ways:
+@itemize
+@item
+HPA adjusts the number of pods (horizontal scaling).
+
+@item
+VPA adjusts resources per pod (vertical scaling).
+@end itemize
+
+VPA and HPA can work together, but coordination is required (see
+@ref{Autoscaler Integration and Coordination}).
+
+@subsection VPA Prerequisites
+
+Before deploying VPA, ensure:
+
+@itemize
+@item
+@strong{VPA components installed}: VPA requires three components:
+@itemize
+@item
+VPA Recommender: Analyzes historical usage and provides recommendations.
+
+@item
+VPA Updater: Applies recommendations to pods (in Auto or Recreate mode).
+
+@item
+VPA Admission Controller: Validates VPA resources and can inject resource
+recommendations.
+@end itemize
+
+@item
+@strong{Deployment exists}: The target deployment must exist before creating the
+VPA resource.
+
+@item
+@strong{Historical data}: VPA needs time to collect usage data before providing
+recommendations (typically 24-48 hours).
+@end itemize
+
+@subsubsection Installing VPA Components
+
+VPA components are not included in standard Kubernetes and must be installed
+separately.
+
+@strong{Step 1: Clone VPA repository} (or download manifests):
+
+@example
+git clone https://github.com/kubernetes/autoscaler.git
+cd autoscaler/vertical-pod-autoscaler
+@end example
+
+@strong{Step 2: Install VPA components}:
+
+@example
+# Install VPA components
+./hack/vpa-up.sh
+
+# Or install manually
+kubectl apply -f deploy/vpa-rbac.yaml
+kubectl apply -f deploy/vpa-admission-controller.yaml
+kubectl apply -f deploy/vpa-recommender.yaml
+kubectl apply -f deploy/vpa-updater.yaml
+@end example
+
+@strong{Step 3: Verify VPA installation}:
+
+@example
+# Check VPA components are running
+kubectl get pods -n kube-system | grep vpa
+
+# Expected output:
+# vpa-admission-controller-xxx   1/1   Running   0   1m
+# vpa-recommender-xxx            1/1   Running   0   1m
+# vpa-updater-xxx                1/1   Running   0   1m
+
+# Check VPA CRDs are installed
+kubectl get crd | grep vpa
+@end example
+
+All VPA pods should be in @code{Running} state.  If pods are not running,
+check logs for errors.
+
+@subsubsection VPA Configuration
+
+ExpoScholar VPA configuration (@file{infrastructure/autoscaling/vpa.yaml})
+includes:
+
+@strong{ExpoScholar Server VPA}:
+@itemize
+@item
+Targets @code{exposcholar-server} deployment.
+
+@item
+Update mode: @code{Auto} (automatically applies recommendations).
+
+@item
+Resource constraints:
+@itemize
+@item
+Minimum: 100m CPU, 128Mi memory.
+
+@item
+Maximum: 2 CPU, 4Gi memory.
+@end itemize
+
+@item
+Controlled resources: CPU and memory (both requests and limits).
+@end itemize
+
+@strong{ExpoScholar Mobile VPA}:
+@itemize
+@item
+Targets @code{exposcholar-mobile} deployment.
+
+@item
+Update mode: @code{Auto}.
+
+@item
+Resource constraints:
+@itemize
+@item
+Minimum: 50m CPU, 64Mi memory.
+
+@item
+Maximum: 1 CPU, 2Gi memory.
+@end itemize
+@end itemize
+
+@strong{VPA Update Modes}:
+@itemize
+@item
+@code{Auto}: VPA automatically updates pod resource requests/limits.
+Pods are evicted and recreated with new resource values.  Use with
+caution in production.
+
+@item
+@code{Recreate}: Similar to Auto, but pods are explicitly recreated.
+Provides more control over when updates occur.
+
+@item
+@code{Off}: VPA only provides recommendations but does not apply them.
+Use this mode to review recommendations before enabling automatic
+updates.
+@end itemize
+
+@subsubsection VPA Deployment
+
+@strong{Step 1: Review VPA configuration}: Before deploying, review
+@example
+@file{infrastructure/autoscaling/vpa.yaml}
+@end example
+and adjust:
+@itemize
+@item
+Update mode (start with @code{Off} to review recommendations).
+
+@item
+Min/max resource constraints.
+
+@item
+Container policies (if multiple containers per pod).
+@end itemize
+
+@strong{Step 2: Deploy VPA}:
+
+@example
+kubectl apply -f infrastructure/autoscaling/vpa.yaml
+@end example
+
+@strong{Expected output}:
+
+@example
+verticalpodautoscaler.autoscaling.k8s.io/exposcholar-server-vpa created
+verticalpodautoscaler.autoscaling.k8s.io/exposcholar-mobile-vpa created
+@end example
+
+@strong{Step 3: Verify VPA status}:
+
+@example
+# List all VPAs
+kubectl get vpa -n exposcholar
+
+# Expected output:
+# NAME                    MODE    CPU    MEM       PROVIDED   AGE
+# exposcholar-server-vpa  Auto    -      -         False      10s
+# exposcholar-mobile-vpa  Auto    -      -         False      10s
+
+# Get detailed VPA information
+kubectl describe vpa exposcholar-server-vpa -n exposcholar
+@end example
+
+Initially, recommendations may show as @code{-} until VPA collects enough
+historical data (typically 24-48 hours).
+
+@subsubsection Monitoring VPA
+
+@strong{Viewing VPA recommendations}: Check what VPA recommends:
+
+@example
+# Get VPA status with recommendations
+kubectl get vpa exposcholar-server-vpa -n exposcholar -o yaml
+
+# View recommendations in describe output
+kubectl describe vpa exposcholar-server-vpa -n exposcholar
+@end example
+
+@strong{Understanding VPA output}: Key information in VPA status:
+
+@itemize
+@item
+@strong{Target}: Recommended CPU and memory requests/limits.
+
+@item
+@strong{Lower Bound}: Minimum recommended values.
+
+@item
+@strong{Upper Bound}: Maximum recommended values.
+
+@item
+@strong{Uncapped Target}: Recommendations without min/max constraints.
+
+@item
+@strong{Update Policy}: Current update mode and conditions.
+@end itemize
+
+@strong{Monitoring VPA updates}: Track when VPA updates pod resources:
+
+@example
+# View VPA updater logs
+kubectl logs -n kube-system deployment/vpa-updater
+
+# View pod events (shows evictions and recreations)
+kubectl get events -n exposcholar \
+  --field-selector involvedObject.name=exposcholar-server
+@end example
+
+@strong{Comparing recommendations vs. actual}: Verify VPA recommendations match
+actual usage:
+
+@example
+# View current pod resource usage
+kubectl top pods -n exposcholar
+
+# Compare with VPA recommendations
+kubectl describe vpa exposcholar-server-vpa -n exposcholar
+@end example
+
+@subsubsection VPA Troubleshooting
+
+@strong{Issue: VPA shows no recommendations}
+
+@strong{Symptoms}: VPA status shows @code{-} for CPU and memory
+recommendations.
+
+@strong{Diagnosis}:
+
+@example
+# Check VPA recommender is running
+kubectl get pods -n kube-system | grep vpa-recommender
+
+# Check VPA recommender logs
+kubectl logs -n kube-system deployment/vpa-recommender
+
+# Check if metrics are available
+kubectl top pods -n exposcholar
+@end example
+
+@strong{Solutions}:
+@itemize
+@item
+Insufficient historical data: VPA needs 24-48 hours of usage data.  Wait for
+data collection.
+
+@item
+VPA Recommender not running: Check pod status and logs, restart if needed.
+
+@item
+Metrics not available: Ensure Metrics Server is installed and collecting data.
+
+@item
+No pod usage: Pods must be running and using resources for VPA to analyze.
+@end itemize
+
+@strong{Issue: VPA not updating pods}
+
+@strong{Symptoms}: VPA provides recommendations but pods aren't updated.
+
+@strong{Diagnosis}:
+
+@example
+# Check VPA update mode
+kubectl get vpa exposcholar-server-vpa -n exposcholar \
+  -o jsonpath='@{.spec.updatePolicy.updateMode@}'
+
+# Check VPA updater is running
+kubectl get pods -n kube-system | grep vpa-updater
+
+# Check VPA updater logs
+kubectl logs -n kube-system deployment/vpa-updater
+@end example
+
+@strong{Solutions}:
+@itemize
+@item
+Update mode is @code{Off}: Change to @code{Auto} or @code{Recreate} to
+enable automatic updates.
+
+@item
+VPA Updater not running: Check pod status and logs, restart if needed.
+
+@item
+Pod disruption budget: PDB may prevent pod evictions.  Check and
+adjust PDB if needed.
+
+@item
+Recommendations within current values: VPA only updates if recommendations
+differ significantly from current values.
+@end itemize
+
+@strong{Issue: VPA causing pod restarts}
+
+@strong{Symptoms}: Pods are frequently evicted and recreated.
+
+@strong{Solutions}:
+@itemize
+@item
+This is expected behavior in @code{Auto} mode: VPA evicts pods to apply new
+resource values.  Consider using @code{Off} mode and manually applying
+recommendations during maintenance windows.
+
+@item
+Adjust update frequency: VPA respects pod disruption budgets and won't evict
+too many pods at once.
+
+@item
+Review recommendations: Ensure VPA recommendations are reasonable and not
+fluctuating wildly.
+@end itemize
+
+@node Cluster Autoscaler
+@section Cluster Autoscaler
+
+Cluster Autoscaler automatically adjusts the number of nodes in the Kubernetes
+cluster based on pod scheduling requirements.  When pods cannot be scheduled due
+to insufficient resources, Cluster Autoscaler adds nodes.  When nodes are
+underutilized, it removes them.
+
+@strong{What is Cluster Autoscaler?}  Cluster Autoscaler automatically adds or
+removes nodes from the Kubernetes cluster based on resource availability.  It
+ensures the cluster has enough capacity for all pods while minimizing unused
+resources.  Cluster Autoscaler works at the infrastructure level, complementing
+HPA and VPA which work at the application level.
+
+@subsection Cluster Autoscaler Prerequisites
+
+Before deploying Cluster Autoscaler, ensure:
+
+@itemize
+@item
+@strong{Cloud provider support}: Cluster Autoscaler requires a compatible cloud
+provider (AWS, GCP, Azure, etc.) or a node group management system.  It does
+not work with bare metal or unsupported cloud providers.
+
+@item
+@strong{Node groups configured}: Node groups (Auto Scaling Groups in AWS, Node
+Pools in GCP) must be configured with appropriate min/max node counts.
+
+@item
+@strong{IAM permissions}: Cluster Autoscaler needs permissions to manage node
+groups (create/delete instances, modify auto-scaling groups).
+
+@item
+@strong{Cluster access}: Cluster Autoscaler must be able to access the
+Kubernetes API server.
+@end itemize
+
+@strong{Cloud provider setup}: Each cloud provider has specific
+requirements:
+
+@itemize
+@item
+@strong{AWS EKS}: Configure node groups with auto-scaling enabled.
+Cluster Autoscaler needs IAM permissions to manage EC2 Auto Scaling
+Groups.
+
+@item
+@strong{Google GKE}: Enable node auto-provisioning or configure node
+pools with autoscaling enabled.
+
+@item
+@strong{Azure AKS}: Configure node pools with autoscaling enabled.
+
+@item
+@strong{Local/unsupported}: Cluster Autoscaler may not work.  Consider
+alternatives like manual scaling or cluster management tools.
+@end itemize
+
+@subsubsection Cluster Autoscaler Configuration
+
+ExpoScholar Cluster Autoscaler configuration
+(@file{infrastructure/autoscaling/cluster-autoscaler.yaml}) includes:
+
+@itemize
+@item
+ServiceAccount with ClusterRole for managing nodes and pods.
+
+@item
+Deployment with cloud provider-specific configuration.
+
+@item
+Auto-discovery of node groups (automatically finds node groups to manage).
+
+@item
+Scaling behavior configuration (scale-up/scale-down delays, node utilization
+thresholds).
+@end itemize
+
+@strong{Important}: The configuration must be customized for your
+cloud provider and cluster setup.  Review and update:
+@itemize
+@item
+Cloud provider flags (e.g., @code{--cloud-provider=aws}).
+
+@item
+Node group auto-discovery settings.
+
+@item
+Scaling delays and thresholds.
+@end itemize
+
+@subsubsection Cluster Autoscaler Deployment
+
+@strong{Step 1: Configure node groups}: In your cloud provider,
+configure node groups with:
+@itemize
+@item
+Minimum nodes: Minimum number of nodes to maintain (e.g., 2).
+
+@item
+Maximum nodes: Maximum number of nodes Cluster Autoscaler can create
+(e.g., 10).
+
+@item
+Instance types: Node instance types (e.g., t3.medium, m5.large).
+@end itemize
+
+@strong{Step 2: Review Cluster Autoscaler configuration}: Before deploying,
+review @file{infrastructure/autoscaling/cluster-autoscaler.yaml} and update:
+@itemize
+@item
+Cloud provider flags.
+
+@item
+Node group auto-discovery patterns.
+
+@item
+Scaling behavior settings.
+@end itemize
+
+@strong{Step 3: Deploy Cluster Autoscaler}:
+
+@example
+kubectl apply -f infrastructure/autoscaling/cluster-autoscaler.yaml
+@end example
+
+@strong{Expected output}:
+
+@example
+serviceaccount/cluster-autoscaler created
+clusterrole.rbac.authorization.k8s.io/cluster-autoscaler created
+clusterrolebinding.rbac.authorization.k8s.io/cluster-autoscaler created
+deployment.apps/cluster-autoscaler created
+@end example
+
+@strong{Step 4: Verify Cluster Autoscaler}:
+
+@example
+# Check Cluster Autoscaler is running
+kubectl get deployment cluster-autoscaler -n kube-system
+
+# Check Cluster Autoscaler logs
+kubectl logs -n kube-system deployment/cluster-autoscaler
+
+# Check for scaling events in logs
+kubectl logs -n kube-system deployment/cluster-autoscaler | \
+  grep -i scale
+@end example
+
+Cluster Autoscaler logs will show node group discovery and scaling
+decisions.
+
+@subsubsection Monitoring Cluster Autoscaler
+
+@strong{Viewing Cluster Autoscaler status}: Monitor Cluster Autoscaler
+operation:
+
+@example
+# Check Cluster Autoscaler pod status
+kubectl get pods -n kube-system | grep cluster-autoscaler
+
+# View Cluster Autoscaler logs
+kubectl logs -f -n kube-system deployment/cluster-autoscaler
+
+# Check node count
+kubectl get nodes
+@end example
+
+@strong{Understanding Cluster Autoscaler logs}: Key log messages:
+
+@itemize
+@item
+@strong{``Node group ... has size ... and is healthy''}: Node group
+status check.
+
+@item
+@strong{``Scale-up: ... nodes needed''}: Cluster Autoscaler wants to
+add nodes.
+
+@item
+@strong{``Scale-down: node ... is not needed''}: Cluster Autoscaler wants to
+remove a node.
+
+@item
+@strong{``No activity ...''}: No scaling needed.
+@end itemize
+
+@strong{Monitoring node scaling}: Track when nodes are added or removed:
+
+@example
+# Watch node count
+kubectl get nodes -w
+
+# Check node events
+kubectl get events --all-namespaces --field-selector reason=NodeReady
+
+# View node details
+kubectl describe nodes
+@end example
+
+@subsubsection Cluster Autoscaler Troubleshooting
+
+@strong{Issue: Cluster Autoscaler not adding nodes}
+
+@strong{Symptoms}: Pods are pending but no new nodes are created.
+
+@strong{Diagnosis}:
+
+@example
+# Check Cluster Autoscaler logs
+kubectl logs -n kube-system deployment/cluster-autoscaler | \
+  grep -i "scale-up\|pending"
+
+# Check pending pods
+kubectl get pods --all-namespaces --field-selector status.phase=Pending
+
+# Check node group limits
+# (Check in cloud provider console or via cloud CLI)
+@end example
+
+@strong{Solutions}:
+@itemize
+@item
+Node group at maximum: Increase maximum node count in node group
+configuration.
+
+@item
+IAM permissions: Cluster Autoscaler lacks permissions to manage node
+groups.  Check IAM roles and policies.
+
+@item
+Node group not discovered: Verify auto-discovery configuration matches node
+group naming/tagging.
+
+@item
+Pods can be scheduled: Cluster Autoscaler only adds nodes if pods
+truly cannot be scheduled.  Check if pods have constraints preventing
+scheduling.
+@end itemize
+
+@strong{Issue: Cluster Autoscaler not removing nodes}
+
+@strong{Symptoms}: Nodes are underutilized but not removed.
+
+@strong{Diagnosis}:
+
+@example
+# Check Cluster Autoscaler logs
+kubectl logs -n kube-system deployment/cluster-autoscaler | \
+  grep -i "scale-down"
+
+# Check node utilization
+kubectl top nodes
+
+# Check for pods preventing scale-down
+kubectl get pods --all-namespaces -o wide
+@end example
+
+@strong{Solutions}:
+@itemize
+@item
+Node group at minimum: Cluster Autoscaler won't scale below minimum
+node count.
+
+@item
+Pods cannot be moved: Some pods (with local storage, node selectors, etc.)
+prevent node removal.  Review pod constraints.
+
+@item
+Scale-down delay: Cluster Autoscaler waits before removing nodes
+(typically 10 minutes).  This is normal behavior.
+
+@item
+System pods: System pods on nodes may prevent scale-down.  Ensure
+system pods can be scheduled elsewhere.
+@end itemize
+
+@strong{Issue: Cluster Autoscaler removing nodes too aggressively}
+
+@strong{Symptoms}: Nodes are removed immediately after traffic
+decreases, causing performance issues when traffic spikes again.
+
+@strong{Solutions}:
+@itemize
+@item
+Increase scale-down delay: Configure longer delays before node removal.
+
+@item
+Adjust node utilization threshold: Require lower utilization before
+considering nodes for removal.
+
+@item
+Set higher minimum nodes: Maintain minimum nodes to handle baseline traffic.
+@end itemize
+
+@node Autoscaler Integration and Coordination
+@section Autoscaler Integration and Coordination
+
+HPA, VPA, and Cluster Autoscaler can work together, but coordination is
+important to avoid conflicts and ensure optimal behavior.
+
+@strong{How they work together}:
+@itemize
+@item
+HPA scales the number of pods based on current metrics.
+
+@item
+VPA optimizes resource requests/limits for each pod.
+
+@item
+Cluster Autoscaler ensures enough nodes exist to schedule all pods.
+@end itemize
+
+@strong{Potential conflicts}:
+
+@itemize
+@item
+@strong{HPA and VPA}: Both adjust resources but in different ways.  HPA uses
+current resource requests to calculate desired replicas.  If VPA changes
+requests, HPA calculations may be affected.
+
+@item
+@strong{Recommendation}: Use HPA for scaling and VPA in @code{Off} mode for
+recommendations only, or coordinate updates carefully.
+
+@item
+@strong{HPA and Cluster Autoscaler}: Generally work well together.  HPA scales
+pods, Cluster Autoscaler ensures nodes exist for those pods.
+
+@item
+@strong{VPA and Cluster Autoscaler}: VPA changes resource requests, which
+affects node capacity calculations.  Cluster Autoscaler responds to capacity
+changes.
+@end itemize
+
+@strong{Best practices for coordination}:
+@itemize
+@item
+Start with HPA only: Get HPA working correctly before adding VPA.
+
+@item
+Use VPA in @code{Off} mode initially: Review recommendations before enabling
+automatic updates.
+
+@item
+Monitor all autoscalers: Watch HPA, VPA, and Cluster Autoscaler behavior to
+ensure they work together harmoniously.
+
+@item
+Test scaling behavior: Load test your application to verify autoscalers respond
+correctly under various conditions.
+@end itemize
+
+@node Autoscaling Monitoring and Optimization
+@section Autoscaling Monitoring and Optimization
+
+Effective autoscaling requires ongoing monitoring and optimization to ensure it
+meets performance and cost objectives.
+
+@strong{Key metrics to monitor}:
+@itemize
+@item
+@strong{Scaling frequency}: How often autoscalers make scaling decisions.
+
+@item
+@strong{Time to scale}: How quickly autoscalers respond to changes.
+
+@item
+@strong{Resource utilization}: Actual vs. target resource utilization.
+
+@item
+@strong{Cost impact}: Cost changes due to autoscaling decisions.
+
+@item
+@strong{Application performance}: Response times, error rates during scaling
+events.
+@end itemize
+
+@strong{Cost optimization strategies}:
+@itemize
+@item
+Right-size thresholds: Balance performance and cost by tuning autoscaler
+thresholds.
+
+@item
+Optimize min/max replicas: Set appropriate minimums to handle baseline traffic,
+maximums to handle peak traffic without over-provisioning.
+
+@item
+Use spot/preemptible instances: For non-critical workloads, use cheaper
+instance types that can be interrupted.
+
+@item
+Review scaling history: Analyze scaling patterns to identify optimization
+opportunities.
+@end itemize
+
+@strong{Performance optimization strategies}:
+@itemize
+@item
+Faster scale-up: Reduce stabilization windows and increase scale-up policies
+for faster response to traffic spikes.
+
+@item
+Predictive scaling: Use custom metrics or external systems to predict traffic
+and scale proactively.
+
+@item
+Optimize resource requests: Use VPA recommendations to ensure pods have
+appropriate resources without over-provisioning.
+
+@item
+Monitor application startup time: Ensure new pods are ready before traffic
+increases.
+@end itemize
+
+@strong{Regular review and tuning}:
+@itemize
+@item
+Review autoscaler behavior weekly: Check scaling events and adjust thresholds
+as needed.
+
+@item
+Analyze cost monthly: Review cloud costs and identify autoscaling-related
+savings or increases.
+
+@item
+Load test quarterly: Verify autoscalers respond correctly to various traffic
+patterns.
+
+@item
+Update configurations: Adjust autoscaler settings based on observed behavior
+and changing requirements.
+@end itemize
+

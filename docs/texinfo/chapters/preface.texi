@@ -1,0 +1,15 @@
+@node Preface
+@chapter Preface
+
+ExpoScholar demonstrates how a Django web server and a Flutter mobile
+application can work together in an educational setting.  The project
+includes full tooling---from automated setup scripts to infrastructure
+manifests---so learners can observe professional workflows end to end.
+This manual has three goals:
+
+@itemize
+@item to explain concepts in clear, beginner-friendly language,
+@item to connect each concept to real files in the repository, and
+@item to document the non-commercial charter enforced by the license.
+@end itemize
+

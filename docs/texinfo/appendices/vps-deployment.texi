@@ -1,0 +1,39 @@
+@node VPS Deployment Guide
+@appendixsec VPS Deployment Guide
+
+This guide provides step-by-step instructions for deploying ExpoScholar
+on a single VPS using Docker Compose, Kubernetes, or manual Django
+deployment.
+
+@strong{Prerequisites}:
+@itemize
+@item VPS running Ubuntu 20.04+ or CentOS 8+ with root/sudo access
+@item Minimum 2 GB RAM, 2 CPU cores, and 20 GB storage
+@item Domain name and TLS certificate (Let's Encrypt recommended)
+@end itemize
+
+@strong{Deployment options}:
+@itemize
+@item @strong{Docker Compose} (recommended): install Docker/Compose,
+configure @file{server/.env}, run @code{docker-compose up -d}, and expose
+ports behind Nginx.
+@item @strong{Kubernetes}: create a cluster (kind, k3s, or managed),
+apply the manifests under @file{infrastructure/kubernetes/}, and map
+ingress hosts to your domain.
+@item @strong{Manual Django deployment}: install Python 3.11, Gunicorn,
+PostgreSQL, and Nginx on the VPS; configure systemd units for Gunicorn
+and Celery (if used); collect static files; and secure the site with TLS.
+@end itemize
+
+@strong{Quick start (Docker Compose)}:
+@example
+# On your VPS server
+ssh user@@your-vps.com
+cd /opt
+mkdir exposcholar && cd exposcholar
+unzip exposcholar-source.zip
+cp server/env.example server/.env
+nano server/.env   # Update secrets and URLs
+./setup vps-deploy
+@end example
+
